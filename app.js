@@ -93,7 +93,7 @@ function abrirDialogo(html, alMontar) {
   return new Promise((resolver) => {
     let hecho = false;
     const cerrar = (valor) => { if (hecho) return; hecho = true; d.close(); resolver(valor); };
-    d.onclose = () => cerrar(null);
+    d.onclose = () => { if (!d.open) cerrar(null); }; // el «close» del diálogo anterior llega tarde: no debe cerrar el que se abrió después
     d.onclick = (e) => { if (e.target === d) cerrar(null); };
     $$('[data-cerrar]', d).forEach((b) => b.addEventListener('click', () => cerrar(null)));
     d.showModal();
