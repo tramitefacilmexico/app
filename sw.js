@@ -1,6 +1,6 @@
 // Permite instalar el prototipo y abrirlo sin conexión. Cambia VERSION al modificar archivos.
-const VERSION = 'tfm-app-7';
-const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'semilla.js', 'datos.js', 'app.js', 'config.js', 'casos.js', 'documentos.js', 'manifest.webmanifest', 'icono.svg'];
+const VERSION = 'tfm-app-8';
+const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'semilla.js', 'datos.js', 'app.js', 'config.js', 'casos.js', 'documentos.js', 'operacion.js', 'manifest.webmanifest', 'icono.svg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 // Primero la red (para ver cambios al momento); si no hay conexión, la copia guardada.

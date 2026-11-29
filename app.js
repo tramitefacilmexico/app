@@ -195,8 +195,8 @@ async function pintarMarco(seccion, ajustes) {
   const pie = $('#lateral-pie');
   if (Datos.modo === 'local') {
     pie.innerHTML = `<div class="ficticio"><span class="punto"></span> Prototipo local · datos ficticios</div>
-      <label class="rol-selector">${avatar(ajustes.rol === 'Dueña' ? 'Roxana' : ajustes.rol === 'Administrador' ? 'Iván' : 'Equipo TFM', 'chico')}
-        <span><small>Probando como</small><select id="rol-select">${['Dueña', 'Administrador', 'Equipo'].map((r) => `<option ${r === ajustes.rol ? 'selected' : ''}>${r}</option>`).join('')}</select></span></label>`;
+      <label class="rol-selector">${avatar(NOMBRE_ROL[ajustes.rol] || ajustes.rol, 'chico')}
+        <span><small>Probando como</small><select id="rol-select">${ROLES_TFM.map((r) => `<option ${r === ajustes.rol ? 'selected' : ''}>${r}</option>`).join('')}</select></span></label>`;
     $('#rol-select').addEventListener('change', async (e) => { await Datos.guardarAjustes({ rol: e.target.value }); toast(`Ahora pruebas como ${e.target.value}`); render(); });
   } else {
     const u = ajustes.usuario;
@@ -206,7 +206,10 @@ async function pintarMarco(seccion, ajustes) {
     $('#salir').addEventListener('click', async () => { await Datos.salir(); toast('Sesión cerrada'); render(); });
   }
 }
-const esAdmin = (rol) => rol === 'Dueña' || rol === 'Administrador';
+// Roles iguales a Operación. Rox (Roxana) e Iván pueden todo; Lisette y Amelia no cambian precios, descuentos ni pasos, ni borran.
+const ROLES_TFM = ['Rox', 'Lisette', 'Amelia', 'Iván'];
+const NOMBRE_ROL = { Rox: 'Roxana', Lisette: 'Lisette', Amelia: 'Amelia', 'Iván': 'Iván' };
+const esAdmin = (rol) => rol === 'Rox' || rol === 'Iván';
 
 // ---------- Rutas ----------
 const rutas = {
@@ -534,7 +537,7 @@ async function vistaCotizaciones() {
 
 async function vistaCotizacion(idCrudo, ajustes) {
   const [id, query] = String(idCrudo).split('?');
-  const puedePrecios = ajustes.rol !== 'Equipo';
+  const puedePrecios = esAdmin(ajustes.rol);
   const [personas, tramites, extras, todosCasos] = await Promise.all([Datos.listar('personas'), Datos.listar('tramites'), Datos.listar('extras'), Datos.listar('casos')]);
   let c;
   if (id === 'nueva') {
@@ -737,7 +740,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
 // ---------- Precios ----------
 async function vistaPrecios(_, ajustes) {
   titulo(['Precios']);
-  const puede = ajustes.rol !== 'Equipo';
+  const puede = esAdmin(ajustes.rol);
   const [tramites, extras] = await Promise.all([Datos.listar('tramites'), Datos.listar('extras')]);
   const dis = puede ? '' : 'disabled';
   main().innerHTML = `
@@ -815,9 +818,9 @@ async function vistaAjustes(_, ajustes) {
     <section class="tarjeta">
       <div class="tarjeta-cab"><h2>Preferencias</h2></div>
       <div class="tarjeta-cuerpo rejilla">
-        ${google ? '' : `<label class="campo"><span>Probar como</span><select id="a-rol">${['Dueña', 'Administrador', 'Equipo'].map((r) => `<option ${r === ajustes.rol ? 'selected' : ''}>${r}</option>`).join('')}</select></label>`}
+        ${google ? '' : `<label class="campo"><span>Probar como</span><select id="a-rol">${ROLES_TFM.map((r) => `<option ${r === ajustes.rol ? 'selected' : ''}>${r}</option>`).join('')}</select></label>`}
         <label class="campo"><span>Vigencia de cotizaciones (días)</span><input id="a-vig" type="number" min="1" value="${ajustes.vigenciaDias}" ${admin ? '' : 'disabled'}></label>
-        <p class="ancho tenue chico" style="margin:0">Dueña y Administrador pueden todo. Equipo no cambia precios ni descuentos, ni borra prospectos.</p>
+        <p class="ancho tenue chico" style="margin:0">Rox (Roxana) e Iván pueden todo. Lisette y Amelia no cambian precios ni descuentos, ni borran prospectos.</p>
       </div>
     </section>`;
 
@@ -940,7 +943,7 @@ async function pintarUsuarios(ajustes) {
     <ul class="filas">${lista.map((u) => `
       <li class="fila" data-u="${u.id}">${avatar(u.nombre)}
         <div class="fila-texto"><b>${h(u.nombre)} ${u.id === ajustes.usuario.id ? '<span class="pildora">Tú</span>' : ''}</b><small>${h(u.correo)} · ${!u.activo ? 'Desactivada' : u.pendiente ? `Falta activar (código vence ${fechaCorta(u.codigoVence.slice(0, 10))})` : u.ultimoAcceso ? `Entró ${fechaCorta(u.ultimoAcceso.slice(0, 10))}` : 'Activa'}</small></div>
-        <select class="u-rol" style="width:auto">${['Dueña', 'Administrador', 'Equipo'].map((r) => `<option ${r === u.rol ? 'selected' : ''}>${r}</option>`).join('')}</select>
+        <select class="u-rol" style="width:auto">${ROLES_TFM.map((r) => `<option ${r === u.rol ? 'selected' : ''}>${r}</option>`).join('')}</select>
         <label class="interruptor" title="Activa"><input type="checkbox" class="u-activo" ${u.activo ? 'checked' : ''}><span></span></label>
         <button class="boton chico u-codigo" title="Genera un código para entrar o recuperar la contraseña">${ic('llave')} Código</button>
       </li>`).join('')}</ul>
@@ -969,7 +972,7 @@ async function pintarUsuarios(ajustes) {
         <div class="dialogo-cuerpo rejilla">
           <label class="campo ancho"><span>Nombre</span><input name="nombre" required></label>
           <label class="campo"><span>Correo</span><input name="correo" type="email" required></label>
-          <label class="campo"><span>Rol</span><select name="rol"><option>Equipo</option><option>Administrador</option><option>Dueña</option></select></label>
+          <label class="campo"><span>Rol</span><select name="rol">${ROLES_TFM.map((r) => `<option>${r}</option>`).join('')}</select></label>
         </div>
         <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Crear cuenta</button></div>
       </form>`, (dlg, cerrar) => { $('[name=nombre]', dlg).focus(); $('form', dlg).addEventListener('submit', (e) => { e.preventDefault(); cerrar(Object.fromEntries(new FormData(e.target))); }); });
@@ -1027,7 +1030,7 @@ async function vistaAcceso(pestana) {
   const iguales = (d) => { if (d.clave !== d.clave2) throw new Error('Las contraseñas no coinciden.'); };
 
   if (!estado.instalado) {
-    marco(`<h1>Primera instalación</h1><p class="tenue">Crea la cuenta de Administrador. Usa el correo de la cuenta de Google dueña del proyecto.</p>
+    marco(`<h1>Primera instalación</h1><p class="tenue">Crea la cuenta de Iván (puede todo). Usa el correo de la cuenta de Google dueña del proyecto.</p>
       <form id="f" class="pila" style="gap:.8rem">
         <label class="campo"><span>Nombre</span><input name="nombre" required autocomplete="name"></label>
         <label class="campo"><span>Correo</span><input name="correo" type="email" required autocomplete="email"></label>
@@ -1055,7 +1058,7 @@ async function vistaAcceso(pestana) {
         <label class="campo"><span>Contraseña</span><input name="clave" type="password" required autocomplete="current-password"></label>
         <p class="acceso-error" hidden></p>
         <button class="boton primario bloque">Entrar</button>
-        <p class="tenue chico" style="margin:0;text-align:center">¿Olvidaste tu contraseña? Pide a la Dueña o al Administrador un código nuevo.</p></form>`}`);
+        <p class="tenue chico" style="margin:0;text-align:center">¿Olvidaste tu contraseña? Pide a Roxana o a Iván un código nuevo.</p></form>`}`);
   $$('[data-p]', caja).forEach((b) => b.addEventListener('click', () => vistaAcceso(b.dataset.p)));
   enviar($('#f'), (d) => (codigo ? (iguales(d), Datos.activar(d.correo, d.codigo, d.clave)) : Datos.entrar(d.correo, d.clave)));
 }

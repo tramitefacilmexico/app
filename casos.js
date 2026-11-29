@@ -116,8 +116,7 @@ function llenarMensaje(c) {
   return msg.replace(/\{(\w+)\}/g, (_, k) => (valores[k] ? valores[k] : `[${etiquetas[k] || k}]`));
 }
 function quienSoy(ajustes) {
-  if (ajustes.usuario && !ajustes.usuario.simulado) return ajustes.usuario.nombre;
-  return { Dueña: 'Roxana', Administrador: 'Iván', Equipo: 'Lisette' }[ajustes.rol] || ajustes.rol;
+  return NOMBRE_ROL[ajustes.rol] || (ajustes.usuario && ajustes.usuario.nombre) || ajustes.rol; // las tareas se reparten por rol, como en Operación
 }
 const esMio = (resp, yo) => { const p = normal(String(yo).split(' ')[0]); return !!p && normal(resp).split(/\s+o\s+|\s+/).includes(p); };
 function resumirCaso(c) { c.pasoActual = c.estado === 'Abierto' ? pasoDe(c).que : c.estado; c.responsable = c.estado === 'Abierto' ? pasoDe(c).resp : ''; c.limite = limiteDe(c) || ''; return c; }
@@ -349,7 +348,7 @@ async function vistaFlujos(_, ajustes) {
   const pinta = () => {
     main().innerHTML = `
       <div class="pagina-cab">
-        <div><h1>Pasos por trámite</h1><p>Los casos nuevos usan estos pasos; los que ya existen conservan los suyos.${puede ? '' : ' Solo la Dueña o el Administrador pueden cambiarlos.'}</p></div>
+        <div><h1>Pasos por trámite</h1><p>Los casos nuevos usan estos pasos; los que ya existen conservan los suyos.${puede ? '' : ' Solo Roxana o Iván pueden cambiarlos.'}</p></div>
         <div class="acciones"><a class="boton fantasma" href="#casos">${ic('atras')} Casos</a>${puede ? `<button class="boton ${sucio ? 'primario' : ''}" id="guardar" ${sucio ? '' : 'disabled'}>${ic('check')} Guardar cambios</button>` : ''}</div>
       </div>
       <div class="columnas flujos">

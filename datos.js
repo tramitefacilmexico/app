@@ -19,7 +19,7 @@ const DatosLocal = (() => {
   function cargar() {
     try {
       const t = localStorage.getItem(CLAVE);
-      if (t) { const d = JSON.parse(t); if (!d.flujos) { const s = semillaTFM(); d.flujos = s.flujos; d.casos = s.casos; } return d; }
+      if (t) { const d = JSON.parse(t); if (!d.flujos) { const s = semillaTFM(); d.flujos = s.flujos; d.casos = s.casos; } d.ajustes.rol = { 'Dueña': 'Rox', Administrador: 'Iván', Equipo: 'Lisette' }[d.ajustes.rol] || d.ajustes.rol; return d; }
     } catch (e) { /* dañado: se recarga la semilla */ }
     const s = semillaTFM(); localStorage.setItem(CLAVE, JSON.stringify(s)); return s;
   }
@@ -35,6 +35,7 @@ const DatosLocal = (() => {
   }
   return {
     modo: 'local',
+    async operacion() { throw new Error('Links y Trámites de Operación solo funcionan conectado a Google (Ajustes → Conexión).'); },
     async sesion() { return { usuario: { nombre: db.ajustes.rol, rol: db.ajustes.rol, simulado: true } }; },
     async listar(col) { return copiaProfunda(db[col] || []); },
     async obtener(col, id) { const x = (db[col] || []).find((o) => o.id === id); return x ? copiaProfunda(x) : null; },
@@ -79,6 +80,7 @@ const DatosGoogle = (() => {
   let cache = null; // { personas, cotizaciones, tramites, extras, ajustes, usuario }
   let cargadoEn = 0;
   let pendientes = 0;
+  let permisoOp = null; // { url, firma, vence }: permiso de unos minutos para llamar a Operación
   const indicador = (d) => { pendientes += d; document.body.classList.toggle('cargando', pendientes > 0); };
 
   async function api(accion, datos = {}) {
@@ -105,6 +107,7 @@ const DatosGoogle = (() => {
     if (!cache || forzar || Date.now() - cargadoEn > 120000) {
       const j = await api('todo');
       cache = { personas: j.personas, cotizaciones: j.cotizaciones, tramites: j.tramites, extras: j.extras, flujos: j.flujos || [], casos: j.casos || [], ajustes: j.ajustes, usuario: j.usuario, historial: j.historial || [] };
+      if (j.operacion) permisoOp = j.operacion;
       cargadoEn = Date.now();
     }
     return cache;
@@ -143,6 +146,19 @@ const DatosGoogle = (() => {
     async nuevoCodigo(id) { return api('nuevoCodigo', { id }); },
     async cambiarClave(actual, nueva) { return api('cambiarClave', { actual, nueva }); },
     async respaldar() { const j = await api('respaldar'); await asegurar(true); return j; },
+    /** Llama una función de Operación (las mismas de su página) con el permiso firmado de esta sesión. */
+    async operacion(fn, ...args) {
+      await asegurar();
+      if (!permisoOp || permisoOp.vence - Date.now() < 90000) permisoOp = (await api('firmaOperacion')).operacion;
+      indicador(1);
+      try {
+        let j;
+        try { j = await (await fetch(permisoOp.url, { method: 'POST', body: JSON.stringify({ fn: 'app', op: fn, args: [permisoOp.firma, ...args] }) })).json(); }
+        catch (e) { throw new ErrorServidor('Sin conexión con Operación. Revisa tu internet.', 'red'); }
+        if (!j.ok) { if (/venció/.test(j.error || '')) permisoOp = null; throw new ErrorServidor(j.error || 'Error de Operación'); }
+        return j.data;
+      } finally { indicador(-1); }
+    },
     async importarOperacion(aplicar) {
       const j = await api('importarOperacion', { aplicar: !!aplicar });
       if (aplicar && cache) ['personas', 'cotizaciones', 'tramites', 'extras', 'flujos', 'casos'].forEach((k) => { if (j[k]) cache[k] = j[k]; });

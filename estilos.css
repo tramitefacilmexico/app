@@ -457,7 +457,7 @@ body.sin-sesion .app, body.sin-sesion .tabbar { display: none; }
 .editor-cab { display: flex; align-items: center; gap: .6rem; }
 .editor-cab .e-que { font-weight: 600; }
 @media (max-width: 1100px) { .columnas.flujos { grid-template-columns: 1fr; } .columnas.flujos > .tarjeta:first-child { position: static; max-height: 260px; } }
-@media (max-width: 820px) { .tabbar { grid-template-columns: repeat(6, 1fr); } .tabbar a span { font-size: .6rem; } }
+@media (max-width: 820px) { .tabbar { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(58px, 1fr); overflow-x: auto; scrollbar-width: none; } .tabbar a span { font-size: .6rem; } } /* 8 secciones: una sola fila; si no caben, se desliza */
 
 /* ---------- Etapa 3: formulario y documentos ---------- */
 .con-boton { display: flex; gap: .4rem; align-items: center; }

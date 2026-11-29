@@ -80,7 +80,7 @@ function semillaTFM() {
     version: 1,
     personas, tramites, extras, cotizaciones, flujos, casos: db.casos,
     historial: [{ fecha: new Date().toISOString(), quien: 'Sistema', que: 'Datos ficticios cargados' }],
-    ajustes: { rol: 'Administrador', vigenciaDias: 7, siguienteFolio: 4 },
+    ajustes: { rol: 'Iván', vigenciaDias: 7, siguienteFolio: 4 },
   };
 }
 
