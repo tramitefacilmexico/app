@@ -1,0 +1,408 @@
+// Etapa 2: casos (operación). Un caso nace por persona y trámite al registrar el pago de una cotización.
+// Usa los mismos pasos, plazos y reglas que los tableros de Operación (Tableros.gs / Logistica.gs).
+
+const SEDES_USA = ['Ciudad Juárez', 'Guadalajara', 'Hermosillo', 'Matamoros', 'Mérida', 'Ciudad de México', 'Monterrey', 'Nogales', 'Nuevo Laredo', 'Tijuana'];
+const RESPONSABLES = ['Roxana', 'Lisette', 'Iván', 'Amelia', 'Lisette o Amelia', 'Cliente'];
+const HORARIO = { ini: 9, fin: 18, corte: 15 }; // igual que Operación: lunes a viernes, 9 a 18 h, corte 15 h
+
+// ---------- Plazos (misma notación que Operación) ----------
+const esHabil = (d) => d.getDay() >= 1 && d.getDay() <= 5;
+const sigHabil = (d) => { const x = new Date(d); do { x.setDate(x.getDate() + 1); } while (!esHabil(x)); return x; };
+function ajustarHorario(d) {
+  let x = new Date(d);
+  if (!esHabil(x) || x.getHours() >= HORARIO.fin) { x = sigHabil(x); x.setHours(HORARIO.ini, 0, 0, 0); }
+  else if (x.getHours() < HORARIO.ini) x.setHours(HORARIO.ini, 0, 0, 0);
+  return x;
+}
+function sumarHorasHabiles(desde, horas) {
+  let x = ajustarHorario(desde); let resto = horas * 60;
+  for (let i = 0; i < 400; i++) {
+    const quedan = HORARIO.fin * 60 - (x.getHours() * 60 + x.getMinutes());
+    if (resto <= quedan) return new Date(x.getTime() + resto * 60000);
+    resto -= quedan; x = sigHabil(x); x.setHours(HORARIO.ini, 0, 0, 0);
+  }
+  return x;
+}
+function calcularLimite(spec, desdeISO, citaISO) {
+  const [t, v0] = String(spec || '').trim().toLowerCase().split(/\s+/); const v = Number(v0);
+  const desde = desdeISO ? new Date(desdeISO) : new Date();
+  if (t === 'hab') return sumarHorasHabiles(desde, v || 1);
+  if (t === 'reloj') return ajustarHorario(new Date(desde.getTime() + (v || 24) * 36e5));
+  if (t === 'diasreloj') return ajustarHorario(new Date(desde.getTime() + (v || 1) * 864e5));
+  if (t === 'diashab') { let x = ajustarHorario(desde); for (let i = 0; i < (v || 1); i++) x = sigHabil(x); return x; }
+  if (t === 'mismodia') {
+    const b = ajustarHorario(desde);
+    if (b.getHours() + b.getMinutes() / 60 < HORARIO.corte) { const x = new Date(b); x.setHours(HORARIO.fin, 0, 0, 0); return x; }
+    const x = sigHabil(b); x.setHours(11, 0, 0, 0); return x;
+  }
+  if (t === 'diaria') {
+    const hora = v >= 0 && v <= 23 ? v : 11; const x = new Date(desde);
+    for (let i = 0; i < 14; i++) { const c = new Date(x); c.setHours(hora, 0, 0, 0); if (esHabil(c) && c > desde) return c; x.setDate(x.getDate() + 1); }
+  }
+  if (t === 'antes') {
+    if (!citaISO) return null;
+    const x = new Date(citaISO + 'T12:00:00'); x.setDate(x.getDate() - (v || 1)); x.setHours(HORARIO.ini, 0, 0, 0); return x;
+  }
+  return sumarHorasHabiles(desde, 8);
+}
+function describirPlazo(spec) {
+  const [t, v0] = String(spec || '').trim().toLowerCase().split(/\s+/); const v = Number(v0) || 1;
+  return ({ hab: `${v} hora${v > 1 ? 's' : ''} hábil${v > 1 ? 'es' : ''}`, reloj: `${v} horas`, diasreloj: `${v} día${v > 1 ? 's' : ''}`, diashab: `${v} día${v > 1 ? 's' : ''} hábil${v > 1 ? 'es' : ''}`,
+    mismodia: 'el mismo día (si llega antes de las 15 h)', diaria: `revisión diaria a las ${v0 || 11} h`, antes: `${v} días antes de la cita` })[t] || spec;
+}
+const TIPOS_PLAZO = [['hab', 'Horas hábiles'], ['reloj', 'Horas corridas'], ['diashab', 'Días hábiles'], ['diasreloj', 'Días corridos'], ['mismodia', 'El mismo día'], ['diaria', 'Revisión diaria (hora)'], ['antes', 'Días antes de la cita']];
+
+// ---------- Reglas de avance (como tbSiguiente_ / tbFalta_ de Operación) ----------
+const nombrePaso = (clave) => String(clave || '').replace(/^\d+[a-z]?_/, '');
+const esUSA = (c) => /^visa-usa/.test(c.tramiteId || '');
+const tipoCaso = (c) => (c.tramiteId === 'visa-usa-r' ? 'Renovación' : 'Primera vez');
+const pasoDe = (c) => c.pasos[c.paso] || {};
+function limiteDe(c) {
+  if (c.estado !== 'Abierto') return null;
+  const l = calcularLimite(pasoDe(c).plazo, c.inicioPaso, (c.datos || {}).cita);
+  return l ? l.toISOString() : null;
+}
+function siguientePaso(c) {
+  const pasos = c.pasos; const i = c.paso; const f = c.datos || {}; const n = nombrePaso(pasos[i].clave);
+  const idx = (clave) => pasos.findIndex((p) => p.clave === clave);
+  const usa = idx('5_redacta') >= 0;
+  if (n === 'revisa') { if (f.docsOk === 'No') return usa ? idx('5_redacta') : 0; if (usa && idx('7_perfil') >= 0) return idx('7_perfil'); }
+  if (n === 'faltantes' && idx('4_revisa') >= 0) return idx('4_revisa');
+  let j = i + 1;
+  while (j < pasos.length && ((nombrePaso(pasos[j].clave) === 'dhl' && f.dhl !== 'Sí') || (nombrePaso(pasos[j].clave) === 'prepara' && tipoCaso(c) === 'Renovación'))) j++;
+  if (n === 'seguimiento') { if (f.resultado === 'Negada') return -1; if (f.resultado !== 'Aprobada') return i; }
+  return j < pasos.length ? j : -1;
+}
+function faltaParaAvanzar(c) {
+  const n = nombrePaso(pasoDe(c).clave); const f = c.datos || {}; const usa = esUSA(c);
+  if (n === 'revisa' && !f.docsOk) return ['docsOk', 'Elige Sí o No en «¿Documentos completos y correctos?».'];
+  if ((n === 'redacta' || (!usa && n === 'revisa' && f.docsOk === 'No')) && !String(f.faltante || '').trim()) return ['faltante', 'Escribe qué hay que corregir o qué falta; es lo que se le pide al cliente.'];
+  if (n === 'grupo' && !f.grupo) return ['grupo', 'Elige cómo van las citas del grupo.'];
+  if (n === 'agenda' || n === 'info') {
+    if (!f.biometricos) return ['biometricos', 'Anota la fecha de biométricos.'];
+    if (!f.horaBio) return ['horaBio', 'Anota la hora de biométricos.'];
+    if (!f.sedeBio) return ['sedeBio', 'Elige la sede de biométricos.'];
+    if (f.cita && !f.horaCita) return ['horaCita', 'Anota la hora de la entrevista.'];
+    if (f.cita && !f.sedeCita) return ['sedeCita', 'Elige la sede de la entrevista.'];
+  }
+  if (n === 'info' && !f.dhl) return ['dhl', 'Anota si el cliente contrata DHL.'];
+  if ((n === 'pago' || n === 'ficha') && !f.pago) return ['pago', `Anota cómo se paga la tarifa ${usa ? 'consular' : 'oficial'}.`];
+  if (n === 'cita' && !f.cita) return ['cita', 'Anota la fecha de la cita.'];
+  if (n === 'seguimiento' && !f.resultado) return ['resultado', 'Anota el resultado.'];
+  return null;
+}
+function camposDelCaso(c) {
+  const nombres = new Set(c.pasos.map((p) => nombrePaso(p.clave)));
+  const usaCitas = nombres.has('agenda') || nombres.has('info');
+  const conCita = usaCitas || nombres.has('cita') || nombres.has('prepara') || c.pasos.some((p) => /\{cita\}/.test(p.msg || ''));
+  const C = [];
+  if (nombres.has('revisa')) C.push({ k: 'docsOk', t: '¿Documentos completos y correctos?', tipo: 'sel', ops: ['Sí', 'No'] });
+  if (nombres.has('revisa') || nombres.has('redacta')) C.push({ k: 'faltante', t: 'Qué hay que corregir o qué falta', tipo: 'area', si: (f) => f.docsOk === 'No' || !!f.faltante });
+  if (nombres.has('grupo')) C.push({ k: 'grupo', t: 'Citas del grupo', tipo: 'sel', ops: ['Juntas', 'Separadas', 'No va en grupo'] });
+  if (nombres.has('pago') || nombres.has('ficha')) C.push({ k: 'pago', t: `Pago de la tarifa ${esUSA(c) ? 'consular' : 'oficial'}`, tipo: 'sel', ops: ['La paga el cliente directo', 'La gestiona TFM'] });
+  if (usaCitas) C.push({ k: 'biometricos', t: 'Biométricos · fecha', tipo: 'fecha' }, { k: 'horaBio', t: 'Biométricos · hora', tipo: 'hora' }, { k: 'sedeBio', t: 'Biométricos · sede', tipo: 'sel', ops: SEDES_USA });
+  if (conCita) C.push({ k: 'cita', t: usaCitas ? 'Entrevista · fecha' : 'Fecha de la cita', tipo: 'fecha' });
+  if (usaCitas) C.push({ k: 'horaCita', t: 'Entrevista · hora', tipo: 'hora', si: (f) => !!f.cita }, { k: 'sedeCita', t: 'Entrevista · sede', tipo: 'sel', ops: SEDES_USA, si: (f) => !!f.cita });
+  if (nombres.has('dhl') || nombres.has('info')) C.push({ k: 'dhl', t: '¿Contrata envío por DHL?', tipo: 'sel', ops: ['Sí', 'No'] });
+  if (nombres.has('seguimiento')) C.push({ k: 'resultado', t: 'Resultado', tipo: 'sel', ops: esUSA(c) ? ['Aprobada', 'Negada', 'Proceso administrativo'] : ['Aprobada', 'Negada', 'En proceso'] });
+  return C;
+}
+function llenarMensaje(c) {
+  const msg = pasoDe(c).msg || ''; if (!msg) return '';
+  const f = c.datos || {};
+  const valores = { nombre: String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').split(' ')[0], cita: f.cita ? fechaLarga(f.cita) : '', biometricos: f.biometricos ? fechaLarga(f.biometricos) : '',
+    horaBio: f.horaBio, sedeBio: f.sedeBio, horaCita: f.horaCita, sedeCita: f.sedeCita, faltante: f.faltante, link: urlSegura(f.formLink) };
+  const etiquetas = { cita: 'fecha de la cita', biometricos: 'fecha de biométricos', horaBio: 'hora', sedeBio: 'sede', horaCita: 'hora', sedeCita: 'sede', faltante: 'lo que falta', link: 'link del formulario' };
+  return msg.replace(/\{(\w+)\}/g, (_, k) => (valores[k] ? valores[k] : `[${etiquetas[k] || k}]`));
+}
+function quienSoy(ajustes) {
+  if (ajustes.usuario && !ajustes.usuario.simulado) return ajustes.usuario.nombre;
+  return { Dueña: 'Roxana', Administrador: 'Iván', Equipo: 'Lisette' }[ajustes.rol] || ajustes.rol;
+}
+const esMio = (resp, yo) => { const p = normal(String(yo).split(' ')[0]); return !!p && normal(resp).split(/\s+o\s+|\s+/).includes(p); };
+function resumirCaso(c) { c.pasoActual = c.estado === 'Abierto' ? pasoDe(c).que : c.estado; c.responsable = c.estado === 'Abierto' ? pasoDe(c).resp : ''; c.limite = limiteDe(c) || ''; return c; }
+function pildoraLimite(c) {
+  if (c.estado !== 'Abierto') return etiqueta(c.estado === 'Terminado' ? 'Ganado' : 'Perdido').replace(/>(Ganado|Perdido)</, `>${c.estado}<`);
+  const l = limiteDe(c);
+  if (!l) return '<span class="pildora">Sin fecha de cita</span>';
+  const d = new Date(l); const ahora = new Date();
+  const txt = d.toDateString() === ahora.toDateString() ? `Hoy ${d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}` : `${fechaCorta(isoLocal(d))} ${d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`;
+  return `<span class="pildora ${d < ahora ? 'rojo' : d.toDateString() === ahora.toDateString() ? 'ambar' : ''}">${ic('reloj')}${d < ahora ? 'Atrasado · ' : ''}${txt}</span>`;
+}
+// ---------- Etapa 3: formulario y documentos (se conectan los formularios actuales de Operación) ----------
+const ESTADOS_DOC = ['Falta', 'Recibido', 'No aplica'];
+const urlSegura = (u) => (/^https:\/\/[^\s"'<>]+$/i.test(String(u || '').trim()) ? String(u).trim() : '');
+function documentosDelCaso(c) {
+  const f = typeof FORMULARIO_DE_TRAMITE !== 'undefined' ? FORMULARIO_DE_TRAMITE[c.tramiteId] : null;
+  return f ? (DOCUMENTOS_POR_FORMULARIO[f] || []) : [];
+}
+function avanceDocumentos(c) {
+  const docs = documentosDelCaso(c); const est = (c.datos && c.datos.docs) || {};
+  const exigidos = docs.filter((d) => d.obligatorio && !d.depende);
+  const listos = exigidos.filter((d) => est[d.doc] === 'Recibido' || est[d.doc] === 'No aplica').length;
+  return { docs, est, exigidos: exigidos.length, listos };
+}
+const atrasado = (c) => { const l = limiteDe(c); return !!l && new Date(l) < new Date(); };
+
+// ---------- Lista de casos ----------
+ui.casoFiltro = 'Míos'; ui.casoTexto = ''; ui.casoTramite = '';
+async function vistaCasos(_, ajustes) {
+  titulo(['Casos']);
+  const casos = await Datos.listar('casos');
+  const yo = quienSoy(ajustes);
+  const abiertos = casos.filter((c) => c.estado === 'Abierto');
+  const filtros = {
+    'Míos': (c) => c.estado === 'Abierto' && esMio(pasoDe(c).resp, yo),
+    'Atrasados': (c) => atrasado(c),
+    'Esperan al cliente': (c) => c.estado === 'Abierto' && pasoDe(c).resp === 'Cliente',
+    'Abiertos': (c) => c.estado === 'Abierto',
+    'Terminados': (c) => c.estado !== 'Abierto',
+    'Todos': () => true,
+  };
+  const tramites = [...new Set(casos.map((c) => c.tramite))].sort();
+  main().innerHTML = `
+    <div class="pagina-cab">
+      <div><h1>Casos</h1><p>${abiertos.length} abiertos · ${abiertos.filter(atrasado).length} atrasados · ${abiertos.filter((c) => esMio(pasoDe(c).resp, yo)).length} te tocan a ti (${h(yo)})</p></div>
+      <div class="acciones"><a class="boton" href="#flujos">${ic('lista')} Pasos por trámite</a></div>
+    </div>
+    <div class="herramientas">
+      <div class="campo-busqueda">${ic('buscar')}<input id="buscar" type="search" placeholder="Cliente, caso o folio" value="${h(ui.casoTexto)}"></div>
+      <select id="f-tramite" style="width:auto"><option value="">Todos los trámites</option>${tramites.map((t) => `<option ${t === ui.casoTramite ? 'selected' : ''}>${h(t)}</option>`).join('')}</select>
+      <div class="segmentos" id="filtro">${Object.keys(filtros).map((e) => `<button data-e="${e}">${e} <small>${casos.filter(filtros[e]).length}</small></button>`).join('')}</div>
+    </div>
+    <section class="tarjeta" id="tabla-casos"></section>`;
+  const pinta = () => {
+    $$('#filtro button').forEach((b) => b.classList.toggle('activo', b.dataset.e === ui.casoFiltro));
+    const q = normal(ui.casoTexto);
+    const lista = casos.filter(filtros[ui.casoFiltro]).filter((c) => !ui.casoTramite || c.tramite === ui.casoTramite)
+      .filter((c) => !q || normal([c.cliente, c.id, c.folio].join(' ')).includes(q))
+      .sort((a, b) => (limiteDe(a) || '9999').localeCompare(limiteDe(b) || '9999'));
+    $('#tabla-casos').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Caso</th><th>Cliente</th><th>Paso actual</th><th>Responsable</th><th>Límite</th></tr></thead><tbody>
+      ${lista.map((c) => `<tr class="clic" data-ir="#caso/${c.id}">
+        <td><b>${h(c.id)}</b><br><small class="tenue">${h(c.tramite)}</small></td>
+        <td><div class="persona-celda">${avatar(c.cliente, 'chico')}<div><b>${h(c.cliente)}</b><small>${h(c.folio || '')}</small></div></div></td>
+        <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="paso-num">${c.paso + 1}/${c.pasos.length}</span> ${h(pasoDe(c).que)}` : `<span class="tenue">${h(c.estado)}</span>`}</td>
+        <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="pildora ${esMio(pasoDe(c).resp, yo) ? 'mio' : ''}">${h(pasoDe(c).resp)}</span>` : ''}</td>
+        <td>${pildoraLimite(c)}</td></tr>`).join('')}
+      </tbody></table></div>` : `<div class="vacio">${ic('check')}<div>${casos.length ? 'Nada con este filtro.' : 'Todavía no hay casos. Nacen solos al registrar el pago de una cotización.'}</div></div>`;
+    $$('#tabla-casos tr[data-ir]').forEach((tr) => tr.addEventListener('click', () => (location.hash = tr.dataset.ir)));
+  };
+  $('#buscar').addEventListener('input', (e) => { ui.casoTexto = e.target.value; pinta(); });
+  $('#f-tramite').addEventListener('change', (e) => { ui.casoTramite = e.target.value; pinta(); });
+  $$('#filtro button').forEach((b) => b.addEventListener('click', () => { ui.casoFiltro = b.dataset.e; pinta(); }));
+  pinta();
+}
+
+// ---------- Un caso ----------
+async function vistaCaso(id, ajustes) {
+  let c = await Datos.obtener('casos', id);
+  if (!c) { titulo(['Casos', '#casos'], ['No encontrado']); main().innerHTML = `<div class="tarjeta vacio">${ic('cotizacion')}<div>Ese caso no existe.</div></div>`; return; }
+  titulo(['Casos', '#casos'], [`${c.id} · ${c.cliente}`]);
+  const yo = quienSoy(ajustes);
+  c.datos = c.datos || {}; c.pila = c.pila || []; c.bitacora = c.bitacora || [];
+  let sucio = false;
+
+  const pinta = (resaltar) => {
+    const p = pasoDe(c); const abierto = c.estado === 'Abierto';
+    const msg = abierto ? llenarMensaje(c) : '';
+    const campos = camposDelCaso(c).filter((x) => !x.si || x.si(c.datos));
+    const falta = abierto ? faltaParaAvanzar(c) : null;
+    const sig = abierto ? siguientePaso(c) : null;
+    const av = avanceDocumentos(c);
+    const enlaceForm = urlSegura(c.datos.formLink); const enlaceCarpeta = urlSegura(c.datos.carpeta);
+    const textoSig = sig === -1 ? 'Terminar caso' : sig === c.paso ? 'Hecho por hoy (sigue en seguimiento)' : 'Hecho · siguiente paso';
+    main().innerHTML = `
+      <div class="pagina-cab">
+        <div><h1>${h(c.cliente)} ${c.estado === 'Abierto' ? '' : etiqueta(c.estado === 'Terminado' ? 'Ganado' : 'Perdido').replace(/>(Ganado|Perdido)</, `>${c.estado}<`)}</h1>
+          <p>${h(c.id)} · ${h(c.tramite)}${esUSA(c) ? ` · ${tipoCaso(c)}` : ''} · <a href="#cotizacion/${h(c.cotizacionId)}">${h(c.folio)}</a> · <a href="#persona/${h(c.personaId)}">ficha del prospecto</a></p></div>
+        <div class="acciones"><a class="boton fantasma" href="#casos">${ic('atras')} Casos</a>
+          ${c.whatsapp ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(c.whatsapp)}">${ic('chat')} WhatsApp</a>` : ''}</div>
+      </div>
+      <div class="columnas">
+        <div class="pila">
+          ${abierto ? `<section class="tarjeta paso-actual">
+            <div class="tarjeta-cab"><h2><span class="paso-num">Paso ${c.paso + 1} de ${c.pasos.length}</span></h2>${pildoraLimite(c)}</div>
+            <div class="tarjeta-cuerpo pila" style="gap:.9rem">
+              <div class="que-hacer">${h(p.que)}</div>
+              <div class="contactos"><span class="pildora ${esMio(p.resp, yo) ? 'mio' : ''}">${ic('personas')}${h(p.resp)}</span><span class="pildora">${ic('reloj')}${h(describirPlazo(p.plazo))}</span></div>
+              ${msg ? `<div><div class="chat-fondo"><div class="burbuja-chat" id="msg">${h(msg)}</div></div>
+                <div class="acciones" style="margin-top:.6rem"><button class="boton" id="copiar">${ic('copiar')} Copiar mensaje</button>
+                ${c.whatsapp ? `<a class="boton fantasma" target="_blank" rel="noopener" href="${linkWhatsApp(c.whatsapp, msg)}">${ic('chat')} Abrir en WhatsApp</a>` : ''}</div>
+                ${/\[[^\]]+\]/.test(msg) ? '<p class="tenue chico" style="margin:.4rem 0 0">Lo que está entre corchetes falta en los datos del caso.</p>' : ''}</div>` : ''}
+              ${falta ? `<div class="aviso-linea tono-ambar">${ic('info')}<span>${h(falta[1])}</span></div>` : ''}
+              ${nombrePaso(p.clave) === 'revisa' && av.exigidos > av.listos ? `<div class="aviso-linea tono-info">${ic('cotizacion')}<span>Faltan ${av.exigidos - av.listos} de ${av.exigidos} documentos obligatorios por marcar como recibidos (abajo).</span></div>` : ''}
+              <div class="acciones">
+                <button class="boton primario" id="avanzar" ${falta ? 'disabled' : ''}>${ic(sig === -1 ? 'check' : 'posponer')} ${textoSig}</button>
+                ${c.pila.length ? `<button class="boton fantasma" id="regresar">${ic('atras')} Regresar un paso</button>` : ''}
+              </div>
+            </div>
+          </section>` : `<section class="tarjeta"><div class="tarjeta-cuerpo"><div class="nota-etapa">${ic('info')}<span>Caso ${c.estado.toLowerCase()}${c.cerrado ? ` el ${fechaLarga(c.cerrado.slice(0, 10))}` : ''}.</span></div>
+            ${esAdmin(ajustes.rol) ? `<div class="acciones" style="margin-top:.8rem"><button class="boton" id="reabrir">${ic('renovar')} Reabrir</button></div>` : ''}</div></section>`}
+          <section class="tarjeta">
+            <div class="tarjeta-cab"><h2>Formulario y documentos</h2>${av.docs.length ? `<span class="sub">${av.listos} de ${av.exigidos} obligatorios listos</span>` : ''}</div>
+            <div class="tarjeta-cuerpo pila" style="gap:.9rem">
+              <div class="rejilla">
+                <label class="campo"><span>Link del formulario del cliente</span><span class="con-boton"><input data-campo="formLink" type="url" inputmode="url" placeholder="https://…" value="${h(c.datos.formLink || '')}">${enlaceForm ? `<a class="boton icono" target="_blank" rel="noopener" href="${h(enlaceForm)}" title="Abrir el formulario">${ic('posponer')}</a>` : ''}</span></label>
+                <label class="campo"><span>Carpeta de Drive del cliente</span><span class="con-boton"><input data-campo="carpeta" type="url" inputmode="url" placeholder="https://drive.google.com/…" value="${h(c.datos.carpeta || '')}">${enlaceCarpeta ? `<a class="boton icono" target="_blank" rel="noopener" href="${h(enlaceCarpeta)}" title="Abrir la carpeta">${ic('posponer')}</a>` : ''}</span></label>
+              </div>
+              <p class="tenue chico" style="margin:0">El link se sigue creando en Operación («Crear link») y los archivos caen en Drive, como hoy. Pegado aquí, sale en los mensajes donde va {link}.${(c.datos.formLink && !enlaceForm) || (c.datos.carpeta && !enlaceCarpeta) ? ' <b class="rojo">Revisa: el link debe empezar con https://</b>' : ''}</p>
+              ${av.docs.length ? `<ul class="docs">${av.docs.map((d, i) => { const e = av.est[d.doc] || 'Falta'; return `<li>
+                <div class="doc-texto"><b>${h(d.doc)}</b>${!d.obligatorio ? ' <span class="pildora">Opcional</span>' : ''}${d.depende ? ' <span class="pildora">Según sus respuestas</span>' : ''}${d.nota ? `<small>${h(d.nota)}</small>` : ''}</div>
+                <div class="segmentos doc-estado" data-doc="${i}">${ESTADOS_DOC.map((x) => `<button type="button" data-e="${x}" class="${x === e ? 'activo' : ''} ${x === 'Recibido' ? 'ok' : ''}">${x}</button>`).join('')}</div></li>`; }).join('')}</ul>`
+                : '<p class="tenue" style="margin:0">Este trámite no tiene formulario de cliente.</p>'}
+            </div>
+          </section>
+          <section class="tarjeta">
+            <div class="tarjeta-cab"><h2>Datos del caso</h2><button class="boton chico ${sucio ? 'primario' : ''}" id="guardar-datos" ${sucio ? '' : 'disabled'}>${ic('check')} Guardar</button></div>
+            <div class="tarjeta-cuerpo rejilla">
+              <label class="campo ancho"><span>Nombre del viajero</span><input data-campo="_cliente" value="${h(c.cliente)}"></label>
+              ${campos.map((x) => `<label class="campo ${x.tipo === 'area' ? 'ancho' : ''} ${resaltar === x.k || (falta && falta[0] === x.k) ? 'resaltado' : ''}"><span>${h(x.t)}</span>${
+                x.tipo === 'sel' ? `<select data-campo="${x.k}"><option value="">—</option>${x.ops.map((o) => `<option ${c.datos[x.k] === o ? 'selected' : ''}>${h(o)}</option>`).join('')}</select>`
+                : x.tipo === 'area' ? `<textarea data-campo="${x.k}" rows="3">${h(c.datos[x.k] || '')}</textarea>`
+                : `<input data-campo="${x.k}" type="${x.tipo === 'fecha' ? 'date' : x.tipo === 'hora' ? 'time' : 'text'}" value="${h(c.datos[x.k] || '')}">`}</label>`).join('')}
+              <label class="campo ancho"><span>Notas</span><textarea data-campo="notas" rows="2">${h(c.datos.notas || '')}</textarea></label>
+            </div>
+          </section>
+        </div>
+        <div class="pila pegajoso">
+          <section class="tarjeta">
+            <div class="tarjeta-cab"><h2>Pasos</h2><span class="sub">${c.pasos.length} en total</span></div>
+            <ol class="lista-pasos">${c.pasos.map((x, i) => {
+              const hecho = c.estado === 'Terminado' || c.pila.includes(i) || (abierto && i < c.paso && !c.pila.length);
+              const estado = abierto && i === c.paso ? 'actual' : c.pila.includes(i) || c.estado === 'Terminado' ? 'hecho' : '';
+              return `<li class="${estado}" title="${h(x.resp)} · ${h(describirPlazo(x.plazo))}"><i>${estado === 'hecho' || hecho ? ic('check') : i + 1}</i><span>${h(x.que)}<small>${h(x.resp)}</small></span></li>`; }).join('')}</ol>
+          </section>
+          <section class="tarjeta">
+            <div class="tarjeta-cab"><h2>Bitácora</h2>${c.estado === 'Abierto' ? `<button class="boton chico peligro fantasma" id="cancelar">Cancelar caso</button>` : ''}</div>
+            <form id="f-nota" class="compositor"><input name="texto" placeholder="Anota algo y pulsa Enter" required><button class="boton primario icono" title="Anotar">${ic('enviar')}</button></form>
+            <ul class="linea-tiempo">${[...c.bitacora].reverse().map((b) => `<li><small>${new Date(b.fecha).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${h(b.quien)}</small>${h(b.que)}</li>`).join('')}</ul>
+          </section>
+        </div>
+      </div>`;
+    conectar();
+  };
+
+  const anotar = (que) => c.bitacora.push({ fecha: new Date().toISOString(), quien: yo, que });
+  async function guardar(descripcion) {
+    resumirCaso(c);
+    c = await Datos.guardar('casos', c, descripcion);
+    c.datos = c.datos || {}; sucio = false;
+  }
+  function leerCampos() {
+    $$('[data-campo]').forEach((el) => { const k = el.dataset.campo; if (k === '_cliente') c.cliente = el.value.trim() || c.cliente; else c.datos[k] = el.value.trim(); });
+  }
+  function conectar() {
+    $$('[data-campo]').forEach((el) => el.addEventListener('change', () => {
+      leerCampos(); sucio = true;
+      const pos = el.dataset.campo; pinta(); const nuevo = $(`[data-campo="${pos}"]`); nuevo?.focus();
+    }));
+    $$('.doc-estado').forEach((g) => g.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-e]'); if (!b) return;
+      leerCampos(); const d = documentosDelCaso(c)[+g.dataset.doc];
+      c.datos.docs = { ...(c.datos.docs || {}), [d.doc]: b.dataset.e }; sucio = true; pinta();
+    }));
+    $('#guardar-datos').addEventListener('click', async () => { leerCampos(); await guardar(`Datos del caso ${c.id}`); toast('Datos guardados'); pinta(); });
+    $('#copiar')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#msg').textContent); toast('Mensaje copiado'); } catch { toast('Selecciona el texto y cópialo', 'error'); } });
+    $('#avanzar')?.addEventListener('click', async () => {
+      leerCampos();
+      const falta = faltaParaAvanzar(c); if (falta) { pinta(falta[0]); toast(falta[1], 'error'); return; }
+      const p = pasoDe(c); const sig = siguientePaso(c); const ahora = new Date().toISOString();
+      anotar(`Hecho: ${p.que}`);
+      if (sig === -1) { c.estado = 'Terminado'; c.cerrado = ahora; anotar('Caso terminado'); }
+      else if (sig === c.paso) { c.inicioPaso = ahora; }
+      else { c.pila.push(c.paso); c.paso = sig; c.inicioPaso = ahora; }
+      await guardar(`${c.id}: ${sig === -1 ? 'terminado' : `paso ${c.paso + 1}`}`);
+      toast(sig === -1 ? 'Caso terminado' : sig === c.paso ? 'Anotado; sigue en seguimiento' : `Siguiente: ${pasoDe(c).que}`); pinta();
+    });
+    $('#regresar')?.addEventListener('click', async () => {
+      if (!(await confirmar({ titulo: '¿Regresar un paso?', texto: `Vuelve a «${c.pasos[c.pila[c.pila.length - 1]].que}».`, boton: 'Regresar' }))) return;
+      leerCampos(); c.paso = c.pila.pop(); c.inicioPaso = new Date().toISOString(); anotar(`Regresó al paso: ${pasoDe(c).que}`);
+      await guardar(`${c.id}: regresó un paso`); toast('Regresó un paso'); pinta();
+    });
+    $('#cancelar')?.addEventListener('click', async () => {
+      if (!(await confirmar({ titulo: `¿Cancelar el caso ${c.id}?`, texto: 'Queda en la lista de terminados como cancelado.', boton: 'Cancelar caso', peligro: true }))) return;
+      leerCampos(); c.estado = 'Cancelado'; c.cerrado = new Date().toISOString(); anotar('Caso cancelado');
+      await guardar(`${c.id}: cancelado`); toast('Caso cancelado'); pinta();
+    });
+    $('#reabrir')?.addEventListener('click', async () => {
+      c.estado = 'Abierto'; c.inicioPaso = new Date().toISOString(); delete c.cerrado; anotar('Caso reabierto');
+      await guardar(`${c.id}: reabierto`); toast('Caso reabierto'); pinta();
+    });
+    $('#f-nota').addEventListener('submit', async (e) => {
+      e.preventDefault(); leerCampos(); anotar(e.target.texto.value.trim());
+      await guardar(`Nota en ${c.id}`); toast('Anotado'); pinta();
+    });
+  }
+  pinta();
+}
+
+// ---------- Pasos por trámite (flujos) ----------
+ui.flujoSel = '';
+async function vistaFlujos(_, ajustes) {
+  titulo(['Casos', '#casos'], ['Pasos por trámite']);
+  const puede = esAdmin(ajustes.rol);
+  const flujos = await Datos.listar('flujos');
+  if (!flujos.length) { main().innerHTML = `<div class="tarjeta vacio">${ic('lista')}<div>Todavía no hay pasos definidos.</div></div>`; return; }
+  if (!flujos.some((f) => f.id === ui.flujoSel)) ui.flujoSel = flujos[0].id;
+  let f = flujos.find((x) => x.id === ui.flujoSel);
+  let sucio = false;
+  const pinta = () => {
+    main().innerHTML = `
+      <div class="pagina-cab">
+        <div><h1>Pasos por trámite</h1><p>Los casos nuevos usan estos pasos; los que ya existen conservan los suyos.${puede ? '' : ' Solo la Dueña o el Administrador pueden cambiarlos.'}</p></div>
+        <div class="acciones"><a class="boton fantasma" href="#casos">${ic('atras')} Casos</a>${puede ? `<button class="boton ${sucio ? 'primario' : ''}" id="guardar" ${sucio ? '' : 'disabled'}>${ic('check')} Guardar cambios</button>` : ''}</div>
+      </div>
+      <div class="columnas flujos">
+        <section class="tarjeta"><ul class="filas">${flujos.map((x) => `<li class="fila clic ${x.id === f.id ? 'sel' : ''}" data-f="${x.id}"><div class="fila-texto"><b>${h(x.nombre)}</b><small>${x.pasos.length} pasos${x.activo === false ? ' · no crea casos' : ''}</small></div></li>`).join('')}</ul></section>
+        <section class="tarjeta">
+          <div class="tarjeta-cab"><h2>${h(f.nombre)}</h2>
+            <label class="extra-op ${f.activo !== false ? 'activo' : ''}"><input type="checkbox" id="activo" ${f.activo !== false ? 'checked' : ''} ${puede ? '' : 'disabled'}> Crea casos al pagarse</label></div>
+          <ol class="editor-pasos">${f.pasos.map((p, i) => `
+            <li data-i="${i}">
+              <div class="editor-cab"><span class="paso-num">${i + 1}</span>
+                <input class="e-que" value="${h(p.que)}" ${puede ? '' : 'disabled'} aria-label="Qué hacer">
+                ${puede ? `<div class="acciones"><button class="boton icono fantasma e-sube" title="Subir" ${i === 0 ? 'disabled' : ''}>↑</button><button class="boton icono fantasma e-baja" title="Bajar" ${i === f.pasos.length - 1 ? 'disabled' : ''}>↓</button><button class="boton icono fantasma peligro e-quita" title="Quitar">${ic('x')}</button></div>` : ''}
+              </div>
+              <div class="rejilla tres">
+                <label class="campo"><span>Responsable</span><select class="e-resp" ${puede ? '' : 'disabled'}>${[...new Set([...RESPONSABLES, p.resp])].map((r) => `<option ${r === p.resp ? 'selected' : ''}>${h(r)}</option>`).join('')}</select></label>
+                <label class="campo"><span>Plazo</span><select class="e-tplazo" ${puede ? '' : 'disabled'}>${TIPOS_PLAZO.map(([k, t]) => `<option value="${k}" ${String(p.plazo).split(' ')[0] === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+                <label class="campo"><span>${String(p.plazo).startsWith('diaria') ? 'Hora' : 'Cantidad'}</span><input class="e-nplazo" type="number" min="0" value="${h(String(p.plazo).split(' ')[1] || '')}" ${puede && !String(p.plazo).startsWith('mismodia') ? '' : 'disabled'}></label>
+                <label class="campo ancho"><span>Mensaje de WhatsApp (opcional) · {nombre}, {cita}, {faltante}…</span><textarea class="e-msg" rows="${p.msg ? 3 : 1}" ${puede ? '' : 'disabled'}>${h(p.msg || '')}</textarea></label>
+              </div>
+            </li>`).join('')}</ol>
+          ${puede ? `<div class="tarjeta-cuerpo"><button class="agregar" id="agregar">${ic('mas')} Agregar paso</button></div>` : ''}
+        </section>
+      </div>`;
+    $$('[data-f]').forEach((li) => li.addEventListener('click', async () => {
+      if (sucio && !(await confirmar({ titulo: '¿Descartar los cambios?', texto: `Hay cambios sin guardar en ${f.nombre}.`, boton: 'Descartar' }))) return;
+      ui.flujoSel = li.dataset.f; vistaFlujos(_, ajustes);
+    }));
+    if (!puede) return;
+    const marcar = () => { sucio = true; const b = $('#guardar'); b.disabled = false; b.classList.add('primario'); };
+    $('#activo').addEventListener('change', (e) => { f.activo = e.target.checked; marcar(); });
+    $$('.editor-pasos li').forEach((li) => {
+      const p = f.pasos[+li.dataset.i];
+      $('.e-que', li).addEventListener('input', (e) => { p.que = e.target.value; marcar(); });
+      $('.e-resp', li).addEventListener('change', (e) => { p.resp = e.target.value; marcar(); });
+      $('.e-msg', li).addEventListener('input', (e) => { p.msg = e.target.value; marcar(); });
+      const plazo = () => { const t = $('.e-tplazo', li).value; const n = $('.e-nplazo', li).value; p.plazo = t === 'mismodia' ? t : `${t} ${n || (t === 'diaria' ? 11 : 1)}`; marcar(); };
+      $('.e-tplazo', li).addEventListener('change', () => { plazo(); pinta(); });
+      $('.e-nplazo', li).addEventListener('change', plazo);
+      const mover = (d) => { const i = +li.dataset.i; const [x] = f.pasos.splice(i, 1); f.pasos.splice(i + d, 0, x); marcar(); pinta(); };
+      $('.e-sube', li).addEventListener('click', () => mover(-1));
+      $('.e-baja', li).addEventListener('click', () => mover(1));
+      $('.e-quita', li).addEventListener('click', async () => {
+        if (!(await confirmar({ titulo: '¿Quitar este paso?', texto: p.que, boton: 'Quitar', peligro: true }))) return;
+        f.pasos.splice(+li.dataset.i, 1); marcar(); pinta();
+      });
+    });
+    $('#agregar').addEventListener('click', () => { f.pasos.push({ clave: `${f.pasos.length + 1}_nuevo${Date.now() % 1000}`, resp: 'Roxana', que: 'Nuevo paso', plazo: 'hab 2', msg: '' }); marcar(); pinta(); $$('.e-que').pop()?.select(); });
+    $('#guardar').addEventListener('click', async () => {
+      if (f.pasos.some((p) => !p.que.trim())) { toast('Cada paso necesita «qué hacer».', 'error'); return; }
+      f = await Datos.guardar('flujos', f, `Cambió los pasos de ${f.nombre}`); sucio = false; toast('Pasos guardados'); vistaFlujos(_, ajustes);
+    });
+  };
+  pinta();
+}
+
+Object.assign(rutas, { casos: vistaCasos, caso: vistaCaso, flujos: vistaFlujos });

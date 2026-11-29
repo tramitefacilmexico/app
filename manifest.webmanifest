@@ -1,0 +1,10 @@
+{
+  "name": "Trámite Fácil México (prototipo)",
+  "short_name": "TFM",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F2F5F9",
+  "theme_color": "#1F3555",
+  "lang": "es-MX",
+  "icons": [{ "src": "icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
