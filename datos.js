@@ -143,6 +143,11 @@ const DatosGoogle = (() => {
     async nuevoCodigo(id) { return api('nuevoCodigo', { id }); },
     async cambiarClave(actual, nueva) { return api('cambiarClave', { actual, nueva }); },
     async respaldar() { const j = await api('respaldar'); await asegurar(true); return j; },
+    async importarOperacion(aplicar) {
+      const j = await api('importarOperacion', { aplicar: !!aplicar });
+      if (aplicar && cache) ['personas', 'cotizaciones', 'tramites', 'extras', 'flujos', 'casos'].forEach((k) => { if (j[k]) cache[k] = j[k]; });
+      return j;
+    },
     async cargarEjemplos() {
       const s = semillaTFM();
       const j = await api('cargarEjemplos', { datos: { personas: s.personas, cotizaciones: s.cotizaciones } });

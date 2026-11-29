@@ -852,11 +852,21 @@ async function vistaAjustes(_, ajustes) {
       </div>
     </section>` : '';
 
+  const operacion = google && admin ? `
+    <section class="tarjeta">
+      <div class="tarjeta-cab"><h2>Importar de Operación</h2><span class="pildora">Solo lectura</span></div>
+      <div class="tarjeta-cuerpo pila" style="gap:.6rem">
+        <p class="tenue chico" style="margin:0">Trae los casos de los tableros de Operación con su paso actual, su link del formulario y su carpeta, y crea el prospecto si no existe (por WhatsApp). No cambia nada en Operación. Se puede repetir: actualiza los casos que no se hayan cambiado aquí. Antes de importar se hace un respaldo.</p>
+        <div class="acciones"><button id="op-revisar" class="boton">${ic('buscar')} Revisar qué se importaría</button></div>
+        <div id="op-resultado"></div>
+      </div>
+    </section>` : '';
+
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>Ajustes</h1><p>${google ? 'Conectado a la hoja de Google.' : 'Prototipo local: nada sale de este navegador.'}</p></div></div>
     <div class="columnas iguales" style="margin-bottom:1.2rem">
       <div class="pila">${google ? cuenta : preferencias}${conexion}</div>
-      <div class="pila">${google ? preferencias : ''}${respaldos}${datosLocal}</div>
+      <div class="pila">${google ? preferencias : ''}${respaldos}${operacion}${datosLocal}</div>
     </div>
     ${google && admin ? '<section class="tarjeta" id="usuarios" style="margin-bottom:1.2rem"><div class="vacio">Cargando cuentas…</div></section>' : ''}
     <section class="tarjeta">
@@ -897,6 +907,24 @@ async function vistaAjustes(_, ajustes) {
     await Datos.cambiarClave(f.actual.value, f.nueva.value); f.reset(); toast('Contraseña cambiada');
   });
   $('#respaldar')?.addEventListener('click', async (e) => { e.target.disabled = true; try { const r = await Datos.respaldar(); toast(`Listo: ${r.respaldo}`); render(); } finally { e.target.disabled = false; } });
+  const listaOp = (titulo, xs) => (xs.length ? `<p style="margin:.4rem 0 .2rem"><b>${h(titulo)} (${xs.length})</b></p><ul class="chico" style="margin:0;padding-left:1.1rem">${xs.map((x) => `<li>${h(typeof x === 'string' ? x : `${x.caso}: ${x.motivo}`)}</li>`).join('')}</ul>` : '');
+  const pintarOp = (r, hecho) => {
+    const cambios = r.nuevos.length + r.actualizados.length;
+    $('#op-resultado').innerHTML = `${hecho ? `<p style="margin:0"><b>Listo.</b> Respaldo previo: ${h(r.respaldo || '')}</p>` : ''}
+      ${listaOp(hecho ? 'Casos importados' : 'Casos nuevos', r.nuevos)}${listaOp('Casos que se actualizan', r.actualizados)}${listaOp('Prospectos nuevos', r.personasNuevas)}
+      ${listaOp('Sin cambios', r.sinCambio)}${listaOp('No se importan', r.saltados)}
+      ${!hecho && cambios ? `<div class="acciones" style="margin-top:.6rem"><button id="op-aplicar" class="boton">${ic('bajar')} Importar ${cambios} caso(s)</button></div>` : ''}
+      ${!cambios && !hecho ? '<p class="tenue chico" style="margin:.4rem 0 0">No hay nada nuevo que importar.</p>' : ''}`;
+    $('#op-aplicar')?.addEventListener('click', async (e) => {
+      if (!(await confirmar({ titulo: '¿Importar de Operación?', texto: `Se crean o actualizan ${cambios} caso(s) en la app. Operación no cambia.`, boton: 'Importar' }))) return;
+      e.target.disabled = true;
+      try { const j = await Datos.importarOperacion(true); toast('Importación terminada'); pintarOp(j, true); } catch (err) { toast(err.message, 'error'); e.target.disabled = false; }
+    });
+  };
+  $('#op-revisar')?.addEventListener('click', async (e) => {
+    e.target.disabled = true; $('#op-resultado').innerHTML = '<p class="tenue chico" style="margin:0">Leyendo Operación…</p>';
+    try { pintarOp(await Datos.importarOperacion(false), false); } catch (err) { $('#op-resultado').innerHTML = ''; toast(err.message, 'error'); } finally { e.target.disabled = false; }
+  });
   $('#ejemplos')?.addEventListener('click', async () => {
     if (!(await confirmar({ titulo: '¿Cargar ejemplos ficticios?', texto: 'Agrega 7 prospectos y 3 cotizaciones inventados. Solo funciona si todavía no hay ninguno.', boton: 'Cargar' }))) return;
     await Datos.cargarEjemplos(); toast('Ejemplos cargados'); render();
