@@ -190,8 +190,9 @@ async function pintarMarco(seccion, ajustes) {
   const personas = await Datos.listar('personas');
   const pend = personas.filter((p) => p.siguiente && p.siguiente <= hoyISO() && !['Ganado', 'Perdido'].includes(p.estado)).length;
   const casosAtrasados = (await Datos.listar('casos')).filter((c) => typeof atrasado === 'function' && atrasado(c)).length;
-  $('#menu').innerHTML = MENU.map(([r, t, i]) => `<a href="#${r}" class="${r === seccion ? 'activo' : ''}">${ic(i)}<span>${t}</span>${r === 'prospectos' && pend ? `<span class="contador" title="Seguimientos pendientes">${pend}</span>` : ''}${r === 'casos' && casosAtrasados ? `<span class="contador rojo" title="Casos atrasados">${casosAtrasados}</span>` : ''}</a>`).join('');
-  $('#tabbar').innerHTML = MENU.map(([r, t, i]) => `<a href="#${r}" class="${r === seccion ? 'activo' : ''}">${ic(i)}<span>${t}</span></a>`).join('');
+  const menuVisible = MENU.filter((m) => !m[3] || esAdmin(ajustes && ajustes.rol)); // m[3]: solo Roxana e Iván
+  $('#menu').innerHTML = menuVisible.map(([r, t, i]) => `<a href="#${r}" class="${r === seccion ? 'activo' : ''}">${ic(i)}<span>${t}</span>${r === 'prospectos' && pend ? `<span class="contador" title="Seguimientos pendientes">${pend}</span>` : ''}${r === 'casos' && casosAtrasados ? `<span class="contador rojo" title="Casos atrasados">${casosAtrasados}</span>` : ''}</a>`).join('');
+  $('#tabbar').innerHTML = menuVisible.map(([r, t, i]) => `<a href="#${r}" class="${r === seccion ? 'activo' : ''}">${ic(i)}<span>${t}</span></a>`).join('');
   const pie = $('#lateral-pie');
   if (Datos.modo === 'local') {
     pie.innerHTML = `<div class="ficticio"><span class="punto"></span> Prototipo local · datos ficticios</div>

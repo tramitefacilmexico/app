@@ -486,4 +486,221 @@ async function segAusencias(cuerpo) {
   pinta();
 }
 
-Object.assign(rutas, { links: vistaLinks, tramites: vistaTramites, seguimiento: vistaSeguimiento });
+// ---------- Fase 3: administración (todo solo Roxana e Iván; el servidor lo exige con opSoloAdmin_) ----------
+MENU.splice(MENU.findIndex((m) => m[0] === 'seguimiento') + 1, 0, ['administracion', 'Administración', 'escudo', true]);
+Object.assign(uiOp, { adm: 'corte', msgQ: '', plaQ: '', plaF: '', actDias: 7, actSel: '' });
+const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['mensajes', 'Mensajes'], ['plantillas', 'Plantillas']];
+const pesos = (n) => '$' + Number(n || 0).toLocaleString('en-US');
+
+async function vistaAdministracion(sub, ajustes) {
+  titulo(['Administración']);
+  if (!esAdmin(ajustes.rol)) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${ic('candado')}<div>Esta sección es solo para Roxana e Iván.</div></div></section>`; return; }
+  if (sub && VISTAS_ADM.some((v) => v[0] === sub)) uiOp.adm = sub;
+  main().innerHTML = `
+    <div class="pagina-cab"><div><h1>Administración</h1><p>Corte de pago, resumen, tarifas, actividad del equipo y textos de WhatsApp, como en Operación.</p></div></div>
+    <div class="herramientas"><div class="segmentos" id="adm-vistas">${VISTAS_ADM.map(([k, t]) => `<button data-v="${k}" class="${k === uiOp.adm ? 'activo' : ''}">${h(t)}</button>`).join('')}</div></div>
+    <div id="adm-cuerpo"><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>`;
+  $$('#adm-vistas [data-v]').forEach((b) => b.addEventListener('click', () => { location.hash = '#administracion/' + b.dataset.v; }));
+  const cuerpo = $('#adm-cuerpo');
+  try { await ({ corte: admCorte, resumen: admResumen, tarifas: admTarifas, actividad: admActividad, mensajes: admMensajes, plantillas: admPlantillas })[uiOp.adm](cuerpo); }
+  catch (e) { cuerpo.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message || String(e))}</div></section>`; }
+}
+
+const kpiAdm = (t, v, sub = '') => `<section class="tarjeta" style="padding:.8rem 1rem;flex:1;min-width:10rem"><small class="tenue">${h(t)}</small><div style="font-size:1.45rem;font-weight:700">${h(v)}</div>${sub ? `<small class="tenue">${h(sub)}</small>` : ''}</section>`;
+const tablaAdm = (enc, filas, der = () => false) => `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr>${enc.map((e, i) => `<th style="${der(i) ? 'text-align:right' : ''}">${h(e)}</th>`).join('')}</tr></thead><tbody>${filas.join('')}</tbody></table></div>`;
+
+// Corte de pago: lo «No Pagado» de Trámites; al cerrar, lo elegido pasa a «Pagado» con la fecha de hoy (opCorteCierra).
+async function admCorte(cuerpo, dado) {
+  const r = dado || await Datos.operacion('opCorte');
+  const p = r.pendientes || [], ult = r.ultimo;
+  cuerpo.innerHTML = `
+    <p class="tenue chico" style="margin:0 0 .7rem">Lo que está «No Pagado» en Trámites. Al cerrar el corte, lo que dejes marcado pasa a «Pagado» con la fecha de hoy y queda un registro.</p>
+    <div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:.8rem">${kpiAdm('Pendiente de pago', pesos(r.total))}${kpiAdm('Trámites pendientes', p.length)}${kpiAdm('Último corte', ult ? ult.fecha : '—', ult ? `${ult.n} trámites · ${ult.total} · ${ult.quien}` : '')}</div>
+    ${!p.length ? `<section class="tarjeta" style="margin-bottom:.8rem"><div class="vacio">${ic('check')}<div>No hay nada pendiente: todo está pagado.</div></div></section>` : `
+    <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem"><b>Por país</b><div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.4rem">${(r.porPais || []).map((x) => `<span class="pildora">${h(x.pais)} · ${x.n} · ${pesos(x.total)}</span>`).join('')}</div></section>
+    <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem">
+      <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center"><b>Elige qué entra en este corte</b><span class="acciones"><button class="boton chico" id="ct-todos">Marcar todos</button><button class="boton chico" id="ct-nada">Quitar todos</button></span></div>
+      <div id="ct-lista" style="margin-top:.5rem">${p.map((x) => `<label style="display:flex;gap:.6rem;align-items:center;justify-content:space-between;padding:.4rem 0;border-bottom:1px solid var(--linea)"><span style="display:flex;gap:.6rem;align-items:center"><input type="checkbox" checked data-f="${h(x.fila)}" style="width:auto"><span><b>${h(x.nombre)}</b> <small class="tenue">${h(x.pais)}${x.grupo ? ' · Grupo ' + h(x.grupo) : ''}${x.estatus ? ' · ' + h(x.estatus) : ''}</small></span></span>${x.monto === null ? '<span class="pildora rojo">sin monto</span>' : `<b>${pesos(x.monto)}</b>`}</label>`).join('')}</div>
+      <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:.7rem"><b id="ct-suma"></b><button class="boton primario" id="ct-cerrar">Cerrar corte</button></div>
+    </section>`}
+    ${r.sinFecha && (r.sinFecha.n || r.pagSinMonto) ? `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem"><b>Datos por completar (solo para que lo sepas)</b>
+      ${r.sinFecha.n ? `<p class="tenue chico" style="margin:.3rem 0 0">${r.sinFecha.n} trámites están «Pagado» pero sin fecha de pago (${pesos(r.sinFecha.total)}). Cuentan en el total, pero no en ningún año.</p>` : ''}
+      ${r.pagSinMonto ? `<p class="tenue chico" style="margin:.3rem 0 0">${r.pagSinMonto} trámites están «Pagado» y no tienen monto.</p>` : ''}</section>` : ''}
+    <section class="tarjeta"><div style="padding:.8rem 1rem 0"><b>Cortes anteriores</b></div>${(r.historial || []).length ? tablaAdm(['Fecha', 'Trámites', 'Total', 'Quién'], r.historial.map((x) => `<tr><td>${h(x.fecha)}</td><td>${h(x.n)}</td><td>${h(x.total)}</td><td>${h(x.quien)}</td></tr>`)) : '<p class="tenue chico" style="padding:0 1rem 1rem">Todavía no hay cortes registrados desde aquí.</p>'}</section>`;
+  if (!p.length) return;
+  const porFila = Object.fromEntries(p.map((x) => [String(x.fila), x]));
+  const cajas = $$('#ct-lista input[type=checkbox]', cuerpo);
+  const elegidos = () => cajas.filter((c) => c.checked).map((c) => porFila[c.dataset.f]);
+  const suma = (e) => e.reduce((t, x) => t + (x.monto === null ? 0 : x.monto), 0);
+  const cuenta = () => { const e = elegidos(), sm = e.filter((x) => x.monto === null).length; $('#ct-suma').textContent = `${e.length} trámite${e.length === 1 ? '' : 's'} · ${pesos(suma(e))}${sm ? ` (${sm} sin monto)` : ''}`; $('#ct-cerrar').disabled = !e.length; };
+  cajas.forEach((c) => c.addEventListener('change', cuenta));
+  $('#ct-todos').addEventListener('click', () => { cajas.forEach((c) => { c.checked = true; }); cuenta(); });
+  $('#ct-nada').addEventListener('click', () => { cajas.forEach((c) => { c.checked = false; }); cuenta(); });
+  $('#ct-cerrar').addEventListener('click', async (ev) => {
+    const b = ev.currentTarget, e = elegidos(), t = suma(e); if (!e.length) return;
+    if (!(await confirmarLista({ titulo: `Cerrar el corte: ${e.length} trámite${e.length === 1 ? '' : 's'} · ${pesos(t)}`, lineas: e.map((x) => x.nombre + (x.monto === null ? ' · sin monto' : ' · ' + pesos(x.monto))), nota: 'Se marcarán como «Pagado» con la fecha de hoy.', boton: 'Cerrar el corte' }))) return;
+    b.disabled = true; b.textContent = 'Cerrando…';
+    try {
+      const res = await Datos.operacion('opCorteCierra', { idOp: 'c' + Date.now() + Math.random().toString(36).slice(2, 8), filas: e.map((x) => x.fila), nombres: e.map((x) => x.nombre), total: t });
+      toast(`Corte cerrado: ${res.n} trámite${res.n === 1 ? '' : 's'} · ${pesos(res.total)}`);
+      admCorte(cuerpo, res.corte);
+    } catch (err) { errorOp(err); admCorte(cuerpo); }
+  });
+  cuenta();
+}
+
+// Resumen: lo que calcula la pestaña «Resumen» de la hoja (solo lectura, salvo el año a revisar).
+async function admResumen(cuerpo, dado) {
+  const r = dado || await Datos.operacion('opResumen');
+  const anios = new Set(), hoyA = new Date().getFullYear();
+  (r.tablas || []).forEach((tb) => tb.filas.forEach((f) => { const a = String(f[0]).trim(); if (/^\d{4}$/.test(a)) anios.add(a); }));
+  [hoyA - 1, hoyA, hoyA + 1].forEach((a) => anios.add(String(a)));
+  (r.tiles || []).forEach((t) => { if (/^\d{4}$/.test(t.v)) anios.add(t.v); });
+  const listaA = [...anios].sort();
+  cuerpo.innerHTML = `
+    <p class="tenue chico" style="margin:0 0 .7rem">Trámites y pagos de Roxana. Se calcula solo con lo que se captura en la pestaña Trámites de la hoja.</p>
+    ${(r.tiles || []).length ? `<div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:.8rem">${r.tiles.map((t) => /^año a revisar$/i.test(t.k)
+      ? `<section class="tarjeta" style="padding:.8rem 1rem;flex:1;min-width:10rem"><small class="tenue">${h(t.k)}</small><select id="rs-anio" style="font-size:1.2rem;font-weight:700;width:auto;display:block">${listaA.map((a) => `<option ${a === t.v ? 'selected' : ''}>${a}</option>`).join('')}</select></section>`
+      : kpiAdm(t.k, t.v)).join('')}</div>` : ''}
+    ${(r.tablas || []).map((tb) => `<section class="tarjeta" style="margin-bottom:.8rem"><div style="padding:.8rem 1rem 0"><b>${h(tb.t)}</b></div>${tablaAdm(tb.enc, tb.filas.map((f) => `<tr style="${/^total/i.test(String(f[0])) ? 'font-weight:700' : ''}">${f.map((c, i) => `<td style="${i ? 'text-align:right' : ''}">${h(c)}</td>`).join('')}</tr>`), (i) => i > 0)}</section>`).join('')}
+    ${!(r.tiles || []).length && !(r.tablas || []).length ? '<section class="tarjeta"><div class="vacio">La pestaña Resumen no tiene datos.</div></section>' : ''}`;
+  $('#rs-anio')?.addEventListener('change', async (e) => {
+    const s = e.target, nuevo = s.value; s.disabled = true;
+    try { const z = await Datos.operacion('opResumenAnio', nuevo); toast('Año a revisar: ' + nuevo); admResumen(cuerpo, z && z.resumen); }
+    catch (err) { errorOp(err); s.disabled = false; }
+  });
+}
+
+async function admTarifas(cuerpo) {
+  const r = await Datos.operacion('opTarifas');
+  cuerpo.innerHTML = `
+    <p class="tenue chico" style="margin:0 0 .7rem">Lo que se cobra por trámite. Solo lectura: para cambiar un precio, agrega un renglón nuevo con su fecha de inicio en la pestaña Tarifas de la hoja (no borres los anteriores).</p>
+    <section class="tarjeta">${(r.filas || []).length ? tablaAdm(['País o trámite', 'Vigente desde', 'Tarifa (MXN)'], r.filas.map((f) => `<tr><td>${h(f.pais)}</td><td>${h(f.desde)}</td><td style="text-align:right;font-weight:600">${h(f.tarifa)}</td></tr>`), (i) => i === 2) : '<div class="vacio">No hay tarifas en la pestaña Tarifas.</div>'}</section>
+    ${(r.notas || []).length ? `<p class="tenue chico">${r.notas.map(h).join('<br>')}</p>` : ''}`;
+}
+
+// Actividad del equipo (opActividad). Las ausencias y el correo de atrasados están en Seguimiento → Ausencias.
+async function admActividad(cuerpo) {
+  const dias = uiOp.actDias, r = await Datos.operacion('opActividad', dias);
+  const cols = [['links', 'Links creados'], ['agregados', 'Agregadas a Trámites'], ['pasos', 'Pasos terminados'], ['tramites', 'Cambios en Trámites'], ['fichas', 'Fichas abiertas'], ['bajas', 'Cancelados o borrados']];
+  const pinta = () => {
+    const sel = (r.personas || []).find((p) => p.nombre === uiOp.actSel), e = r.embudo || { creados: 0, enviados: 0, pendientes: 0, vencidos: 0, cancelados: 0, paises: [] };
+    const pct = (a, b) => (b ? Math.round((100 * a) / b) + ' %' : '—');
+    cuerpo.innerHTML = `
+      <p class="tenue chico" style="margin:0 0 .7rem">Lo que cada persona hizo desde la página de Operación y desde la app. Pulsa un nombre para ver sus últimos movimientos. Las ausencias están en Seguimiento → <a href="#seguimiento/ausencias">Ausencias</a>.</p>
+      <div class="herramientas"><div class="segmentos" id="act-d">${[7, 30].map((d) => `<button data-d="${d}" class="${d === dias ? 'activo' : ''}">Últimos ${d} días</button>`).join('')}</div><button class="boton" id="act-x">${ic('bajar')} Exportar la tabla</button></div>
+      <section class="tarjeta" style="margin-bottom:.8rem">${tablaAdm(['Persona', ...cols.map((c) => c[1]), 'Días por paso'], (r.personas || []).map((p) => `<tr><td><button class="boton chico ${p.nombre === uiOp.actSel ? 'primario' : 'fantasma'}" data-p="${h(p.nombre)}">${h(p.nombre)}</button></td>${cols.map((c) => `<td style="text-align:right">${h(p[c[0]])}</td>`).join('')}<td style="text-align:right">${p.diasPaso === null ? '—' : h(p.diasPaso)}</td></tr>`), (i) => i > 0)}</section>
+      ${sel ? `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem"><b>Últimos movimientos de ${h(sel.nombre)}</b>${sel.ultimas.length ? `<ul class="chico" style="margin:.4rem 0 0;padding-left:1.1rem">${sel.ultimas.map((u) => `<li>${h(u.f + ' · ' + u.t)}</li>`).join('')}</ul>` : '<p class="tenue chico">Sin movimientos en este periodo.</p>'}</section>` : ''}
+      <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem"><b>De los links creados en estos ${dias} días</b>
+        <div style="display:flex;gap:.7rem;flex-wrap:wrap;margin:.5rem 0">${[[e.creados, 'creados'], [e.enviados, `ya enviaron (${pct(e.enviados, e.creados)})`], [e.pendientes, 'pendientes'], [e.vencidos, 'vencidos sin usar'], [e.cancelados, 'cancelados']].map(([n, t]) => `<div><b style="font-size:1.2rem">${n}</b> <small class="tenue">${h(t)}</small></div>`).join('')}</div>
+        ${e.paises.length ? tablaAdm(['Trámite', 'Creados', 'Enviaron', 'Porcentaje'], e.paises.map((x) => `<tr><td>${h(x.pais)}</td><td style="text-align:right">${x.creados}</td><td style="text-align:right">${x.enviados}</td><td style="text-align:right">${pct(x.enviados, x.creados)}</td></tr>`), (i) => i > 0) : ''}</section>
+      <p class="tenue chico">«Días por paso»: promedio de días que un caso pasó en cada paso que esa persona terminó (incluye la espera del cliente). El registro de links creados y de fichas abiertas empezó el 24/11/2026; lo anterior no cuenta.</p>`;
+    $$('#act-d [data-d]', cuerpo).forEach((b) => b.addEventListener('click', () => { uiOp.actDias = +b.dataset.d; admActividad(cuerpo).catch(errorOp); }));
+    $$('[data-p]', cuerpo).forEach((b) => b.addEventListener('click', () => { uiOp.actSel = uiOp.actSel === b.dataset.p ? '' : b.dataset.p; pinta(); }));
+    $('#act-x').addEventListener('click', () => {
+      const filas = [['Persona', ...cols.map((c) => c[1]), 'Días por paso'], ...(r.personas || []).map((p) => [p.nombre, ...cols.map((c) => p[c[0]]), p.diasPaso === null ? '' : p.diasPaso])];
+      const csv = '﻿' + filas.map((f) => f.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `Actividad ${dias} dias.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+  };
+  pinta();
+}
+
+/** Tarjeta para editar un texto (mensaje o plantilla). guardar(nuevo) → { texto, aviso }; lanza error si falla. */
+function tarjetaTexto(x, { vars = [], ayuda = {}, filas = 3, max = 1500, conRestaurar = false, alGuardar }) {
+  const d = document.createElement('div');
+  d.className = 'tarjeta'; d.style.cssText = 'padding:.7rem .9rem;margin:.5rem 0';
+  d.innerHTML = `${x.titulo ? `<div><b>${h(x.titulo)}</b> <small class="tenue">${h(x.desc || '')}</small></div>` : ''}
+    <textarea rows="${filas}" maxlength="${max}" style="width:100%;margin:.4rem 0"></textarea>
+    ${vars.length ? `<div class="acciones" style="flex-wrap:wrap;margin-bottom:.4rem"><small class="tenue">Insertar:</small>${vars.map((v) => `<button type="button" class="boton chico fantasma" data-var="${h(v)}" title="${h(ayuda[v] || v)}">{${h(v)}}</button>`).join('')}</div>` : ''}
+    <div class="acciones" style="flex-wrap:wrap"><button class="boton chico primario" data-g disabled>Guardar</button>${conRestaurar ? '<button class="boton chico" data-r>Restaurar original</button>' : ''}<button class="boton chico fantasma" data-c>${ic('copiar')} Copiar</button><small class="tenue" data-e>${x.editado ? 'Editada por ' + h(x.editado) : ''}</small></div>`;
+  const ta = $('textarea', d), g = $('[data-g]', d), rs = $('[data-r]', d);
+  ta.value = x.texto;
+  const estado = () => { g.disabled = !ta.value.trim() || ta.value.trim() === x.texto.trim(); if (rs) rs.hidden = ta.value.trim() === String(x.defecto || '').trim(); };
+  ta.addEventListener('input', estado);
+  $$('[data-var]', d).forEach((b) => b.addEventListener('click', () => {
+    const a = ta.selectionStart ?? ta.value.length, z = ta.selectionEnd ?? a, v = '{' + b.dataset.var + '}';
+    ta.value = ta.value.slice(0, a) + v + ta.value.slice(z); ta.focus(); ta.selectionStart = ta.selectionEnd = a + v.length; estado();
+  }));
+  rs?.addEventListener('click', () => { ta.value = x.defecto; estado(); toast('Texto original puesto; pulsa «Guardar» para usarlo'); });
+  $('[data-c]', d).addEventListener('click', () => copiarTexto(ta.value));
+  g.addEventListener('click', async () => {
+    const nuevo = ta.value.trim(); if (!nuevo || nuevo === x.texto.trim()) return;
+    g.disabled = true; g.textContent = 'Guardando…';
+    try { const r = await alGuardar(nuevo, ta); if (r && r.editado) $('[data-e]', d).textContent = 'Editada por ' + r.editado; }
+    catch (e) { errorOp(e); } finally { g.textContent = 'Guardar'; estado(); }
+  });
+  estado();
+  return d;
+}
+
+// Mensajes de WhatsApp que genera Operación (links, Seguimiento, tableros): opMensajes / opMensajeGuarda.
+async function admMensajes(cuerpo) {
+  const r = await Datos.operacion('opMensajes');
+  cuerpo.innerHTML = `
+    <p class="tenue chico" style="margin:0 0 .7rem">Todos los mensajes de WhatsApp que genera Operación. Edita el texto y pulsa «Guardar»: se usa desde ese momento en los links, el Seguimiento y los tableros. Lo que va entre llaves, como {nombre}, se llena solo.</p>
+    <div class="herramientas"><div class="campo-busqueda">${ic('buscar')}<input id="msg-q" type="search" placeholder="Buscar en los mensajes" value="${h(uiOp.msgQ)}"></div></div>
+    <div id="msg-l"></div>`;
+  const pinta = () => {
+    const q = normal(uiOp.msgQ), el = $('#msg-l', cuerpo); let grp = '';
+    el.innerHTML = '';
+    (r.secciones || []).forEach((s) => {
+      const items = s.items.filter((x) => !q || normal(`${s.tit} ${x.titulo} ${x.desc} ${x.texto}`).includes(q));
+      if (!items.length) return;
+      if (s.grp !== grp) { grp = s.grp; el.insertAdjacentHTML('beforeend', `<h3 class="chico tenue" style="margin:1rem 0 .4rem">${h(grp)}</h3>`); }
+      const det = document.createElement('details'); det.className = 'tarjeta'; det.style.cssText = 'padding:.6rem .9rem;margin-bottom:.5rem';
+      det.innerHTML = `<summary style="cursor:pointer"><b>${h(s.tit)}</b> <small class="tenue">${items.length} mensaje${items.length === 1 ? '' : 's'}</small></summary>`;
+      const arma = () => { if (det.children.length > 1) return; items.forEach((x) => det.appendChild(tarjetaTexto(x, { vars: x.vars || [], ayuda: r.ayuda || {}, conRestaurar: true, alGuardar: async (nuevo) => {
+        if (x.texto.includes('{link}') && !nuevo.includes('{link}') && !(await confirmarLista({ titulo: '¿Guardar sin {link}?', nota: 'Este mensaje antes llevaba {link} y el nuevo ya no. Sin el link el cliente no podrá entrar.', boton: 'Guardar así', peligro: true }))) return null;
+        const z = await Datos.operacion('opMensajeGuarda', x.id, nuevo);
+        if (z && z.sinCambio) toast('Sin cambios'); else { x.texto = nuevo; toast('Mensaje guardado' + (/^sg:/.test(x.id) ? ' · Seguimiento actualizado' : '')); }
+        return z;
+      } }))); };
+      det.addEventListener('toggle', () => { if (det.open) arma(); });
+      if (q) { det.open = true; arma(); }
+      el.appendChild(det);
+    });
+    if (!el.firstChild) el.innerHTML = '<section class="tarjeta"><div class="vacio">Sin resultados.</div></section>';
+  };
+  let espera;
+  $('#msg-q', cuerpo).addEventListener('input', (e) => { uiOp.msgQ = e.target.value; clearTimeout(espera); espera = setTimeout(pinta, 150); });
+  pinta();
+}
+
+// Plantillas de WhatsApp (copia de las de Odoo; guardar aquí no cambia Odoo): opPlantillas / opPlantillaGuarda.
+async function admPlantillas(cuerpo) {
+  const r = await Datos.operacion('opPlantillas');
+  const todas = r.plantillas || [];
+  cuerpo.innerHTML = `
+    <p class="tenue chico" style="margin:0 0 .7rem">Copia de las plantillas de Odoo (28 de noviembre). Lo que guardes aquí no cambia Odoo. Los números de cuenta y tarjeta salen ocultos hasta que los escribas.</p>
+    <div class="herramientas"><div class="campo-busqueda">${ic('buscar')}<input id="pla-q" type="search" placeholder="Buscar en las plantillas" value="${h(uiOp.plaQ)}"></div>
+      <select id="pla-f" style="width:auto">${[['', 'Todas'], ['Aprobada', 'Aprobada'], ['Borrador', 'Borrador']].map(([v, t]) => `<option value="${v}" ${v === uiOp.plaF ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div id="pla-l"></div>`;
+  const pinta = () => {
+    const q = normal(uiOp.plaQ), lista = todas.filter((x) => (!uiOp.plaF || x.estado === uiOp.plaF) && (!q || normal(`${x.nombre} ${x.texto}`).includes(q)));
+    const el = $('#pla-l', cuerpo);
+    el.innerHTML = `<p class="tenue chico">${lista.length} de ${todas.length} plantillas</p>`;
+    lista.forEach((x) => {
+      const det = document.createElement('details'); det.className = 'tarjeta'; det.style.cssText = 'padding:.6rem .9rem;margin-bottom:.5rem';
+      det.innerHTML = `<summary style="cursor:pointer"><b>${h(x.nombre)}</b> <small class="tenue">${h(x.estado)}${x.imagen ? ' · lleva imagen en Odoo' : ''}</small></summary>`;
+      det.addEventListener('toggle', () => { if (det.open && det.children.length < 2) det.appendChild(tarjetaTexto(x, { filas: 4, max: 4000, alGuardar: async (nuevo, ta) => {
+        let z = await Datos.operacion('opPlantillaGuarda', x.id, nuevo, x.texto);
+        if (z && z.conflicto) {
+          if (!(await confirmarLista({ titulo: 'Otra persona cambió esta plantilla', nota: 'La cambiaron mientras la editabas. ¿Guardar tu texto encima del suyo?', boton: 'Guardar encima', peligro: true }))) { x.texto = z.texto; ta.value = z.texto; ta.dispatchEvent(new Event('input')); return null; }
+          x.texto = z.texto; z = await Datos.operacion('opPlantillaGuarda', x.id, nuevo, x.texto);
+        }
+        x.texto = nuevo; if (z && z.editado) x.editado = z.editado;
+        toast(z && z.sinCambio ? 'Sin cambios' : 'Plantilla guardada');
+        return z;
+      } })); });
+      el.appendChild(det);
+    });
+    if (!lista.length) el.innerHTML = '<section class="tarjeta"><div class="vacio">Sin resultados.</div></section>';
+  };
+  let espera;
+  $('#pla-q', cuerpo).addEventListener('input', (e) => { uiOp.plaQ = e.target.value; clearTimeout(espera); espera = setTimeout(pinta, 150); });
+  $('#pla-f', cuerpo).addEventListener('change', (e) => { uiOp.plaF = e.target.value; pinta(); });
+  pinta();
+}
+
+Object.assign(rutas, { links: vistaLinks, tramites: vistaTramites, seguimiento: vistaSeguimiento, administracion: vistaAdministracion });
