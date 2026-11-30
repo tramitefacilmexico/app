@@ -25,6 +25,8 @@ function relativo(iso) {
 const main = () => $('#vista');
 
 const ICONOS = {
+  sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  luna: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   inicio: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   personas: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-3.9 3.1-7 7-7s7 3.1 7 7"/><path d="M16 3.5a4 4 0 0 1 0 9"/><path d="M22 21c0-3-1.8-5.5-4.5-6.5"/>',
   cotizacion: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
@@ -227,7 +229,7 @@ async function render() {
     return vistaSinConexion(e);
   }
   document.body.classList.remove('sin-sesion'); $('#acceso').hidden = true;
-  await pintarMarco({ persona: 'prospectos', cotizacion: 'cotizaciones', caso: 'casos', flujos: 'casos' }[ruta] || ruta, a);
+  await pintarMarco({ persona: 'prospectos', cotizacion: 'cotizaciones', caso: 'casos', flujos: 'casos', ficha: 'fichas' }[ruta] || ruta, a);
   const m = main(); m.style.animation = 'none'; void m.offsetWidth; m.style.animation = '';
   await (rutas[ruta] || vistaInicio)(id ? decodeURIComponent(id) : undefined, a);
 }
@@ -1108,6 +1110,20 @@ async function abrirPaleta() {
 function cerrarPaleta() { $('#paleta').hidden = true; }
 function irPaleta(k) { const it = paleta.items[k]; if (!it) return; cerrarPaleta(); location.hash = it.ir; }
 $('#abrir-paleta').addEventListener('click', abrirPaleta);
+
+// Tema claro u oscuro: el botón de la barra lo cambia y se recuerda en este navegador; sin elegir, sigue al sistema.
+function aplicarTema(t) {
+  document.documentElement.dataset.tema = t;
+  const b = $('#cambiar-tema'), otro = t === 'oscuro' ? 'claro' : 'oscuro';
+  if (b) { b.innerHTML = ic(otro === 'oscuro' ? 'luna' : 'sol'); b.title = b.ariaLabel = 'Cambiar a tema ' + otro; }
+}
+aplicarTema(document.documentElement.dataset.tema === 'oscuro' ? 'oscuro' : 'claro');
+$('#cambiar-tema').addEventListener('click', () => {
+  const t = document.documentElement.dataset.tema === 'oscuro' ? 'claro' : 'oscuro';
+  try { localStorage.setItem('tfm-tema', t); } catch {}
+  aplicarTema(t);
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { let t = null; try { t = localStorage.getItem('tfm-tema'); } catch {} if (!t) aplicarTema(e.matches ? 'oscuro' : 'claro'); });
 $('#paleta').addEventListener('click', (e) => { if (e.target.id === 'paleta') cerrarPaleta(); const li = e.target.closest('.paleta-item'); if (li) irPaleta(+li.dataset.k); });
 $('#paleta-input').addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown') { paleta.sel = Math.min(paleta.sel + 1, paleta.items.length - 1); paleta.pinta(); e.preventDefault(); }

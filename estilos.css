@@ -13,23 +13,22 @@
   --ancho-lateral: 248px;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fondo: #0d1420; --superficie: #141d2c; --superficie-2: #182235; --hover: #1d2a40;
-    --texto: #e7ecf4; --texto-2: #b3bfd1; --tenue: #8391a8; --linea: #243149; --linea-2: #2e3d58;
-    --primario: #3d72a8; --primario-hover: #4a82bb; --foco: rgba(110, 160, 215, .45);
-    --rojo: #ff8a80; --rojo-bg: #3a1d1d; --ambar: #f3c46b; --ambar-bg: #382c12; --exito: #8fd88a; --exito-bg: #1b3320;
-    --info: #8cb6e3; --info-bg: #1a2c44; --lila: #b7aaf5; --lila-bg: #272247;
-    --sombra-1: 0 1px 2px rgba(0, 0, 0, .3); --sombra-2: 0 16px 40px -12px rgba(0, 0, 0, .6);
-    color-scheme: dark;
-  }
+/* Tema oscuro: lo pone app.js en <html data-tema> (sigue al sistema hasta que se elige con el botón de la barra). */
+:root[data-tema="oscuro"] {
+  --fondo: #0d1420; --superficie: #141d2c; --superficie-2: #182235; --hover: #1d2a40;
+  --texto: #e7ecf4; --texto-2: #b3bfd1; --tenue: #8391a8; --linea: #243149; --linea-2: #2e3d58;
+  --primario: #3d72a8; --primario-hover: #4a82bb; --foco: rgba(110, 160, 215, .45);
+  --rojo: #ff8a80; --rojo-bg: #3a1d1d; --ambar: #f3c46b; --ambar-bg: #382c12; --exito: #8fd88a; --exito-bg: #1b3320;
+  --info: #8cb6e3; --info-bg: #1a2c44; --lila: #b7aaf5; --lila-bg: #272247;
+  --sombra-1: 0 1px 2px rgba(0, 0, 0, .3); --sombra-2: 0 16px 40px -12px rgba(0, 0, 0, .6);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body { font-family: var(--fuente); font-size: 14.5px; line-height: 1.5; color: var(--texto); background: var(--fondo); -webkit-font-smoothing: antialiased; }
 a { color: var(--azul); text-decoration: none; }
-@media (prefers-color-scheme: dark) { a { color: var(--info); } }
+[data-tema="oscuro"] a { color: var(--info); }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 h1 { font-size: 1.6rem; letter-spacing: -.02em; margin: 0; font-weight: 700; }
 h2 { font-size: 1rem; margin: 0; font-weight: 650; letter-spacing: -.01em; }
@@ -227,7 +226,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--marino); p
 .etapas button.pasada { background: color-mix(in srgb, var(--verde) 25%, var(--superficie)); color: var(--verde-osc); }
 .etapas button.actual { background: var(--marino); color: #fff; }
 .etapas button.perdido.actual { background: var(--rojo); }
-@media (prefers-color-scheme: dark) { .etapas button.pasada { color: var(--verde); } .etapas button.actual { background: var(--primario); } }
+[data-tema="oscuro"] .etapas button.pasada { color: var(--verde); } [data-tema="oscuro"] .etapas button.actual { background: var(--primario); }
 .linea-tiempo { list-style: none; margin: 0; padding: 0 1.2rem 1rem; position: relative; }
 .linea-tiempo li { position: relative; padding: 0 0 1rem 1.6rem; }
 .linea-tiempo li::before { content: ""; position: absolute; left: 5px; top: 18px; bottom: -2px; width: 2px; background: var(--linea); }
@@ -273,7 +272,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--marino); p
 .paso.vencida i { border-color: var(--rojo); background: var(--rojo-bg); }
 .burbuja-chat { background: #e7f8dc; color: #14240b; border-radius: 12px 12px 12px 3px; padding: .8rem .9rem; font-size: .84rem; white-space: pre-wrap; line-height: 1.45; max-height: 300px; overflow: auto; box-shadow: var(--sombra-1); position: relative; }
 .chat-fondo { background: #efe7dd url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='2' cy='2' r='1' fill='%23d9cfc2'/%3E%3C/svg%3E"); padding: 1rem; border-radius: 12px; }
-@media (prefers-color-scheme: dark) { .chat-fondo { background: #0b141a; } .burbuja-chat { background: #005c4b; color: #e9edef; } }
+[data-tema="oscuro"] .chat-fondo { background: #0b141a; } [data-tema="oscuro"] .burbuja-chat { background: #005c4b; color: #e9edef; }
 .nota-etapa { display: flex; gap: .6rem; align-items: flex-start; background: var(--exito-bg); color: var(--exito); padding: .75rem .9rem; border-radius: 10px; font-size: .86rem; }
 .chico { font-size: .8rem; }
 .tenue { color: var(--tenue); }

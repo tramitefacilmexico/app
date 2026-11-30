@@ -703,4 +703,245 @@ async function admPlantillas(cuerpo) {
   pinta();
 }
 
-Object.assign(rutas, { links: vistaLinks, tramites: vistaTramites, seguimiento: vistaSeguimiento, administracion: vistaAdministracion });
+// ---------- Fase 4: Panel de China integral y fichas de clientes ----------
+MENU.splice(MENU.findIndex((m) => m[0] === 'seguimiento') + 1, 0, ['china', 'China integral', 'tablero'], ['fichas', 'Fichas', 'info']);
+Object.assign(uiOp, { chF: 'mias', chQ: '', chAbierto: '', fichaQ: '' });
+
+/** Llama una función del Panel (Panel.gs) por opPanel. Estas responden { ok:false, msg } en lugar de lanzar error. */
+async function panel(fn, ...args) {
+  const r = await Datos.operacion('opPanel', fn, args);
+  if (r && r.ok === false) throw new Error(r.msg || r.error || 'No se pudo.');
+  return r;
+}
+/** Botón que pide un segundo toque para confirmar (como en el Panel). Devuelve true en el segundo toque. */
+function segundoToque(b, textoConf, textoNormal, ms = 4000) {
+  if (b.dataset.conf) { clearTimeout(+b.dataset.conf); delete b.dataset.conf; return true; }
+  b.textContent = textoConf; b.classList.add('peligro');
+  b.dataset.conf = setTimeout(() => { delete b.dataset.conf; b.classList.remove('peligro'); b.textContent = textoNormal; }, ms);
+  return false;
+}
+
+async function vistaChina(_, ajustes) {
+  titulo(['China integral']);
+  main().innerHTML = `
+    <div class="pagina-cab"><div><h1>China integral</h1><p>Los casos de China integral (el Panel de Operación): cada paso, sus datos, el link del formulario y las guías de envia.com.</p></div>
+      <div class="acciones"><button class="boton" id="ch-act">${ic('renovar')} Actualizar</button><button class="boton primario" id="ch-nuevo">${ic('mas')} Nuevo caso</button></div></div>
+    <div id="ch-form"></div>
+    <div class="herramientas"><div class="segmentos" id="ch-f"></div><div class="campo-busqueda">${ic('buscar')}<input id="ch-q" type="search" placeholder="Nombre, pedido o teléfono" value="${h(uiOp.chQ)}"></div></div>
+    <div id="ch-lista" class="pila" style="gap:.6rem"><section class="tarjeta"><div class="vacio">Cargando casos…</div></section></div>`;
+  let D = null;
+  const rol = () => (D && D.usuario && D.usuario.rol) || ajustes.rol;
+  const filtra = (f) => (x) => (f === 'mias' ? !x.terminado && x.resp === rol() : f === 'todos' ? !x.terminado : f === 'vencidos' ? !x.terminado && x.estatus === 'VENCIDO' : x.terminado);
+  const cargar = async () => {
+    try { D = await panel('panelCasos'); } catch (e) { $('#ch-lista').innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; return; }
+    if (rol() === 'Amelia' && uiOp.chF === 'mias' && !D.casos.some(filtra('mias'))) uiOp.chF = 'todos'; // Amelia no tiene pasos propios
+    pinta();
+  };
+  const pinta = () => {
+    $('#ch-f').innerHTML = [['mias', 'Mis tareas'], ['todos', 'Todos'], ['vencidos', 'Vencidos'], ['fin', 'Terminados']].map(([k, t]) => `<button data-f="${k}" class="${k === uiOp.chF ? 'activo' : ''}">${t} <small>${D.casos.filter(filtra(k)).length}</small></button>`).join('');
+    $$('#ch-f [data-f]').forEach((b) => b.addEventListener('click', () => { uiOp.chF = b.dataset.f; uiOp.chAbierto = ''; pinta(); }));
+    const q = normal(uiOp.chQ);
+    const lista = D.casos.filter(filtra(uiOp.chF)).filter((x) => !q || normal(`${x.cliente} ${x.pedido} ${x.tel}`).includes(q))
+      .sort((a, b) => ((a.estatus === 'VENCIDO' ? 0 : 1) - (b.estatus === 'VENCIDO' ? 0 : 1)) || ((a.limiteMs || 9e15) - (b.limiteMs || 9e15)));
+    const el = $('#ch-lista');
+    if (!lista.length) { el.innerHTML = `<section class="tarjeta"><div class="vacio">${ic('check')}<div>${uiOp.chF === 'mias' ? 'No tienes tareas pendientes.' : 'No hay casos aquí.'}</div></div></section>`; return; }
+    el.innerHTML = '';
+    lista.forEach((x) => el.appendChild(tarjetaChina(x)));
+  };
+  const tarjetaChina = (x) => {
+    const abierto = uiOp.chAbierto === x.pedido, t = document.createElement('section');
+    t.className = 'tarjeta'; t.style.cssText = `padding:.8rem 1rem;${x.estatus === 'VENCIDO' ? 'border-left:4px solid var(--rojo)' : ''}`;
+    t.innerHTML = `<div data-abre style="display:flex;justify-content:space-between;gap:.6rem;cursor:pointer">
+      <div><b>${h(x.cliente || '(sin nombre)')}</b> <small class="tenue">${h(x.pedido)}</small><div class="chico">${x.terminado ? 'Terminado' : h(x.num + ' · ' + x.titulo)}</div>
+        <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-top:.3rem">${x.prueba ? '<span class="pildora">Prueba</span>' : ''}${x.resp ? `<span class="pildora ${x.resp === rol() ? 'mio' : ''}">Le toca a ${h(NOMBRE_ROL[x.resp] || x.resp)}</span>` : ''}${x.limite && !x.terminado ? `<span class="pildora">Para ${h(x.limite)}</span>` : ''}${x.estatus ? `<span class="pildora ${x.estatus === 'VENCIDO' ? 'rojo' : ''}">${h(x.estatus)}</span>` : ''}</div></div>
+      <span class="tenue">${abierto ? '▲' : '▼'}</span></div>`;
+    $('[data-abre]', t).addEventListener('click', () => { uiOp.chAbierto = abierto ? '' : x.pedido; pinta(); });
+    if (abierto) t.appendChild(detalleChina(x));
+    return t;
+  };
+  const campo = (x, k) => {
+    const d = D.campos[k], w = document.createElement('label'); w.className = 'campo';
+    w.innerHTML = `<span>${h(d.et)}</span>${d.t === 'lista'
+      ? `<select><option value="">—</option>${d.ops.map((o) => `<option value="${h(o)}">${h((d.textos && d.textos[o]) || o)}</option>`).join('')}</select>`
+      : `<input type="${d.t === 'fecha' ? 'datetime-local' : d.t === 'dia' ? 'date' : 'text'}">`}`;
+    const i = $('select, input', w); i.value = x.datos[k] || '';
+    i.addEventListener('change', async () => {
+      const viejo = x.datos[k], repinta = ['docsOk', 'entrega', 'resultado', 'recibe'].includes(k);
+      x.datos[k] = i.value; i.disabled = true;
+      try { const r = await panel('panelGuarda', x.pedido, k, i.value); Object.assign(x, r.caso); toast('Guardado'); if (repinta) pinta(); }
+      catch (e) { x.datos[k] = viejo; i.value = viejo || ''; errorOp(e); } finally { i.disabled = false; }
+    });
+    return w;
+  };
+  const detalleChina = (x) => {
+    const det = document.createElement('div'); det.style.marginTop = '.7rem';
+    if (x.terminado) det.insertAdjacentHTML('beforeend', '<p><b>Este caso ya terminó.</b></p>');
+    else {
+      det.insertAdjacentHTML('beforeend', `<div class="que-hacer" style="margin-bottom:.6rem">${h(x.que)}</div>`);
+      if (x.pideLink) {
+        const lk = document.createElement('div'); lk.className = 'acciones'; lk.style.cssText = 'margin:.5rem 0;flex-wrap:wrap';
+        lk.innerHTML = x.link ? `<input readonly value="${h(x.link)}" style="flex:1;min-width:14rem"><button class="boton chico">${ic('copiar')} Copiar link</button>` : '<button class="boton chico primario">Crear link del formulario</button>';
+        $('button', lk).addEventListener('click', async (ev) => {
+          if (x.link) return copiarTexto(x.link, 'Link copiado');
+          const b = ev.currentTarget; b.disabled = true;
+          try { const r = await panel('panelCreaLink', x.pedido); Object.assign(x, r.caso); toast('Link creado'); pinta(); } catch (e) { errorOp(e); b.disabled = false; }
+        });
+        det.appendChild(lk);
+      }
+      if (x.sig) det.insertAdjacentHTML('beforeend', `<p class="tenue chico" style="margin:0 0 .6rem">Después de este paso sigue: ${h(x.sig)}</p>`);
+      const req = (D.porPaso[x.paso] || []).filter((k) => (k === 'mens' ? x.datos.entrega === 'Mensajería' : k === 'faltante' ? (x.paso === '3_revisa' && x.datos.docsOk === 'No') || (x.paso === '2_form' && !!x.datos.faltante) : true));
+      if (req.length) { const cr = document.createElement('div'); cr.className = 'rejilla'; cr.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.6rem'; req.forEach((k) => cr.appendChild(campo(x, k))); det.appendChild(cr); }
+      if (x.paso === '9_guia' || x.paso === '18a_guia_regreso') det.appendChild(bloqueGuia(x));
+    }
+    const otros = Object.keys(D.campos).filter((k) => !(D.porPaso[x.paso] || []).includes(k) && k !== 'faltante');
+    const dt = document.createElement('details'); dt.style.margin = '.7rem 0';
+    dt.innerHTML = '<summary style="cursor:pointer">Otros datos del caso</summary>';
+    const co = document.createElement('div'); co.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.6rem;margin-top:.5rem';
+    otros.forEach((k) => co.appendChild(campo(x, k))); dt.appendChild(co); det.appendChild(dt);
+    const acc = document.createElement('div'); acc.className = 'acciones'; acc.style.flexWrap = 'wrap';
+    if (!x.terminado) {
+      if (x.wa) acc.insertAdjacentHTML('beforeend', `<a class="boton" href="${h(urlSegura(x.wa))}" target="_blank" rel="noopener">${ic('chat')} Abrir WhatsApp con el mensaje</a>`);
+      else if (x.waNota) acc.insertAdjacentHTML('beforeend', `<small class="tenue">${h(x.waNota)}</small>`);
+      const b = document.createElement('button'); b.className = 'boton primario'; b.textContent = '✔ Paso terminado';
+      b.addEventListener('click', async () => {
+        if (!segundoToque(b, 'Toca otra vez para confirmar', '✔ Paso terminado')) return;
+        b.disabled = true; b.textContent = 'Avanzando…';
+        try { const r = await panel('panelAvanza', x.pedido, x.paso); Object.assign(x, r.caso); toast(x.terminado ? 'Listo. El caso terminó.' : `Listo. Ahora sigue: ${x.num} · ${x.titulo}`); uiOp.chAbierto = ''; pinta(); }
+        catch (e) { errorOp(e); b.disabled = false; b.classList.remove('peligro'); b.textContent = '✔ Paso terminado'; }
+      });
+      acc.appendChild(b);
+    }
+    const bb = document.createElement('button'); bb.className = 'boton'; bb.textContent = '↩ Regresar al paso anterior';
+    bb.addEventListener('click', async () => {
+      if (!segundoToque(bb, 'Toca otra vez para regresar', '↩ Regresar al paso anterior')) return;
+      bb.disabled = true; bb.textContent = 'Regresando…';
+      try { const r = await panel('panelRetrocede', x.pedido); Object.assign(x, r.caso); toast('Regresó al paso: ' + r.paso); uiOp.chAbierto = ''; pinta(); }
+      catch (e) { errorOp(e); bb.disabled = false; bb.classList.remove('peligro'); bb.textContent = '↩ Regresar al paso anterior'; }
+    });
+    acc.appendChild(bb);
+    const hb = document.createElement('button'); hb.className = 'boton fantasma'; hb.textContent = 'Ver historial';
+    const hl = document.createElement('ul'); hl.className = 'chico'; hl.hidden = true; hl.style.paddingLeft = '1.1rem';
+    hb.addEventListener('click', async () => {
+      if (!hl.hidden) { hl.hidden = true; return; }
+      try { const r = await panel('panelHistorial', x.pedido); hl.innerHTML = (r.historial || []).map((m) => `<li>${h(m.t + ' · ' + m.texto)}</li>`).join('') || '<li>Sin movimientos.</li>'; hl.hidden = false; } catch (e) { errorOp(e); }
+    });
+    acc.appendChild(hb); det.appendChild(acc); det.appendChild(hl);
+    return det;
+  };
+  // Guía con envia.com: 1) ver tarifas (no cobra) 2) elegir 3) generar (descuenta del saldo de envia.com; se confirma con el precio).
+  const bloqueGuia = (x) => {
+    const tipo = x.paso === '9_guia' ? 'ida' : 'regreso', ya = x.datos[tipo === 'ida' ? 'guia' : 'guiaReg'];
+    const m = (x.datos.notas || '').match(new RegExp('Etiqueta guía de ' + tipo + ' \\([^)]*\\): (\\S+)'));
+    const b = document.createElement('section'); b.className = 'tarjeta'; b.style.cssText = 'padding:.8rem 1rem;margin-top:.7rem;background:var(--superficie-2)';
+    b.innerHTML = `<b>Guía de ${tipo} con envia.com</b>
+      <p class="tenue chico" style="margin:.3rem 0">${ya ? `Ya hay una guía anotada: ${h(ya)}. Si generas otra, se cobra otra vez.` : 'Si prefieres otra paquetería, también puedes escribir la guía a mano en los datos. Primero revisa que el domicilio del cliente esté completo (en «Otros datos»).'}</p>
+      ${ya && m ? `<a class="boton chico" href="${h(urlSegura(m[1]))}" target="_blank" rel="noopener">Abrir la etiqueta (PDF)</a>` : ''}
+      <div class="acciones" style="margin-top:.5rem"><button class="boton primario chico" data-tar>${ya ? 'Ver tarifas para otra guía' : 'Ver tarifas'}</button></div><div data-ops style="margin-top:.5rem"></div>`;
+    const bt = $('[data-tar]', b), ops = $('[data-ops]', b);
+    bt.addEventListener('click', async () => {
+      bt.disabled = true; bt.textContent = 'Consultando tarifas…'; ops.innerHTML = '';
+      let r;
+      try { r = await panel('panelCotiza', x.pedido); } catch (e) { errorOp(e); bt.disabled = false; bt.textContent = 'Ver tarifas'; return; }
+      bt.disabled = false; bt.textContent = 'Ver tarifas de nuevo';
+      ops.innerHTML = `${r.prueba ? '<p><span class="pildora">CUENTA DE PRUEBAS: no se cobra</span></p>' : ''}<p class="tenue chico" style="margin:0 0 .3rem">Tarifas, de la más barata. Elige una:</p>
+        <div class="acciones" style="flex-wrap:wrap">${r.opciones.map((o, i) => `<button class="boton chico" data-op="${i}">${h(o.etiqueta)}</button>`).join('')}</div>`;
+      $$('[data-op]', ops).forEach((ob) => ob.addEventListener('click', async () => {
+        const i = +ob.dataset.op, o = r.opciones[i];
+        const ok = await confirmarLista({ titulo: `Generar la guía de ${tipo}`, lineas: [o.etiqueta, `Pedido ${x.pedido} · ${x.cliente}`], nota: r.prueba ? 'Cuenta de pruebas: no se cobra.' : `Se cobra $${Number(o.precio).toFixed(2)} de tu saldo de envia.com.${ya ? ' Ya hay una guía anotada: esta sería otra.' : ''}`, boton: r.prueba ? 'Generar guía' : `Generar y cobrar $${Number(o.precio).toFixed(2)}`, peligro: !r.prueba });
+        if (!ok) return;
+        $$('[data-op]', ops).forEach((q) => { q.disabled = true; }); ob.textContent = 'Generando la guía…';
+        try { const z = await panel('panelGenera', x.pedido, i, o.carrier, o.service, !!ya); Object.assign(x, z.caso); toast('Guía generada: ' + z.guia); pinta(); }
+        catch (e) { errorOp(e); $$('[data-op]', ops).forEach((q) => { q.disabled = false; }); ob.textContent = o.etiqueta; }
+      }));
+    });
+    return b;
+  };
+  $('#ch-q').addEventListener('input', (e) => { uiOp.chQ = e.target.value; if (D) pinta(); });
+  $('#ch-act').addEventListener('click', () => { toast('Actualizando…'); cargar(); });
+  $('#ch-nuevo').addEventListener('click', () => {
+    const f = $('#ch-form');
+    if (f.innerHTML) { f.innerHTML = ''; return; }
+    f.innerHTML = `<section class="tarjeta" style="padding:1rem;margin-bottom:.8rem"><form id="ch-nf" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.6rem;align-items:end">
+      <label class="campo"><span>Pedido</span><input name="p" placeholder="S02693" required></label><label class="campo"><span>Nombre del cliente</span><input name="n" placeholder="Nombre completo" required></label>
+      <label class="campo"><span>WhatsApp del cliente</span><input name="t" placeholder="10 dígitos"></label><button class="boton primario">Crear caso</button></form></section>`;
+    $('#ch-nf').addEventListener('submit', async (e) => {
+      e.preventDefault(); const fm = e.target, b = $('button', fm); b.disabled = true; b.textContent = 'Creando…';
+      try { const r = await panel('panelNuevo', fm.p.value.trim(), fm.n.value.trim(), fm.t.value.trim()); toast('Caso creado'); f.innerHTML = ''; D.casos.push(r.caso); uiOp.chF = 'todos'; pinta(); }
+      catch (err) { errorOp(err); b.disabled = false; b.textContent = 'Crear caso'; }
+    });
+  });
+  cargar();
+}
+
+// Fichas: clientes que ya enviaron su formulario (opClientes) y la ficha completa de cada uno.
+async function vistaFichas() {
+  titulo(['Fichas']);
+  main().innerHTML = `
+    <div class="pagina-cab"><div><h1>Fichas de clientes</h1><p>Quienes ya enviaron su formulario, los más nuevos primero (máximo 40). Abre una ficha para ver y copiar sus respuestas, sus trámites, casos, links, carpetas y archivos.</p></div></div>
+    <div class="herramientas"><div class="campo-busqueda">${ic('buscar')}<input id="fi-q" type="search" placeholder="Nombre, país o trámite" value="${h(uiOp.fichaQ)}"></div></div>
+    <section class="tarjeta" id="fi-l"><div class="vacio">Cargando…</div></section>`;
+  const cargar = async () => {
+    let l;
+    try { l = await Datos.operacion('opClientes', uiOp.fichaQ); } catch (e) { $('#fi-l').innerHTML = `<div class="vacio">${h(e.message)}</div>`; return; }
+    $('#fi-l').innerHTML = l.length ? tablaAdm(['Persona', 'Trámite', 'Link'], l.map((x) => `<tr><td><a href="#ficha/${h(x.token)}"><b>${h(x.nombre || '(sin nombre)')}</b></a>${x.grupo ? `<br><small class="tenue">grupo ${h(x.grupo)}</small>` : ''}${x.aut ? `<br><small class="tenue">${h(x.aut)}</small>` : ''}</td><td>${h(x.pais)}${x.tipo ? ' · ' + h(x.tipo) : ''}</td><td>${pildoraEstadoLink(x.estado || '—')}</td></tr>`))
+      : `<div class="vacio">${uiOp.fichaQ ? 'Nadie con esa búsqueda.' : 'Todavía nadie ha enviado su formulario.'}</div>`;
+  };
+  let espera;
+  $('#fi-q').addEventListener('input', (e) => { uiOp.fichaQ = e.target.value; clearTimeout(espera); espera = setTimeout(cargar, 400); });
+  cargar();
+}
+
+async function vistaFicha(token) {
+  titulo(['Fichas', '#fichas'], ['Ficha']);
+  main().innerHTML = `<section class="tarjeta"><div class="vacio">Cargando la ficha…</div></section>`;
+  let f;
+  try { f = await Datos.operacion('opFicha', token); } catch (e) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}<div><a href="#fichas">Volver a Fichas</a></div></div></section>`; return; }
+  titulo(['Fichas', '#fichas'], [f.nombre || 'Ficha']);
+  const textoSec = (s) => s.titulo + '\n' + s.campos.map((c) => `${c.label}: ${c.textos.join(' · ')}`).join('\n');
+  main().innerHTML = `
+    <div class="pagina-cab"><div><h1>${h(f.nombre || '(sin nombre)')}</h1><p>${h(f.pais)}${f.tipo ? ' · ' + h(f.tipo) : ''}</p></div>
+      <div class="acciones">${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button>` : ''}</div></div>
+    <div class="herramientas"><div class="segmentos" id="fi-tabs"><button data-t="resp" class="activo">Respuestas</button><button data-t="todo">Todo de la persona</button><button data-t="arch">Archivos</button><button data-t="hist">Historial</button></div></div>
+    <div id="fi-c"></div>`;
+  $('#fi-link')?.addEventListener('click', () => copiarTexto(f.formulario, 'Link copiado'));
+  let perfil = null;
+  const lPerfil = async () => perfil || (perfil = await Datos.operacion('opPerfil', f.nombre));
+  const c = $('#fi-c');
+  const tabs = {
+    resp: async () => {
+      c.innerHTML = f.secciones.map((s, i) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem">
+        <div style="display:flex;justify-content:space-between;gap:.6rem;align-items:center"><b>${h(s.titulo)}</b><button class="boton chico fantasma" data-sec="${i}">${ic('copiar')} Copiar sección</button></div>
+        ${s.campos.map((k) => `<div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:baseline;padding:.35rem 0;border-bottom:1px solid var(--linea)"><span class="tenue chico" style="min-width:12rem;flex:1">${h(k.label)}</span>
+          <span style="flex:2;display:flex;gap:.3rem;flex-wrap:wrap">${(k.partes || k.valores).length ? (k.partes || k.valores).map((v) => `<button class="boton chico fantasma" data-v="${h(v)}" title="Copiar">${h(v)}</button>`).join('') : '<span class="tenue">—</span>'}</span></div>`).join('')}</section>`).join('') || '<section class="tarjeta"><div class="vacio">Sin respuestas.</div></section>';
+      $$('[data-v]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.v)));
+      $$('[data-sec]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(textoSec(f.secciones[b.dataset.sec]), 'Sección copiada')));
+    },
+    todo: async () => {
+      const p = await lPerfil();
+      const bloque = (t, html) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem"><b>${t}</b>${html}</section>`;
+      c.innerHTML = bloque('Trámites', p.tramites.length ? tablaAdm(['País', 'Estatus', 'Notas'], p.tramites.map((t) => `<tr><td>${h(t.pais)}${t.grupo ? ` <small class="tenue">grupo ${h(t.grupo)}</small>` : ''}</td><td>${h(t.estatus)}</td><td class="chico">${h(t.notas)}</td></tr>`)) : '<p class="tenue chico">Sin filas en Trámites.</p>')
+        + bloque('Casos', p.casos.length ? p.casos.map((k) => `<div style="padding:.4rem 0;border-bottom:1px solid var(--linea)"><b>${h(k.tablero)}</b> <small class="tenue">${h(k.id)}${k.tipo ? ' · ' + h(k.tipo) : ''}${k.creado ? ' · creado ' + h(k.creado) : ''}</small><div class="chico">${h(k.paso)}${k.resultado ? ' · ' + h(k.resultado) : ''}</div>${(k.citas || []).length ? `<div class="chico tenue">${k.citas.map(h).join(' · ')}</div>` : ''}${k.notas ? `<div class="chico tenue">${h(k.notas)}</div>` : ''}</div>`).join('') : '<p class="tenue chico">Sin casos en los tableros.</p>')
+        + bloque('Links', p.links.length ? tablaAdm(['Trámite', 'Creado', 'Estado', 'Formulario'], p.links.map((l) => `<tr><td>${h(l.pais)}${l.tipo ? ' · ' + h(l.tipo) : ''}</td><td>${h(l.creado)}</td><td>${pildoraEstadoLink(l.estado || '—')}</td><td>${l.formulario ? (l.token === token ? 'Esta ficha' : `<a href="#ficha/${h(l.token)}">Ver ficha</a>`) : '<small class="tenue">Sin enviar</small>'}</td></tr>`)) : '<p class="tenue chico">Sin links.</p>')
+        + bloque('Carpetas de Drive', (p.carpetas.length || p.posibles.length) ? `<div class="acciones" style="flex-wrap:wrap;margin-top:.4rem">${p.carpetas.map((k) => `<a class="boton chico" href="${h(urlSegura(k.url))}" target="_blank" rel="noopener">${h(k.etiqueta || 'Carpeta')}</a>`).join('')}${p.posibles.map((k) => `<a class="boton chico fantasma" href="${h(urlSegura(k.url))}" target="_blank" rel="noopener" title="Encontrada por nombre, sin vincular">Sin vincular · ${h(k.etiqueta)}</a>`).join('')}</div>` : '<p class="tenue chico">Sin carpetas.</p>');
+    },
+    arch: async () => {
+      c.innerHTML = '<section class="tarjeta"><div class="vacio">Leyendo las carpetas en Drive…</div></section>';
+      const r = await Datos.operacion('opArchivos', f.nombre);
+      c.innerHTML = (r.carpetas || []).map((k) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem"><div style="display:flex;justify-content:space-between;gap:.6rem"><b>${h(k.etiqueta)}${k.nombre ? ` <small class="tenue">${h(k.nombre)}</small>` : ''}</b><a href="${h(urlSegura(k.url))}" target="_blank" rel="noopener">Abrir en Drive</a></div>
+        ${k.error ? `<p class="tenue chico">${h(k.error)}</p>` : k.archivos.length ? `<ul class="chico" style="margin:.4rem 0 0;padding-left:1.1rem">${k.archivos.map((a) => `<li><a href="${h(urlSegura(a.url))}" target="_blank" rel="noopener">${h(a.n)}</a> <small class="tenue">${h(a.f)}</small></li>`).join('')}</ul>${k.mas ? '<p class="tenue chico">Hay más archivos; ábrela en Drive.</p>' : ''}` : '<p class="tenue chico">Carpeta vacía.</p>'}</section>`).join('') || '<section class="tarjeta"><div class="vacio">Esta persona no tiene carpetas.</div></section>';
+    },
+    hist: async () => {
+      const p = await lPerfil();
+      const r = await Datos.operacion('opHistorial', { nombre: f.nombre, pais: f.pais, ids: p.casos.map((k) => k.id) });
+      c.innerHTML = `<section class="tarjeta" style="padding:.8rem 1rem">${(r.lista || []).length ? `<ul class="chico" style="margin:0;padding-left:1.1rem">${r.lista.map((m) => `<li>${h(m.f + ' · ' + m.t)}</li>`).join('')}</ul>` : '<div class="vacio">Sin movimientos.</div>'}</section>`;
+    },
+  };
+  const abre = async (t) => {
+    $$('#fi-tabs [data-t]').forEach((b) => b.classList.toggle('activo', b.dataset.t === t));
+    try { await tabs[t](); } catch (e) { c.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; }
+  };
+  $$('#fi-tabs [data-t]').forEach((b) => b.addEventListener('click', () => abre(b.dataset.t)));
+  abre('resp');
+}
+
+Object.assign(rutas, { links: vistaLinks, tramites: vistaTramites, seguimiento: vistaSeguimiento, administracion: vistaAdministracion, china: vistaChina, fichas: vistaFichas, ficha: vistaFicha });
