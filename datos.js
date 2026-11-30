@@ -1,12 +1,30 @@
 // Capa de datos única. Las pantallas solo hablan con «Datos».
 // Dos modos con la misma interfaz:
 //  - local:  prototipo en este navegador (localStorage), datos ficticios, rol simulado.
-//  - google: hoja nueva vía el Apps Script de app-tfm/servidor (cuentas, permisos y respaldos reales).
+//  - google: el Apps Script de Operación (App.gs, pestañas «App · …» en su hoja): cuentas, permisos y respaldos reales.
 // La dirección del servidor se guarda en este navegador (Ajustes → Conexión) o en config.js.
 
 const Conexion = {
   get modo() { return localStorage.getItem('tfm-modo') || (window.TFM_CONFIG && TFM_CONFIG.modo) || 'local'; },
-  get url() { return localStorage.getItem('tfm-url') || (window.TFM_CONFIG && TFM_CONFIG.url) || ''; },
+  get url() {
+    const guardada = localStorage.getItem('tfm-url');
+    const c = window.TFM_CONFIG || {};
+    // Etapa A: la dirección vieja (proyecto aparte de la app) se cambia sola por la de Operación cuando esta ya atiende a la app.
+    if (guardada && guardada !== c.urlVieja) return guardada;
+    if (!c.urlVieja || localStorage.getItem('tfm-mudada') === '1') return c.url || '';
+    return c.urlVieja;
+  },
+  /** Si Operación ya atiende a la app, se usa desde ahora (la primera llamada copia sola los datos de la hoja vieja). */
+  async revisarMudanza() {
+    const c = window.TFM_CONFIG || {};
+    if (this.modo !== 'google' || !c.urlVieja || this.url !== c.urlVieja) return false;
+    try {
+      const r = await fetch(c.url, { method: 'POST', body: JSON.stringify({ accion: 'estado' }) }).then((x) => x.json());
+      if (r && r.ok && r.app) { localStorage.setItem('tfm-mudada', '1'); localStorage.removeItem('tfm-url'); return true; }
+    } catch (e) { /* sigue con la dirección vieja */ }
+    return false;
+  },
+  get directo() { const c = window.TFM_CONFIG || {}; return !c.urlVieja || this.url !== c.urlVieja; }, // sin puente: el servidor ES Operación
   fijar(modo, url) { localStorage.setItem('tfm-modo', modo); if (url !== undefined) localStorage.setItem('tfm-url', url); },
 };
 
@@ -77,6 +95,7 @@ class ErrorServidor extends Error { constructor(m, codigo) { super(m); this.codi
 
 const DatosGoogle = (() => {
   let token = localStorage.getItem('tfm-token') || '';
+  const mudanza = Conexion.revisarMudanza(); // una vez al abrir; las llamadas esperan a saber qué dirección usar
   let cache = null; // { personas, cotizaciones, tramites, extras, ajustes, usuario }
   let cargadoEn = 0;
   let pendientes = 0;
@@ -84,6 +103,7 @@ const DatosGoogle = (() => {
   const indicador = (d) => { pendientes += d; document.body.classList.toggle('cargando', pendientes > 0); };
 
   async function api(accion, datos = {}) {
+    await mudanza;
     if (!Conexion.url) throw new ErrorServidor('Falta la dirección del servidor (Ajustes → Conexión).', 'config');
     indicador(1);
     try {
@@ -149,6 +169,7 @@ const DatosGoogle = (() => {
     /** Llama una función de Operación (las mismas de su página) con el permiso firmado de esta sesión. */
     async operacion(fn, ...args) {
       await asegurar();
+      if (Conexion.directo) return (await api('op', { op: fn, args })).data; // etapa A: Operación y la app son el mismo servidor
       if (!permisoOp || permisoOp.vence - Date.now() < 90000) permisoOp = (await api('firmaOperacion')).operacion;
       indicador(1);
       try {
