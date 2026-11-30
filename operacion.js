@@ -9,6 +9,11 @@ const ESTATUS_OP = ['Nuevo', 'Falta información', 'En revisión', 'Listo para c
 async function copiarTexto(texto, aviso = 'Copiado') {
   try { await navigator.clipboard.writeText(texto); toast(aviso); } catch { toast('No se pudo copiar; selecciónalo a mano.', 'error'); }
 }
+/** Descarga una tabla como CSV (abre bien en Excel: BOM y comas). */
+function descargarCSV(nombre, filas) {
+  const csv = '\ufeff' + filas.map((f) => f.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = nombre + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 function errorOp(e) { toast(e.message || String(e), 'error'); }
 /** Diálogo con un campo (texto o lista). Devuelve el valor o null. */
 function pedirValor({ titulo, texto = '', etiqueta, valor = '', opciones = null, boton = 'Guardar' }) {
@@ -54,7 +59,7 @@ async function vistaLinks(_, ajustes) {
     <div class="pagina-cab"><div><h1>Links</h1><p>Los mismos links de Operación: se crean con su carpeta en Drive y su fila en Trámites.</p></div></div>
     <div class="columnas" style="margin-bottom:1.2rem">
       <section class="tarjeta">
-        <div class="tarjeta-cab"><h2>Crear links</h2></div>
+        <div class="tarjeta-cab"><h2>Crear links</h2><button type="button" class="boton chico" id="sin-form" title="Para quien no va a llenar un formulario: solo su fila en Trámites y su carpeta en Drive">${ic('mas')} Sin formulario</button></div>
         <form class="tarjeta-cuerpo pila" id="f-crear" style="gap:.7rem">
           <label class="campo"><span>Trámite</span><select name="tramite" required><option value="">Cargando…</option></select></label>
           <label class="campo"><span>Nombres (uno por renglón, como en el pasaporte)</span><textarea name="nombres" rows="4" required placeholder="Ana López Pérez&#10;Luis López Pérez"></textarea></label>
@@ -63,7 +68,7 @@ async function vistaLinks(_, ajustes) {
         </form>
       </section>
       <section class="tarjeta">
-        <div class="tarjeta-cab"><h2>Links creados</h2><span class="sub">Los últimos 150</span></div>
+        <div class="tarjeta-cab"><h2>Links creados</h2><span class="sub">Los últimos 150${esAdmin(ajustes.rol) ? ` · <a href="#" id="l-exporta">Exportar</a>` : ''}</span></div>
         <div class="tarjeta-cuerpo pila" style="gap:.6rem">
           <div class="herramientas" style="margin:0">
             <div class="campo-busqueda">${ic('buscar')}<input id="l-buscar" type="search" placeholder="Nombre o país" value="${h(uiOp.linkTexto)}"></div>
@@ -76,14 +81,15 @@ async function vistaLinks(_, ajustes) {
 
   // Trámites que se pueden crear (los mismos de Operación)
   Datos.operacion('opLogin').then((r) => {
-    tramitesCrear = r.tramites || [];
+    tramitesCrear = r.tramites || []; loginOp = r;
     $('#f-crear select').innerHTML = '<option value="">Elige…</option>' + tramitesCrear.map((t) => `<option>${h(t)}</option>`).join('');
   }).catch(errorOp);
 
   let links = [];
   const admin = esAdmin(ajustes.rol);
   const marcados = new Set();
-  let tramitesCrear = [];
+  let tramitesCrear = [], loginOp = null;
+  $('#sin-form').addEventListener('click', async () => { try { loginOp = loginOp || await Datos.operacion('opLogin'); agregarSinFormulario(loginOp); } catch (e) { errorOp(e); } });
   /** Acciones de un link (las mismas de Operación; el servidor de Operación vuelve a revisar el rol). */
   const masAcciones = async (l) => {
     const acc = [['nombre', 'Corregir el nombre']];
@@ -173,6 +179,7 @@ async function vistaLinks(_, ajustes) {
       try { const r = await Datos.operacion('opEnlaceAccion', l.token, acc); toast(r.msg || 'Listo'); await cargar(); } catch (e) { errorOp(e); b.disabled = false; }
     }));
   };
+  $('#l-exporta')?.addEventListener('click', (e) => { e.preventDefault(); descargarCSV('Links creados', [['Nombre', 'Trámite', 'Estado', 'Vence', 'Grupo', 'Link'], ...links.map((x) => [x.nombre, x.pais, x.estado, x.vence, x.grupo, x.link])]); });
   const cargar = async () => { try { links = await Datos.operacion('opEnlaces'); pinta(); } catch (e) { $('#lista-links').innerHTML = `<div class="vacio">${h(e.message)}</div>`; } };
   $('#l-buscar').addEventListener('input', (e) => { uiOp.linkTexto = e.target.value; pinta(); });
   $$('#l-estado button').forEach((b) => b.addEventListener('click', () => { uiOp.linkEstado = b.dataset.e; pinta(); }));
@@ -213,14 +220,17 @@ async function vistaTramites(_, ajustes) {
   const casoDe = (idOp) => casos.find((k) => k.operacionId === idOp);
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>Trámites</h1><p>Cada persona con su estatus, notas y carpeta, como en la pestaña «Trámites» de Operación.</p></div>
-      ${esAdmin(ajustes.rol) ? `<div class="acciones"><button class="boton" id="ver-borrados">${ic('renovar')} Borrados</button></div>` : ''}</div>
+      ${esAdmin(ajustes.rol) ? `<div class="acciones"><button class="boton" id="t-exporta">${ic('bajar')} Exportar</button><button class="boton" id="ver-borrados">${ic('renovar')} Borrados</button></div>` : ''}</div>
     <div class="herramientas">
       <div class="campo-busqueda">${ic('buscar')}<input id="t-buscar" type="search" placeholder="Nombre" value="${h(uiOp.tramQ)}"></div>
       <select id="t-pais" style="width:auto"><option value="">Todos los países</option></select>
       <select id="t-estatus" style="width:auto"><option value="">Todos los estatus</option></select>
     </div>
+    <div id="t-lote"></div>
     <section class="tarjeta" id="tabla-tram"><div class="vacio">Cargando Trámites de Operación…</div></section>`;
   let r = null;
+  const marcadas = uiOp.tramMarca || (uiOp.tramMarca = new Map()); // varias personas (aunque estén en otras páginas) para cambiarles el estatus juntas
+  const llaveT = (t) => t.fila + '|' + t.nombre;
   const cargar = async () => {
     try { r = await Datos.operacion('opTramites', { q: uiOp.tramQ, pais: uiOp.tramPais, estatus: uiOp.tramEstatus, pagina: uiOp.tramPagina }); } catch (e) { $('#tabla-tram').innerHTML = `<div class="vacio">${h(e.message)}</div>`; return; }
     const opciones = (lista, sel, todos) => `<option value="">${todos}</option>` + lista.map((x) => `<option value="${h(x.v)}" ${x.v === sel ? 'selected' : ''}>${h(x.v)} (${x.n})</option>`).join('');
@@ -232,7 +242,7 @@ async function vistaTramites(_, ajustes) {
     const filas = r.filas || [];
     $('#tabla-tram').innerHTML = filas.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Persona</th><th>Estatus</th><th>Notas</th><th>Caso</th></tr></thead><tbody>
       ${filas.map((t, i) => { const k = t.caso && casoDe(t.caso.id); return `<tr>
-        <td><b>${h(t.nombre)}</b><br><small class="tenue">${h(t.pais)}${t.grupo ? ' · grupo ' + h(t.grupo) : ''}</small>
+        <td><label style="display:inline-flex;gap:.4rem;align-items:center;cursor:pointer"><input type="checkbox" data-marca="${i}" ${marcadas.has(llaveT(t)) ? 'checked' : ''} style="width:auto"><b>${h(t.nombre)}</b></label><br><small class="tenue">${h(t.pais)}${t.grupo ? ' · grupo ' + h(t.grupo) : ''}</small>
           <div class="acciones" style="margin-top:.3rem;flex-wrap:wrap">${r.admin ? `<button class="boton chico peligro" data-borra="${i}" title="Borrar de Trámites">${ic('basura')}</button>` : ''}${t.carpeta ? `<a class="boton chico fantasma" href="${h(urlSegura(t.carpeta))}" target="_blank" rel="noopener">Carpeta</a>` : ''}${r.admin && t.carpeta ? `<button class="boton chico fantasma" data-revc="${i}" title="Quita las carpetas que ya no existen">Revisar carpetas</button>` : ''}${t.gl ? `<button class="boton chico fantasma" data-gl="${i}">Link del grupo</button>` : ''}</div>
           ${r.admin && (t.pago || t.monto) ? `<small class="tenue">Pago: ${h(t.pago || '')} ${t.monto ? '$' + h(t.monto) : ''}</small>` : ''}${t.aut ? `<br><small class="tenue">${h(t.aut)}</small>` : ''}</td>
         <td><select data-est="${i}" style="width:auto">${ESTATUS_OP.concat(ESTATUS_OP.includes(t.estatus) ? [] : [t.estatus]).map((e) => `<option ${e === t.estatus ? 'selected' : ''}>${h(e)}</option>`).join('')}</select></td>
@@ -261,11 +271,46 @@ async function vistaTramites(_, ajustes) {
       try { const z = await Datos.operacion('opTramitesBorra', { idOp: 'b' + Date.now() + Math.random().toString(36).slice(2, 8), fila: t.fila, nombre: t.nombre, pais: t.pais }); toast('Persona borrada de Trámites' + (z && z.carpetas ? ' · su carpeta fue a la papelera' : '')); cargar(); }
       catch (e) { errorOp(e); b.disabled = false; }
     }));
+    $$('#tabla-tram [data-marca]').forEach((c) => c.addEventListener('change', () => { const t = r.filas[c.dataset.marca]; if (c.checked) marcadas.set(llaveT(t), t); else marcadas.delete(llaveT(t)); pintaLote(); }));
+    pintaLote();
     $$('#tabla-tram [data-revc]').forEach((b) => b.addEventListener('click', () => revisarCarpetasPersona(r.filas[b.dataset.revc], cargar)));
     $$('#tabla-tram [data-gl]').forEach((b) => b.addEventListener('click', () => copiarTexto(r.filas[b.dataset.gl].gl, 'Link del grupo copiado')));
     $('#t-ant')?.addEventListener('click', () => { uiOp.tramPagina--; cargar(); });
     $('#t-sig')?.addEventListener('click', () => { uiOp.tramPagina++; cargar(); });
   };
+  // Lote: cambiar el estatus de todas las marcadas (opTramitesGuardaLote, como «Cambiar estatus a…» de Operación).
+  const pintaLote = () => {
+    const el = $('#t-lote');
+    if (!marcadas.size) { el.innerHTML = ''; return; }
+    el.innerHTML = `<section class="tarjeta" style="padding:.6rem .9rem;margin-bottom:.7rem;display:flex;gap:.6rem;flex-wrap:wrap;align-items:center"><b>${marcadas.size} ${marcadas.size === 1 ? 'persona marcada' : 'personas marcadas'}</b>
+      <select id="lote-est" style="width:auto"><option value="">Cambiar estatus a…</option>${ESTATUS_OP.map((e) => `<option>${h(e)}</option>`).join('')}</select>
+      <button class="boton chico" id="lote-pag">Marcar las de esta página</button><button class="boton chico fantasma" id="lote-no">Quitar marcas</button></section>`;
+    $('#lote-pag').addEventListener('click', () => { (r.filas || []).forEach((t) => marcadas.set(llaveT(t), t)); pinta(); });
+    $('#lote-no').addEventListener('click', () => { marcadas.clear(); pinta(); });
+    $('#lote-est').addEventListener('change', async (e) => {
+      const est = e.target.value; if (!est) return;
+      const ts = [...marcadas.values()];
+      if (!(await confirmarLista({ titulo: `¿Poner «${est}» a ${ts.length} ${ts.length === 1 ? 'persona' : 'personas'}?`, lineas: ts.map((t) => `${t.nombre} · ${t.pais} (ahora: ${t.estatus || '—'})`), boton: 'Cambiar estatus' }))) { e.target.value = ''; return; }
+      e.target.disabled = true;
+      try {
+        const res = await Datos.operacion('opTramitesGuardaLote', ts.map((t, i) => ({ id: 'lote' + Date.now() + '_' + i, campo: 'estatus', valor: est, persona: { fila: t.fila, nombre: t.nombre, pais: t.pais, cid: t.cid, antes: t.estatus || '' } })));
+        const malas = (res.resultados || []).filter((x) => x.error);
+        toast(malas.length ? `Cambiadas ${ts.length - malas.length}; ${malas.length} no: ${malas[0].error}` : `Estatus cambiado a ${ts.length} ${ts.length === 1 ? 'persona' : 'personas'}`, malas.length ? 'error' : 'ok');
+        marcadas.clear(); cargar();
+      } catch (err) { errorOp(err); e.target.disabled = false; }
+    });
+  };
+  // Exportar (solo Roxana e Iván): todas las páginas con el filtro actual, a CSV.
+  $('#t-exporta')?.addEventListener('click', async (ev) => {
+    const b = ev.currentTarget; b.disabled = true;
+    try {
+      const filtro = { q: uiOp.tramQ, pais: uiOp.tramPais, estatus: uiOp.tramEstatus };
+      let pag = 1, todas = [], tot = 1;
+      do { const z = await Datos.operacion('opTramites', { ...filtro, pagina: pag }); todas = todas.concat(z.filas || []); tot = z.paginas || 1; pag++; } while (pag <= tot);
+      descargarCSV('Tramites', [['Nombre', 'País', 'Grupo', 'Estatus', 'ID / correo', 'Notas', 'Carpeta'], ...todas.map((x) => [x.nombre, x.pais, x.grupo, x.estatus, x.id, x.notas, x.carpeta])]);
+      toast(`Exportadas ${todas.length} personas`);
+    } catch (e) { errorOp(e); } finally { b.disabled = false; }
+  });
   let espera;
   $('#ver-borrados')?.addEventListener('click', async () => {
     let lista;
@@ -337,27 +382,69 @@ async function segRecordatorios(cuerpo) {
   pinta();
 }
 
-/** Igual que esMia() de Operación: lo mío, lo de quien cubro por ausencia, y lo de «Equipo» si soy Lisette o Amelia (o las cubro). */
-function esMioAtrasado(c, rol, cubre) {
-  const m = [rol, ...(cubre || [])];
-  return m.includes(c.resp) || (c.resp === 'Equipo' && m.some((x) => x === 'Lisette' || x === 'Amelia'));
+/** «Agregar personas» sin formulario (opAgregar de Operación): solo fila en Trámites y carpeta en Drive. */
+async function agregarSinFormulario(login) {
+  const paises = (login.paises || []).flatMap((p) => (p === 'China' ? [{ v: 'China|Estándar', t: 'China · Estándar' }, { v: 'China|Integral', t: 'China · Integral' }] : [{ v: p, t: p }]));
+  const estatus = login.estatus || ESTATUS_OP;
+  const idOp = 'a' + Date.now() + Math.random().toString(36).slice(2, 8);
+  await abrirDialogo(`
+    <form id="sf"><div class="dialogo-cab"><h2>Agregar sin formulario</h2><p>Para quien no va a usar un link de formulario: se agrega a Trámites y se crea su carpeta en Drive dentro del país (y de la carpeta del grupo, si son varias).</p></div>
+    <div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.6rem">
+      <label class="campo"><span>País o trámite</span><select name="pais" required><option value="">Elige…</option>${paises.map((p) => `<option value="${h(p.v)}">${h(p.t)}</option>`).join('')}</select></label>
+      <label class="campo"><span>Estatus</span><select name="estatus">${estatus.map((e) => `<option ${e === 'Nuevo' ? 'selected' : ''}>${h(e)}</option>`).join('')}</select></label>
+      <label class="campo"><span>Nombre completo de cada persona (uno por renglón, máximo 20; 2 o más quedan juntas como un grupo)</span><textarea name="nombres" rows="4" required></textarea></label>
+      <label class="campo" data-grupo hidden><span>Grupo (opcional; si lo dejas vacío se crea un código M####)</span><input name="grupo"></label>
+      <label class="campo" data-id><span>ID o correo (opcional)</span><input name="id"></label>
+      <label class="campo"><span>Notas (opcional)</span><textarea name="notas" rows="2"></textarea></label>
+    </div>
+    <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Agregar</button></div></form>`,
+  (d, cerrar) => {
+    const f = $('#sf', d), nombres = () => [...new Set(f.nombres.value.split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter((x) => x.length >= 3))];
+    f.nombres.addEventListener('input', () => { const n = nombres().length; $('[data-grupo]', d).hidden = n < 2; $('[data-id]', d).hidden = n > 1; });
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const ns = nombres(), b = $('.dialogo-pie .primario', d);
+      if (!ns.length) return toast('Escribe al menos un nombre completo', 'error');
+      if (ns.length > 20) return toast('Máximo 20 personas a la vez', 'error');
+      const [pais, tipo = ''] = f.pais.value.split('|');
+      const datos = { idOp, pais, tipo, estatus: f.estatus.value, solicitante: ns.join('\n'), grupo: ns.length > 1 ? f.grupo.value.trim() : '', id: ns.length > 1 ? '' : f.id.value.trim(), notas: f.notas.value.trim(), confirmaRepetido: false };
+      if (!(await confirmarLista({ titulo: `¿Agregar ${ns.length} ${ns.length === 1 ? 'persona' : 'personas'}?`, lineas: ns, nota: `${f.pais.selectedOptions[0].text} (sin formulario)${ns.length > 1 ? '\nQuedarán juntas como un grupo.' : ''}\nLas mayúsculas se ajustan solas.`, boton: 'Agregar' }))) return;
+      b.disabled = true; b.textContent = 'Agregando…';
+      try {
+        let r = await Datos.operacion('opAgregar', datos);
+        if (r && r.repetido) {
+          if (!(await confirmarLista({ titulo: 'Ya existe en Trámites', nota: r.error, boton: 'Agregar de todos modos' }))) { b.disabled = false; b.textContent = 'Agregar'; return; }
+          r = await Datos.operacion('opAgregar', { ...datos, confirmaRepetido: true });
+        }
+        if (!r || !r.ok) throw new Error((r && r.error) || 'No se pudo agregar');
+        const falta = (r.sinCarpeta || []).length;
+        toast((r.personas > 1 ? `Agregadas ${r.personas} personas en el grupo ${r.grupo}` : `Agregado en la fila ${r.fila}`) + (falta ? `. OJO: no se pudo crear la carpeta de ${r.sinCarpeta.join(', ')}` : ' · con su carpeta en Drive'), falta ? 'error' : 'ok');
+        cerrar(true);
+      } catch (err) { errorOp(err); b.disabled = false; b.textContent = 'Agregar'; }
+    });
+  });
 }
-async function segAtrasados(cuerpo) {
-  const [r, casos] = await Promise.all([Datos.operacion('opAtrasados'), Datos.listar('casos').catch(() => [])]);
-  const todos = r.casos || [], mio = (c) => esMioAtrasado(c, r.rol, r.cubre);
-  const casoDe = (id) => id && casos.find((k) => k.operacionId === id);
-  const filtros = [['todos', 'Todos', todos.length], ['mias', 'Míos', todos.filter(mio).length], ['equipo', 'Sin dueño · Equipo', todos.filter((c) => c.resp === 'Equipo').length]];
+// Atrasados: los casos de la APP que pasaron su fecha límite (desde la importación, los casos solo avanzan en la app;
+// los tableros de Operación ya no se actualizan). «Míos» usa la misma cobertura por ausencia de Operación (opLogin → cubre).
+async function segAtrasados(cuerpo, ajustes) {
+  const [r, casos] = await Promise.all([Datos.operacion('opLogin'), Datos.listar('casos')]);
+  const yo = [ajustes.rol, ...(r.cubre || [])].map((x) => NOMBRE_ROL[x] || x);
+  const todos = casos.filter((c) => c.estado === 'Abierto' && atrasado(c)).sort((a, b) => (limiteDe(a) || '').localeCompare(limiteDe(b) || ''));
+  const resp = (c) => pasoDe(c).resp || '';
+  const equipo = (c) => /\so\s/.test(resp(c)) || resp(c) === 'Equipo';
+  const mio = (c) => yo.some((n) => esMio(resp(c), n));
+  const filtros = [['todos', 'Todos', todos.length], ['mias', 'Míos', todos.filter(mio).length], ['equipo', 'Sin dueño · Equipo', todos.filter(equipo).length]];
   const pinta = () => {
-    const f = uiOp.atrF, lista = todos.filter((c) => (f === 'mias' ? mio(c) : f === 'equipo' ? c.resp === 'Equipo' : true));
+    const f = uiOp.atrF, lista = todos.filter((c) => (f === 'mias' ? mio(c) : f === 'equipo' ? equipo(c) : true));
     cuerpo.innerHTML = `
-      <p class="tenue chico" style="margin:0 0 .7rem">Casos que pasaron su fecha límite, del más viejo al más nuevo.${r.cubre && r.cubre.length ? ` En «Míos» también van los de ${h(r.cubre.map((x) => NOMBRE_ROL[x] || x).join(' y '))}, porque los cubres.` : ''}</p>
+      <p class="tenue chico" style="margin:0 0 .7rem">Casos que pasaron su fecha límite, del más viejo al más nuevo.${(r.cubre || []).length ? ` En «Míos» también van los de ${h(r.cubre.map((x) => NOMBRE_ROL[x] || x).join(' y '))}, porque los cubres.` : ''}</p>
       <div class="herramientas"><div class="segmentos" id="atr-f">${filtros.map(([k, t, n]) => `<button data-f="${k}" class="${k === f ? 'activo' : ''}">${h(t)} <small>${n}</small></button>`).join('')}</div></div>
       <section class="tarjeta">${lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Persona</th><th>Atraso</th><th>Responsable</th><th>Caso</th></tr></thead><tbody>
-        ${lista.map((c) => { const dias = c.limiteMs ? Math.floor((Date.now() - c.limiteMs) / 864e5) : 0, k = casoDe(c.id); return `<tr>
-          <td><b>${h(c.cliente)}</b><br><small class="tenue">${h(c.tablero)} · paso ${h(c.num)}/${h(c.total)} · ${h(c.titulo)}</small></td>
-          <td><span class="pildora rojo">${dias <= 0 ? 'Venció hoy' : `Atrasado ${dias} ${dias === 1 ? 'día' : 'días'}`}</span>${c.limite ? `<br><small class="tenue">límite ${h(c.limite)}</small>` : ''}</td>
-          <td>${h(c.respTxt || '—')}</td>
-          <td>${k ? `<a href="#caso/${h(k.id)}">${h(k.id)}</a>` : `<small class="tenue">${h(c.id || '')}</small>`}</td></tr>`; }).join('')}
+        ${lista.map((c) => { const l = limiteDe(c), dias = l ? Math.floor((Date.now() - new Date(l)) / 864e5) : 0; return `<tr>
+          <td><b>${h(c.cliente)}</b><br><small class="tenue">${h(c.tramite)} · paso ${c.paso + 1}/${c.pasos.length} · ${h(pasoDe(c).que)}</small></td>
+          <td><span class="pildora rojo">${dias <= 0 ? 'Venció hoy' : `Atrasado ${dias} ${dias === 1 ? 'día' : 'días'}`}</span>${l ? `<br><small class="tenue">límite ${h(new Date(l).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</small>` : ''}</td>
+          <td>${h(resp(c) || '—')}</td>
+          <td><a href="#caso/${h(c.id)}">${h(c.id)}</a></td></tr>`; }).join('')}
         </tbody></table></div>` : `<div class="vacio">${ic('check')}<div>${f === 'todos' ? '¡Nada atrasado!' : 'Nada atrasado en esta lista.'}</div></div>`}</section>`;
     $$('#atr-f [data-f]').forEach((b) => b.addEventListener('click', () => { uiOp.atrF = b.dataset.f; pinta(); }));
   };
@@ -489,7 +576,29 @@ async function segAusencias(cuerpo) {
 // ---------- Fase 3: administración (todo solo Roxana e Iván; el servidor lo exige con opSoloAdmin_) ----------
 MENU.splice(MENU.findIndex((m) => m[0] === 'seguimiento') + 1, 0, ['administracion', 'Administración', 'escudo', true]);
 Object.assign(uiOp, { adm: 'corte', msgQ: '', plaQ: '', plaF: '', actDias: 7, actSel: '' });
-const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['mensajes', 'Mensajes'], ['plantillas', 'Plantillas']];
+const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['mensajes', 'Mensajes'], ['plantillas', 'Plantillas'], ['pagina', 'Página de Operación']];
+
+// Fase 5: apagar (o volver a encender) la página vieja de Operación y el Panel. Los formularios de clientes no cambian.
+async function admPagina(cuerpo) {
+  const [r, usuarios] = await Promise.all([Datos.operacion('opPaginaVieja'), Datos.usuarios().catch(() => null)]);
+  const roles = usuarios ? new Set(usuarios.filter((u) => u.activo !== false).map((u) => u.rol)) : null;
+  const sinCuenta = roles ? ROLES_TFM.filter((x) => !roles.has(x)).map((x) => NOMBRE_ROL[x] || x) : [];
+  cuerpo.innerHTML = `
+    <section class="tarjeta" style="padding:1rem 1.1rem">
+      <b>La página de Operación y el Panel de China integral están ${r.apagada ? '<span class="pildora rojo">APAGADOS</span>' : '<span class="pildora mio">ENCENDIDOS</span>'}</b>
+      <p class="tenue chico" style="margin:.4rem 0 .8rem">${r.apagada
+        ? 'Quien abra la página vieja ve un aviso «se mudó a la app» con el enlace. Puedes volver a encenderla en cualquier momento, sin publicar nada.'
+        : 'Todo lo que se hacía ahí ya está en la app. Al apagarlos, quien abra la página vieja verá un aviso con el enlace a la app. Los formularios de los clientes, sus links y las carpetas no cambian. Se puede volver a encender aquí mismo.'}</p>
+      ${!r.apagada && sinCuenta.length ? `<p class="chico" style="margin:0 0 .8rem;color:var(--ambar)">Antes de apagar: ${h(sinCuenta.join(', '))} todavía no ${sinCuenta.length === 1 ? 'tiene' : 'tienen'} cuenta en la app (Ajustes → Cuentas del equipo).</p>` : ''}
+      <button class="boton ${r.apagada ? 'primario' : 'peligro'}" id="pv-b">${r.apagada ? 'Volver a encender la página de Operación' : 'Apagar la página de Operación y el Panel'}</button>
+    </section>`;
+  $('#pv-b', cuerpo).addEventListener('click', async (ev) => {
+    const apagar = !r.apagada, boton = ev.currentTarget;
+    if (!(await confirmarLista({ titulo: apagar ? '¿Apagar la página de Operación y el Panel?' : '¿Volver a encender la página de Operación?', lineas: apagar ? ['Quien la abra verá «se mudó a la app» con el enlace.', 'Los formularios de clientes, links y carpetas no cambian.', 'Se puede volver a encender aquí mismo.', ...(sinCuenta.length ? [`OJO: ${sinCuenta.join(', ')} aún sin cuenta en la app.`] : [])] : ['Vuelve a funcionar como antes, para todos.'], boton: apagar ? 'Apagar' : 'Encender', peligro: apagar }))) return;
+    boton.disabled = true;
+    try { await Datos.operacion('opPaginaVieja', apagar); toast(apagar ? 'Página de Operación apagada' : 'Página de Operación encendida'); admPagina(cuerpo); } catch (e) { errorOp(e); boton.disabled = false; }
+  });
+}
 const pesos = (n) => '$' + Number(n || 0).toLocaleString('en-US');
 
 async function vistaAdministracion(sub, ajustes) {
@@ -502,7 +611,7 @@ async function vistaAdministracion(sub, ajustes) {
     <div id="adm-cuerpo"><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>`;
   $$('#adm-vistas [data-v]').forEach((b) => b.addEventListener('click', () => { location.hash = '#administracion/' + b.dataset.v; }));
   const cuerpo = $('#adm-cuerpo');
-  try { await ({ corte: admCorte, resumen: admResumen, tarifas: admTarifas, actividad: admActividad, mensajes: admMensajes, plantillas: admPlantillas })[uiOp.adm](cuerpo); }
+  try { await ({ corte: admCorte, resumen: admResumen, tarifas: admTarifas, actividad: admActividad, mensajes: admMensajes, plantillas: admPlantillas, pagina: admPagina })[uiOp.adm](cuerpo); }
   catch (e) { cuerpo.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message || String(e))}</div></section>`; }
 }
 
