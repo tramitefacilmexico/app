@@ -617,7 +617,12 @@ Object.assign(uiOp, { adm: 'corte', msgQ: '', plaQ: '', plaF: '', actDias: 7, ac
 const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['mensajes', 'Mensajes'], ['plantillas', 'Plantillas'], ['pagina', 'Página de Operación']];
 
 // Fase 5: apagar (o volver a encender) la página vieja de Operación y el Panel. Los formularios de clientes no cambian.
-async function admPagina(cuerpo) { const pu = Datos.usuarios().catch(() => null); return leerOp('opPaginaVieja', [], async (r) => admPaginaPinta(cuerpo, r, await pu)); }
+async function admPagina(cuerpo) {
+  // Se pinta al momento; la lista de cuentas (quién ya tiene la suya) se agrega cuando llegue.
+  let us = null, ultimo = null; const n = vistaN;
+  Datos.usuarios().then((x) => { us = x; if (ultimo && n === vistaN && cuerpo.isConnected) admPaginaPinta(cuerpo, ultimo, us); }).catch(() => null);
+  return leerOp('opPaginaVieja', [], (r) => { ultimo = r; admPaginaPinta(cuerpo, r, us); });
+}
 function admPaginaPinta(cuerpo, r, usuarios) {
   const roles = usuarios ? new Set(usuarios.filter((u) => u.activo !== false).map((u) => u.rol)) : null;
   const sinCuenta = roles ? ROLES_TFM.filter((x) => !roles.has(x)).map((x) => NOMBRE_ROL[x] || x) : [];
