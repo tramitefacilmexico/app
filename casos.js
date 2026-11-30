@@ -57,8 +57,10 @@ const nombrePaso = (clave) => String(clave || '').replace(/^\d+[a-z]?_/, '');
 const esUSA = (c) => /^visa-usa/.test(c.tramiteId || '');
 const tipoCaso = (c) => (c.tramiteId === 'visa-usa-r' ? 'Renovación' : 'Primera vez');
 const pasoDe = (c) => c.pasos[c.paso] || {};
+/** Como tbEsEspera_ de Operación: en «seguimiento» se espera la respuesta de la embajada o autoridad, así que el paso no vence. */
+const enEspera = (c) => /^\d+[a-z]?_seguimiento$/.test(String(pasoDe(c).clave || ''));
 function limiteDe(c) {
-  if (c.estado !== 'Abierto') return null;
+  if (c.estado !== 'Abierto' || enEspera(c)) return null;
   const l = calcularLimite(pasoDe(c).plazo, c.inicioPaso, (c.datos || {}).cita);
   return l ? l.toISOString() : null;
 }
@@ -123,7 +125,7 @@ function resumirCaso(c) { c.pasoActual = c.estado === 'Abierto' ? pasoDe(c).que 
 function pildoraLimite(c) {
   if (c.estado !== 'Abierto') return etiqueta(c.estado === 'Terminado' ? 'Ganado' : 'Perdido').replace(/>(Ganado|Perdido)</, `>${c.estado}<`);
   const l = limiteDe(c);
-  if (!l) return '<span class="pildora">Sin fecha de cita</span>';
+  if (!l) return enEspera(c) ? '<span class="pildora">En espera de respuesta</span>' : '<span class="pildora">Sin fecha de cita</span>';
   const d = new Date(l); const ahora = new Date();
   const txt = d.toDateString() === ahora.toDateString() ? `Hoy ${d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}` : `${fechaCorta(isoLocal(d))} ${d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`;
   return `<span class="pildora ${d < ahora ? 'rojo' : d.toDateString() === ahora.toDateString() ? 'ambar' : ''}">${ic('reloj')}${d < ahora ? 'Atrasado · ' : ''}${txt}</span>`;
