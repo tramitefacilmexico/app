@@ -25,6 +25,41 @@ function pedirValor({ titulo, texto = '', etiqueta, valor = '', opciones = null,
     <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">${h(boton)}</button></div></form>`,
   (d, cerrar) => { const f = $('#dlg-f', d); f.v.focus(); f.addEventListener('submit', (e) => { e.preventDefault(); cerrar(f.v.value.trim()); }); });
 }
+/**
+ * Lectura de Operación «mostrar lo guardado y actualizar detrás»: si este aparato ya tiene una copia, pinta con ella al momento
+ * y pide la nueva; si cambió, vuelve a pintar (cuando nadie esté escribiendo y si sigue en la misma pantalla).
+ * Sin copia, espera la respuesta como antes. Devuelve la primera versión pintada.
+ */
+async function leerOp(fn, args, pintar) {
+  await null; // primero termina la pantalla que la llamó (sus variables ya existen cuando se pinta)
+  const n = vistaN, gen = Datos.generacionOp, g = Datos.operacionGuardada ? Datos.operacionGuardada(fn, ...args) : undefined;
+  const fresco = Datos.operacion(fn, ...args);
+  if (!g) { const d = await fresco; if (n === vistaN) await pintar(d, false); return d; }
+  if (n === vistaN) await pintar(g.data, true);
+  fresco.then((d) => {
+    const sigue = () => n === vistaN && gen === Datos.generacionOp;
+    if (!sigue() || JSON.stringify(d) === JSON.stringify(g.data)) return;
+    cuandoLibre(() => { if (sigue()) pintar(d, false); });
+  }).catch((e) => { if (n === vistaN && e.codigo !== 'sesion') toast('No se pudo actualizar: ' + e.message, 'error'); });
+  return g.data;
+}
+// Lo que se precarga detrás al abrir la app (los mismos datos con que abre cada pantalla), para que se vean al momento.
+// Dos lotes a la vez: lo rápido llega antes; Trámites (la más lenta) va con lo de administración.
+function precargasOp(rol) {
+  const rapido = [['opLogin'], ['opEnlaces'], ['opSeguimiento'], ['opPorRevisar'], ['opClientes', ''], ['opPanel', 'panelCasos', []]];
+  const lento = [['opTramites', { q: '', pais: '', estatus: '', pagina: 1 }]];
+  if (esAdmin(rol)) lento.push(['opCarpetasPendientes', { q: '', ver: 'pendientes', pagina: 1 }], ['opAusencias'], ['opCorte'], ['opResumen'], ['opTarifas'], ['opPaginaVieja']);
+  return [rapido, lento];
+}
+async function precargarOp() {
+  if (Datos.modo !== 'google' || !Datos.conectado || !Datos.precargar) return;
+  try { const a = await Datos.ajustes(); await Promise.all(precargasOp(a.rol).map((l) => Datos.precargar(l))); } catch (e) { /* solo es para ganar tiempo */ }
+}
+window.addEventListener('load', () => setTimeout(precargarOp, 1200));
+let precargaTrasCambio = 0; // después de guardar algo, lo demás se vuelve a precargar detrás (sin estorbar a la pantalla)
+window.addEventListener('tfm-op-cambio', () => { clearTimeout(precargaTrasCambio); precargaTrasCambio = setTimeout(precargarOp, 2500); });
+setInterval(() => { if (document.visibilityState === 'visible') precargarOp(); }, 240000); // cada 4 min mientras la app esté a la vista
+
 /** Confirmación con lista de lo que va a pasar (texto con saltos de línea). */
 function confirmarLista({ titulo, lineas = [], nota = '', boton = 'Aceptar', peligro = false }) {
   return abrirDialogo(`
@@ -80,9 +115,11 @@ async function vistaLinks(_, ajustes) {
     </div>`;
 
   // Trámites que se pueden crear (los mismos de Operación)
-  Datos.operacion('opLogin').then((r) => {
+  leerOp('opLogin', [], (r) => {
     tramitesCrear = r.tramites || []; loginOp = r;
-    $('#f-crear select').innerHTML = '<option value="">Elige…</option>' + tramitesCrear.map((t) => `<option>${h(t)}</option>`).join('');
+    const sel = $('#f-crear select'); if (!sel) return; const v = sel.value;
+    sel.innerHTML = '<option value="">Elige…</option>' + tramitesCrear.map((t) => `<option>${h(t)}</option>`).join('');
+    if (v) sel.value = v;
   }).catch(errorOp);
 
   let links = [];
@@ -180,7 +217,7 @@ async function vistaLinks(_, ajustes) {
     }));
   };
   $('#l-exporta')?.addEventListener('click', (e) => { e.preventDefault(); descargarCSV('Links creados', [['Nombre', 'Trámite', 'Estado', 'Vence', 'Grupo', 'Link'], ...links.map((x) => [x.nombre, x.pais, x.estado, x.vence, x.grupo, x.link])]); });
-  const cargar = async () => { try { links = await Datos.operacion('opEnlaces'); pinta(); } catch (e) { $('#lista-links').innerHTML = `<div class="vacio">${h(e.message)}</div>`; } };
+  const cargar = async () => { try { await leerOp('opEnlaces', [], (d) => { links = d; pinta(); }); } catch (e) { $('#lista-links').innerHTML = `<div class="vacio">${h(e.message)}</div>`; } };
   $('#l-buscar').addEventListener('input', (e) => { uiOp.linkTexto = e.target.value; pinta(); });
   $$('#l-estado button').forEach((b) => b.addEventListener('click', () => { uiOp.linkEstado = b.dataset.e; pinta(); }));
   cargar();
@@ -232,7 +269,9 @@ async function vistaTramites(_, ajustes) {
   const marcadas = uiOp.tramMarca || (uiOp.tramMarca = new Map()); // varias personas (aunque estén en otras páginas) para cambiarles el estatus juntas
   const llaveT = (t) => t.fila + '|' + t.nombre;
   const cargar = async () => {
-    try { r = await Datos.operacion('opTramites', { q: uiOp.tramQ, pais: uiOp.tramPais, estatus: uiOp.tramEstatus, pagina: uiOp.tramPagina }); } catch (e) { $('#tabla-tram').innerHTML = `<div class="vacio">${h(e.message)}</div>`; return; }
+    try { await leerOp('opTramites', [{ q: uiOp.tramQ, pais: uiOp.tramPais, estatus: uiOp.tramEstatus, pagina: uiOp.tramPagina }], (d) => { r = d; pintaTodo(); }); } catch (e) { $('#tabla-tram').innerHTML = `<div class="vacio">${h(e.message)}</div>`; }
+  };
+  const pintaTodo = () => {
     const opciones = (lista, sel, todos) => `<option value="">${todos}</option>` + lista.map((x) => `<option value="${h(x.v)}" ${x.v === sel ? 'selected' : ''}>${h(x.v)} (${x.n})</option>`).join('');
     $('#t-pais').innerHTML = opciones(r.paises || [], uiOp.tramPais, 'Todos los países');
     $('#t-estatus').innerHTML = opciones(r.estatus || [], uiOp.tramEstatus, 'Todos los estatus');
@@ -359,8 +398,8 @@ async function vistaSeguimiento(sub, ajustes) {
 /** Buscador simple sobre una lista ya cargada (por nombre y país). */
 function filtraSeg(lista, q) { const n = normal(q || ''); return n ? lista.filter((x) => normal(`${x.nombre || x.cliente || ''} ${x.pais || ''}`).includes(n)) : lista; }
 
-async function segRecordatorios(cuerpo) {
-  const r = await Datos.operacion('opSeguimiento');
+async function segRecordatorios(cuerpo) { return leerOp('opSeguimiento', [], (r) => segRecordatoriosPinta(cuerpo, r)); }
+function segRecordatoriosPinta(cuerpo, r) {
   const lista = r.lista || [];
   cuerpo.innerHTML = `
     <p class="tenue chico" style="margin:0 0 .7rem">A quién le falta algo para terminar su trámite. La lista se actualiza sola cada madrugada${r.actualizado ? ` (última: ${h(r.actualizado)})` : ''}.</p>
@@ -426,8 +465,8 @@ async function agregarSinFormulario(login) {
 }
 // Atrasados: los casos de la APP que pasaron su fecha límite (desde la importación, los casos solo avanzan en la app;
 // los tableros de Operación ya no se actualizan). «Míos» usa la misma cobertura por ausencia de Operación (opLogin → cubre).
-async function segAtrasados(cuerpo, ajustes) {
-  const [r, casos] = await Promise.all([Datos.operacion('opLogin'), Datos.listar('casos')]);
+async function segAtrasados(cuerpo, ajustes) { return leerOp('opLogin', [], async (r) => segAtrasadosPinta(cuerpo, ajustes, r, await Datos.listar('casos'))); }
+function segAtrasadosPinta(cuerpo, ajustes, r, casos) {
   const yo = [ajustes.rol, ...(r.cubre || [])].map((x) => NOMBRE_ROL[x] || x);
   const todos = casos.filter((c) => c.estado === 'Abierto' && atrasado(c)).sort((a, b) => (limiteDe(a) || '').localeCompare(limiteDe(b) || ''));
   const resp = (c) => pasoDe(c).resp || '';
@@ -451,8 +490,8 @@ async function segAtrasados(cuerpo, ajustes) {
   pinta();
 }
 
-async function segPorRevisar(cuerpo) {
-  const lista = await Datos.operacion('opPorRevisar') || [];
+async function segPorRevisar(cuerpo) { return leerOp('opPorRevisar', [], (l) => segPorRevisarPinta(cuerpo, l || [])); }
+function segPorRevisarPinta(cuerpo, lista) {
   cuerpo.innerHTML = `
     <p class="tenue chico" style="margin:0 0 .7rem">Lo que la pestaña «Por revisar» de Operación marca para revisar.</p>
     <section class="tarjeta">${lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Persona</th><th>Estatus</th><th>Notas</th></tr></thead><tbody>
@@ -475,9 +514,8 @@ async function segCarpetas(cuerpo) {
     <div id="car-lista" class="pila" style="gap:.6rem"><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>`;
   let r = null;
   const cargar = async () => {
-    try { r = await Datos.operacion('opCarpetasPendientes', { q: uiOp.carQ, ver: uiOp.carVer, pagina: uiOp.carPagina }); }
-    catch (e) { $('#car-lista').innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; return; }
-    pinta();
+    try { await leerOp('opCarpetasPendientes', [{ q: uiOp.carQ, ver: uiOp.carVer, pagina: uiOp.carPagina }], (d) => { r = d; pinta(); }); }
+    catch (e) { $('#car-lista').innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; }
   };
   const pinta = () => {
     $('#car-ver').innerHTML = [['pendientes', 'Pendientes', r.pend], ['sin', 'Sin carpeta', r.sin], ['descartadas', 'Descartadas', r.desc]]
@@ -544,8 +582,8 @@ async function revisarCarpetasPersona(t, despues) {
 }
 
 // Ausencias: quién cubre a quién, y los atrasados en el correo diario (en Operación están dentro de «Actividad del equipo»).
-async function segAusencias(cuerpo) {
-  const r = await Datos.operacion('opAusencias');
+async function segAusencias(cuerpo) { return leerOp('opAusencias', [], (r) => segAusenciasPinta(cuerpo, r)); }
+function segAusenciasPinta(cuerpo, r) {
   const roles = r.roles || ROLES_TFM, nom = (x) => NOMBRE_ROL[x] || x;
   const pinta = () => {
     const m = r.cobertura || {}, c = r.correo || {};
@@ -579,8 +617,8 @@ Object.assign(uiOp, { adm: 'corte', msgQ: '', plaQ: '', plaF: '', actDias: 7, ac
 const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['mensajes', 'Mensajes'], ['plantillas', 'Plantillas'], ['pagina', 'Página de Operación']];
 
 // Fase 5: apagar (o volver a encender) la página vieja de Operación y el Panel. Los formularios de clientes no cambian.
-async function admPagina(cuerpo) {
-  const [r, usuarios] = await Promise.all([Datos.operacion('opPaginaVieja'), Datos.usuarios().catch(() => null)]);
+async function admPagina(cuerpo) { const pu = Datos.usuarios().catch(() => null); return leerOp('opPaginaVieja', [], async (r) => admPaginaPinta(cuerpo, r, await pu)); }
+function admPaginaPinta(cuerpo, r, usuarios) {
   const roles = usuarios ? new Set(usuarios.filter((u) => u.activo !== false).map((u) => u.rol)) : null;
   const sinCuenta = roles ? ROLES_TFM.filter((x) => !roles.has(x)).map((x) => NOMBRE_ROL[x] || x) : [];
   cuerpo.innerHTML = `
@@ -619,8 +657,8 @@ const kpiAdm = (t, v, sub = '') => `<section class="tarjeta" style="padding:.8re
 const tablaAdm = (enc, filas, der = () => false) => `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr>${enc.map((e, i) => `<th style="${der(i) ? 'text-align:right' : ''}">${h(e)}</th>`).join('')}</tr></thead><tbody>${filas.join('')}</tbody></table></div>`;
 
 // Corte de pago: lo «No Pagado» de Trámites; al cerrar, lo elegido pasa a «Pagado» con la fecha de hoy (opCorteCierra).
-async function admCorte(cuerpo, dado) {
-  const r = dado || await Datos.operacion('opCorte');
+async function admCorte(cuerpo, dado) { return dado ? admCortePinta(cuerpo, dado) : leerOp('opCorte', [], (r) => admCortePinta(cuerpo, r)); }
+function admCortePinta(cuerpo, r) {
   const p = r.pendientes || [], ult = r.ultimo;
   cuerpo.innerHTML = `
     <p class="tenue chico" style="margin:0 0 .7rem">Lo que está «No Pagado» en Trámites. Al cerrar el corte, lo que dejes marcado pasa a «Pagado» con la fecha de hoy y queda un registro.</p>
@@ -659,8 +697,8 @@ async function admCorte(cuerpo, dado) {
 }
 
 // Resumen: lo que calcula la pestaña «Resumen» de la hoja (solo lectura, salvo el año a revisar).
-async function admResumen(cuerpo, dado) {
-  const r = dado || await Datos.operacion('opResumen');
+async function admResumen(cuerpo, dado) { return dado ? admResumenPinta(cuerpo, dado) : leerOp('opResumen', [], (r) => admResumenPinta(cuerpo, r)); }
+function admResumenPinta(cuerpo, r) {
   const anios = new Set(), hoyA = new Date().getFullYear();
   (r.tablas || []).forEach((tb) => tb.filas.forEach((f) => { const a = String(f[0]).trim(); if (/^\d{4}$/.test(a)) anios.add(a); }));
   [hoyA - 1, hoyA, hoyA + 1].forEach((a) => anios.add(String(a)));
@@ -680,8 +718,8 @@ async function admResumen(cuerpo, dado) {
   });
 }
 
-async function admTarifas(cuerpo) {
-  const r = await Datos.operacion('opTarifas');
+async function admTarifas(cuerpo) { return leerOp('opTarifas', [], (r) => admTarifasPinta(cuerpo, r)); }
+function admTarifasPinta(cuerpo, r) {
   cuerpo.innerHTML = `
     <p class="tenue chico" style="margin:0 0 .7rem">Lo que se cobra por trámite. Solo lectura: para cambiar un precio, agrega un renglón nuevo con su fecha de inicio en la pestaña Tarifas de la hoja (no borres los anteriores).</p>
     <section class="tarjeta">${(r.filas || []).length ? tablaAdm(['País o trámite', 'Vigente desde', 'Tarifa (MXN)'], r.filas.map((f) => `<tr><td>${h(f.pais)}</td><td>${h(f.desde)}</td><td style="text-align:right;font-weight:600">${h(f.tarifa)}</td></tr>`), (i) => i === 2) : '<div class="vacio">No hay tarifas en la pestaña Tarifas.</div>'}</section>
@@ -689,8 +727,9 @@ async function admTarifas(cuerpo) {
 }
 
 // Actividad del equipo (opActividad). Las ausencias y el correo de atrasados están en Seguimiento → Ausencias.
-async function admActividad(cuerpo) {
-  const dias = uiOp.actDias, r = await Datos.operacion('opActividad', dias);
+async function admActividad(cuerpo) { return leerOp('opActividad', [uiOp.actDias], (r) => admActividadPinta(cuerpo, r)); }
+function admActividadPinta(cuerpo, r) {
+  const dias = uiOp.actDias;
   const cols = [['links', 'Links creados'], ['agregados', 'Agregadas a Trámites'], ['pasos', 'Pasos terminados'], ['tramites', 'Cambios en Trámites'], ['fichas', 'Fichas abiertas'], ['bajas', 'Cancelados o borrados']];
   const pinta = () => {
     const sel = (r.personas || []).find((p) => p.nombre === uiOp.actSel), e = r.embudo || { creados: 0, enviados: 0, pendientes: 0, vencidos: 0, cancelados: 0, paises: [] };
@@ -744,8 +783,8 @@ function tarjetaTexto(x, { vars = [], ayuda = {}, filas = 3, max = 1500, conRest
 }
 
 // Mensajes de WhatsApp que genera Operación (links, Seguimiento, tableros): opMensajes / opMensajeGuarda.
-async function admMensajes(cuerpo) {
-  const r = await Datos.operacion('opMensajes');
+async function admMensajes(cuerpo) { return leerOp('opMensajes', [], (r) => admMensajesPinta(cuerpo, r)); }
+function admMensajesPinta(cuerpo, r) {
   cuerpo.innerHTML = `
     <p class="tenue chico" style="margin:0 0 .7rem">Todos los mensajes de WhatsApp que genera Operación. Edita el texto y pulsa «Guardar»: se usa desde ese momento en los links, el Seguimiento y los tableros. Lo que va entre llaves, como {nombre}, se llena solo.</p>
     <div class="herramientas"><div class="campo-busqueda">${ic('buscar')}<input id="msg-q" type="search" placeholder="Buscar en los mensajes" value="${h(uiOp.msgQ)}"></div></div>
@@ -777,8 +816,8 @@ async function admMensajes(cuerpo) {
 }
 
 // Plantillas de WhatsApp (copia de las de Odoo; guardar aquí no cambia Odoo): opPlantillas / opPlantillaGuarda.
-async function admPlantillas(cuerpo) {
-  const r = await Datos.operacion('opPlantillas');
+async function admPlantillas(cuerpo) { return leerOp('opPlantillas', [], (r) => admPlantillasPinta(cuerpo, r)); }
+function admPlantillasPinta(cuerpo, r) {
   const todas = r.plantillas || [];
   cuerpo.innerHTML = `
     <p class="tenue chico" style="margin:0 0 .7rem">Copia de las plantillas de Odoo (28 de noviembre). Lo que guardes aquí no cambia Odoo. Los números de cuenta y tarjeta salen ocultos hasta que los escribas.</p>
@@ -842,9 +881,14 @@ async function vistaChina(_, ajustes) {
   const rol = () => (D && D.usuario && D.usuario.rol) || ajustes.rol;
   const filtra = (f) => (x) => (f === 'mias' ? !x.terminado && x.resp === rol() : f === 'todos' ? !x.terminado : f === 'vencidos' ? !x.terminado && x.estatus === 'VENCIDO' : x.terminado);
   const cargar = async () => {
-    try { D = await panel('panelCasos'); } catch (e) { $('#ch-lista').innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; return; }
-    if (rol() === 'Amelia' && uiOp.chF === 'mias' && !D.casos.some(filtra('mias'))) uiOp.chF = 'todos'; // Amelia no tiene pasos propios
-    pinta();
+    try {
+      await leerOp('opPanel', ['panelCasos', []], (d) => {
+        if (d && d.ok === false) throw new Error(d.msg || d.error || 'No se pudo.');
+        D = d;
+        if (rol() === 'Amelia' && uiOp.chF === 'mias' && !D.casos.some(filtra('mias'))) uiOp.chF = 'todos'; // Amelia no tiene pasos propios
+        pinta();
+      });
+    } catch (e) { $('#ch-lista').innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; }
   };
   const pinta = () => {
     $('#ch-f').innerHTML = [['mias', 'Mis tareas'], ['todos', 'Todos'], ['vencidos', 'Vencidos'], ['fin', 'Terminados']].map(([k, t]) => `<button data-f="${k}" class="${k === uiOp.chF ? 'activo' : ''}">${t} <small>${D.casos.filter(filtra(k)).length}</small></button>`).join('');
@@ -990,8 +1034,9 @@ async function vistaFichas() {
     <div class="herramientas"><div class="campo-busqueda">${ic('buscar')}<input id="fi-q" type="search" placeholder="Nombre, país o trámite" value="${h(uiOp.fichaQ)}"></div></div>
     <section class="tarjeta" id="fi-l"><div class="vacio">Cargando…</div></section>`;
   const cargar = async () => {
-    let l;
-    try { l = await Datos.operacion('opClientes', uiOp.fichaQ); } catch (e) { $('#fi-l').innerHTML = `<div class="vacio">${h(e.message)}</div>`; return; }
+    try { await leerOp('opClientes', [uiOp.fichaQ], pintaL); } catch (e) { $('#fi-l').innerHTML = `<div class="vacio">${h(e.message)}</div>`; }
+  };
+  const pintaL = (l) => {
     $('#fi-l').innerHTML = l.length ? tablaAdm(['Persona', 'Trámite', 'Link'], l.map((x) => `<tr><td><a href="#ficha/${h(x.token)}"><b>${h(x.nombre || '(sin nombre)')}</b></a>${x.grupo ? `<br><small class="tenue">grupo ${h(x.grupo)}</small>` : ''}${x.aut ? `<br><small class="tenue">${h(x.aut)}</small>` : ''}</td><td>${h(x.pais)}${x.tipo ? ' · ' + h(x.tipo) : ''}</td><td>${pildoraEstadoLink(x.estado || '—')}</td></tr>`))
       : `<div class="vacio">${uiOp.fichaQ ? 'Nadie con esa búsqueda.' : 'Todavía nadie ha enviado su formulario.'}</div>`;
   };

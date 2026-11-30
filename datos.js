@@ -87,32 +87,83 @@ const DatosGoogle = (() => {
   let pendientes = 0;
   const indicador = (d) => { pendientes += d; document.body.classList.toggle('cargando', pendientes > 0); };
 
-  async function api(accion, datos = {}) {
+  // reintentar: solo lecturas (no cambian nada): Google a veces corta una llamada sin respuesta («Failed to fetch»).
+  async function api(accion, datos = {}, { reintentar = false, silencioso = false } = {}) {
     if (!Conexion.url) throw new ErrorServidor('Falta la dirección del servidor (Ajustes → Conexión).', 'config');
-    indicador(1);
+    if (!silencioso) indicador(1);
     try {
       let r;
-      try {
-        // Sin encabezados: el navegador lo manda como texto simple y no hace la consulta previa (CORS).
-        r = await fetch(Conexion.url, { method: 'POST', body: JSON.stringify({ accion, token, ...datos }) });
-      } catch (e) { throw new ErrorServidor('Sin conexión con el servidor. Revisa tu internet.', 'red'); }
+      for (let intento = 0; ; intento++) {
+        try {
+          // Sin encabezados: el navegador lo manda como texto simple y no hace la consulta previa (CORS).
+          r = await fetch(Conexion.url, { method: 'POST', body: JSON.stringify({ accion, token, ...datos }) });
+          break;
+        } catch (e) {
+          if (!reintentar || intento >= 1) throw new ErrorServidor('Sin conexión con el servidor. Revisa tu internet.', 'red');
+          await new Promise((ok) => setTimeout(ok, 800));
+        }
+      }
       let j;
       try { j = await r.json(); } catch (e) { throw new ErrorServidor('El servidor respondió algo inesperado. ¿La dirección es la de la implementación web?', 'red'); }
       if (!j.ok) {
-        if (j.codigo === 'sesion') { token = ''; localStorage.removeItem('tfm-token'); cache = null; window.dispatchEvent(new Event('tfm-sesion')); }
+        if (j.codigo === 'sesion') { token = ''; localStorage.removeItem('tfm-token'); olvidarTodo(); window.dispatchEvent(new Event('tfm-sesion')); }
         throw new ErrorServidor(j.error || 'Error desconocido', j.codigo);
       }
       return j;
-    } finally { indicador(-1); }
+    } finally { if (!silencioso) indicador(-1); }
   }
-  function guardarToken(t) { token = t; localStorage.setItem('tfm-token', t); }
-  async function asegurar(forzar = false) {
-    if (!token) throw new ErrorServidor('Inicia sesión.', 'sesion');
-    if (!cache || forzar || Date.now() - cargadoEn > 120000) {
-      const j = await api('todo');
+  function guardarToken(t) { token = t; localStorage.setItem('tfm-token', t); olvidarTodo(); }
+
+  // ---- Velocidad (30-nov): copias guardadas en este aparato ----
+  // «todo» (prospectos, cotizaciones, casos…) y las lecturas de Operación se guardan aquí, ligadas a la sesión: la pantalla
+  // se pinta al momento con lo guardado y se actualiza detrás. Al salir, al cambiar de cuenta o si la sesión vence, se borran.
+  const LLAVE_TODO = 'tfm-copia-todo', LLAVE_OP = 'tfm-copia-op';
+  const huella = () => (token ? token.slice(-12) : '');
+  const leerLS = (k) => { try { const x = JSON.parse(localStorage.getItem(k) || 'null'); return x && x.h === huella() ? x : null; } catch (e) { return null; } };
+  const escribirLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify({ h: huella(), ...v })); } catch (e) { /* sin espacio: solo en memoria */ } };
+  let opCopia = null; // { llave: { en, data } }
+  function olvidarTodo() { cache = null; cargadoEn = 0; opCopia = {}; enVuelo.clear(); try { localStorage.removeItem(LLAVE_TODO); localStorage.removeItem(LLAVE_OP); } catch (e) { /* nada */ } }
+  { const x = leerLS(LLAVE_TODO); if (x) { cache = x.c; cargadoEn = x.en; } }
+  const copiasOp = () => opCopia || (opCopia = (leerLS(LLAVE_OP) || {}).m || {});
+  let guardarOpPendiente = 0;
+  const guardarCopiasOp = () => { clearTimeout(guardarOpPendiente); guardarOpPendiente = setTimeout(() => escribirLS(LLAVE_OP, { m: copiasOp() }), 300); };
+  let generacionOp = 0;
+  const enVuelo = new Map(); // la misma lectura pedida dos veces a la vez viaja una sola vez
+  // Funciones de Operación que solo leen (se pueden guardar, repetir y precargar). opPaginaVieja y opResumenAnio solo leen sin su último dato.
+  const LECTURAS_OP = ['opLogin', 'opEnlaces', 'opTramites', 'opSeguimiento', 'opPorRevisar', 'opCarpetasPendientes', 'opAusencias', 'opCorte', 'opResumen',
+    'opTarifas', 'opActividad', 'opMensajes', 'opPlantillas', 'opClientes', 'opBorrados'];
+  // Ni se guardan ni borran lo guardado: la ficha de una persona (cada apertura queda en la bitácora) y sus partes.
+  const NEUTRAS_OP = ['opFicha', 'opPerfil', 'opArchivos', 'opHistorial', 'opVersion'];
+  const PANEL_LECTURAS = ['panelCasos', 'panelHistorial'];
+  const esLecturaOp = (fn, args) => LECTURAS_OP.includes(fn) || (fn === 'opPaginaVieja' && typeof args[0] !== 'boolean') || (fn === 'opPanel' && PANEL_LECTURAS.includes(args[0]));
+  const llaveOp = (fn, args) => fn + JSON.stringify(args);
+  // Lecturas que solo cambian con ciertas funciones; todas las demás (casi todo lee la pestaña Trámites o Enlaces) se olvidan tras cualquier cambio.
+  const SOLO_CAMBIAN_CON = { opLogin: ['opCobertura'], opTarifas: [], opMensajes: ['opMensajeGuarda'], opPlantillas: ['opPlantillaGuarda'],
+    opAusencias: ['opCobertura', 'opCorreoAtrasados'], opPaginaVieja: ['opPaginaVieja'] };
+  function olvidarAfectadas(fn) {
+    const m = copiasOp();
+    Object.keys(m).forEach((k) => { const lect = k.slice(0, k.indexOf('[')); const solo = SOLO_CAMBIAN_CON[lect]; if (!solo || solo.includes(fn)) delete m[k]; });
+    guardarCopiasOp();
+  }
+
+  const VIGENCIA_TODO = 60000; // pasado esto se muestra lo guardado y se pide lo nuevo detrás
+  let refrescando = null;
+  function pedirTodo(silencioso) {
+    if (refrescando) return refrescando;
+    refrescando = api('todo', {}, { reintentar: true, silencioso }).then((j) => {
+      const antes = cache ? JSON.stringify(cache) : '';
       cache = { personas: j.personas, cotizaciones: j.cotizaciones, tramites: j.tramites, extras: j.extras, flujos: j.flujos || [], casos: j.casos || [], ajustes: j.ajustes, usuario: j.usuario, historial: j.historial || [] };
       cargadoEn = Date.now();
-    }
+      escribirLS(LLAVE_TODO, { en: cargadoEn, c: cache });
+      if (antes && antes !== JSON.stringify(cache)) window.dispatchEvent(new Event('tfm-datos')); // la pantalla puede repintarse
+      return cache;
+    }).finally(() => { refrescando = null; });
+    return refrescando;
+  }
+  async function asegurar(forzar = false) {
+    if (!token) throw new ErrorServidor('Inicia sesión.', 'sesion');
+    if (!cache || forzar) return pedirTodo(false);
+    if (Date.now() - cargadoEn > VIGENCIA_TODO) pedirTodo(true).catch(() => { /* se reintenta en la próxima pantalla */ });
     return cache;
   }
   const reemplazar = (col, obj) => { const i = cache[col].findIndex((x) => x.id === obj.id); if (i >= 0) cache[col][i] = obj; else cache[col].push(obj); };
@@ -124,7 +175,7 @@ const DatosGoogle = (() => {
     async instalar(d) { const j = await api('instalar', d); guardarToken(j.token); cache = null; return j.usuario; },
     async entrar(correo, clave) { const j = await api('entrar', { correo, clave }); guardarToken(j.token); cache = null; return j.usuario; },
     async activar(correo, codigo, clave) { const j = await api('activar', { correo, codigo, clave }); guardarToken(j.token); cache = null; return j.usuario; },
-    async salir() { try { await api('salir'); } catch (e) { /* igual se cierra aquí */ } token = ''; localStorage.removeItem('tfm-token'); cache = null; },
+    async salir() { try { await api('salir'); } catch (e) { /* igual se cierra aquí */ } token = ''; localStorage.removeItem('tfm-token'); olvidarTodo(); },
     async sesion() { const c = await asegurar(); return { usuario: c.usuario }; },
     async refrescar() { await asegurar(true); },
     async listar(col) { return copiaProfunda((await asegurar())[col] || []); },
@@ -150,9 +201,48 @@ const DatosGoogle = (() => {
     async cambiarClave(actual, nueva) { return api('cambiarClave', { actual, nueva }); },
     async respaldar() { const j = await api('respaldar'); await asegurar(true); return j; },
     /** Llama una función de Operación (las mismas de su página): la app y Operación son el mismo servidor (App.gs). */
+    // Ya no espera a «todo»: solo hace falta la sesión. Las lecturas se guardan (ver operacionGuardada) y se reintentan una vez;
+    // cualquier otra función cambia algo en Operación, así que después se olvidan las lecturas guardadas.
     async operacion(fn, ...args) {
-      await asegurar();
-      return (await api('op', { op: fn, args })).data;
+      if (!token) throw new ErrorServidor('Inicia sesión.', 'sesion');
+      const lectura = esLecturaOp(fn, args);
+      if (!lectura && NEUTRAS_OP.includes(fn)) return (await api('op', { op: fn, args })).data;
+      if (!lectura) {
+        generacionOp++; enVuelo.clear();
+        try { return (await api('op', { op: fn, args })).data; }
+        finally { generacionOp++; olvidarAfectadas(fn); window.dispatchEvent(new Event('tfm-op-cambio')); }
+      }
+      const llave = llaveOp(fn, args);
+      if (enVuelo.has(llave)) return enVuelo.get(llave);
+      const gen = generacionOp;
+      const p = api('op', { op: fn, args }, { reintentar: true }).then((j) => { if (gen === generacionOp) { copiasOp()[llave] = { en: Date.now(), data: j.data }; guardarCopiasOp(); } return j.data; })
+        .finally(() => enVuelo.delete(llave));
+      enVuelo.set(llave, p);
+      return p;
+    },
+    /** Lo último que se leyó de esa función con esos datos (o undefined), y hace cuánto (ms). */
+    /** Sube con cada cambio hecho en Operación: una lectura que empezó antes ya no debe pintarse encima. */
+    get generacionOp() { return generacionOp; },
+    operacionGuardada(fn, ...args) { const x = copiasOp()[llaveOp(fn, args)]; return x ? { data: x.data, edad: Date.now() - x.en } : undefined; },
+    /** Precarga en segundo plano varias lecturas: una sola llamada («lote»); si el servidor aún no la tiene, una por una. */
+    async precargar(lista) {
+      if (!token) return;
+      const faltan = lista.filter(([fn, ...args]) => { const x = copiasOp()[llaveOp(fn, args)]; return !x || Date.now() - x.en > 30000; });
+      if (!faltan.length) return;
+      try {
+        const gen = generacionOp;
+        const j = await api('lote', { ops: faltan.map(([op, ...args]) => ({ op, args })) }, { reintentar: true, silencioso: true });
+        if (gen !== generacionOp) return;
+        (j.res || []).forEach((r, i) => { if (r && r.ok) copiasOp()[llaveOp(faltan[i][0], faltan[i].slice(1))] = { en: Date.now(), data: r.data }; });
+        guardarCopiasOp();
+      } catch (e) {
+        if (e.codigo === 'sesion') return;
+        // servidor sin «lote» (versión anterior): de una en una, a la vez
+        const gen = generacionOp, cola = faltan.slice();
+        const uno = async () => { for (let x; (x = cola.shift());) { const [op, ...args] = x; try { const j = await api('op', { op, args }, { silencioso: true }); if (gen === generacionOp) copiasOp()[llaveOp(op, args)] = { en: Date.now(), data: j.data }; } catch (e2) { /* nada */ } } };
+        await Promise.all([uno(), uno(), uno()]); // de 3 en 3 para no cargar al servidor
+        guardarCopiasOp();
+      }
     },
     async importarOperacion(aplicar) {
       const j = await api('importarOperacion', { aplicar: !!aplicar });

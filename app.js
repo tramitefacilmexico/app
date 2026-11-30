@@ -219,21 +219,39 @@ const rutas = {
   inicio: vistaInicio, prospectos: vistaProspectos, persona: vistaPersona,
   cotizaciones: vistaCotizaciones, cotizacion: vistaCotizacion, precios: vistaPrecios, ajustes: vistaAjustes,
 };
+let vistaN = 0; // sube con cada pantalla: lo que llegue tarde de una pantalla anterior ya no se pinta
 async function render() {
+  const n = ++vistaN;
   const [ruta, id] = (location.hash.slice(1) || 'inicio').split('/');
   if (Datos.modo === 'google' && !Datos.conectado) return vistaAcceso();
   let a;
   try { a = await Datos.ajustes(); }
   catch (e) {
+    if (n !== vistaN) return;
     if (e.codigo === 'sesion') return vistaAcceso();
     return vistaSinConexion(e);
   }
+  if (n !== vistaN) return;
   document.body.classList.remove('sin-sesion'); $('#acceso').hidden = true;
   await pintarMarco({ persona: 'prospectos', cotizacion: 'cotizaciones', caso: 'casos', flujos: 'casos', ficha: 'fichas' }[ruta] || ruta, a);
+  if (n !== vistaN) return;
   const m = main(); m.style.animation = 'none'; void m.offsetWidth; m.style.animation = '';
   await (rutas[ruta] || vistaInicio)(id ? decodeURIComponent(id) : undefined, a);
 }
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+/** Corre fn cuando nadie esté escribiendo en la pantalla ni haya un diálogo abierto (para repintar sin perder lo que se escribe). */
+function cuandoLibre(fn) {
+  const ocupado = () => $('#dialogo')?.open || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && main().contains(document.activeElement));
+  if (!ocupado()) return fn();
+  const otra = () => setTimeout(() => (ocupado() ? null : (document.removeEventListener('focusout', otra), fn())), 50);
+  document.addEventListener('focusout', otra);
+}
+// Llegó la copia nueva de «todo» (se pidió detrás): las listas que salen de ella se repintan solas.
+window.addEventListener('tfm-datos', () => {
+  const ruta = (location.hash.slice(1) || 'inicio').split('/')[0];
+  if (!['inicio', 'prospectos', 'cotizaciones', 'casos', 'precios'].includes(ruta)) return;
+  const n = vistaN; cuandoLibre(() => { if (n === vistaN) render(); });
+});
 
 // ---------- Inicio ----------
 async function vistaInicio(_, ajustes) {
