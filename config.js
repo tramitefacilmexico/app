@@ -2,8 +2,7 @@
 // modo: 'local' (prototipo con datos ficticios en el navegador) o 'google' (servidor de Apps Script).
 // url: implementación web principal de Operación (formulario-tramites, App.gs dentro): desde la etapa A (29-nov-2026)
 //      la app y Operación son el mismo servidor y la misma hoja.
-// urlVieja: la implementación «App TFM» del proyecto aparte (app-tfm/servidor). Se usa solo hasta que Operación
-//      responda como app (Iván publica esa versión); entonces cada navegador se cambia solo. Quitarla después.
+// urlVieja: la del proyecto aparte de la app, ya retirado; si un navegador la tiene guardada, se ignora.
 window.TFM_CONFIG = {
   modo: 'google',
   url: 'https://script.google.com/macros/s/AKfycbwx1TpslBOPYBrDT7Qxugm62DCowzw2wARndeSVLNFqkpcUtL5lOOh1t24w6WEWSJ11/exec',

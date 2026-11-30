@@ -9,22 +9,9 @@ const Conexion = {
   get url() {
     const guardada = localStorage.getItem('tfm-url');
     const c = window.TFM_CONFIG || {};
-    // Etapa A: la dirección vieja (proyecto aparte de la app) se cambia sola por la de Operación cuando esta ya atiende a la app.
-    if (guardada && guardada !== c.urlVieja) return guardada;
-    if (!c.urlVieja || localStorage.getItem('tfm-mudada') === '1') return c.url || '';
-    return c.urlVieja;
+    // La dirección del proyecto viejo de la app (retirado en la etapa A) nunca se usa, aunque esté guardada.
+    return guardada && guardada !== c.urlVieja ? guardada : c.url || '';
   },
-  /** Si Operación ya atiende a la app, se usa desde ahora (la primera llamada copia sola los datos de la hoja vieja). */
-  async revisarMudanza() {
-    const c = window.TFM_CONFIG || {};
-    if (this.modo !== 'google' || !c.urlVieja || this.url !== c.urlVieja) return false;
-    try {
-      const r = await fetch(c.url, { method: 'POST', body: JSON.stringify({ accion: 'estado' }) }).then((x) => x.json());
-      if (r && r.ok && r.app) { localStorage.setItem('tfm-mudada', '1'); localStorage.removeItem('tfm-url'); return true; }
-    } catch (e) { /* sigue con la dirección vieja */ }
-    return false;
-  },
-  get directo() { const c = window.TFM_CONFIG || {}; return !c.urlVieja || this.url !== c.urlVieja; }, // sin puente: el servidor ES Operación
   fijar(modo, url) { localStorage.setItem('tfm-modo', modo); if (url !== undefined) localStorage.setItem('tfm-url', url); },
 };
 
@@ -95,15 +82,12 @@ class ErrorServidor extends Error { constructor(m, codigo) { super(m); this.codi
 
 const DatosGoogle = (() => {
   let token = localStorage.getItem('tfm-token') || '';
-  const mudanza = Conexion.revisarMudanza(); // una vez al abrir; las llamadas esperan a saber qué dirección usar
   let cache = null; // { personas, cotizaciones, tramites, extras, ajustes, usuario }
   let cargadoEn = 0;
   let pendientes = 0;
-  let permisoOp = null; // { url, firma, vence }: permiso de unos minutos para llamar a Operación
   const indicador = (d) => { pendientes += d; document.body.classList.toggle('cargando', pendientes > 0); };
 
   async function api(accion, datos = {}) {
-    await mudanza;
     if (!Conexion.url) throw new ErrorServidor('Falta la dirección del servidor (Ajustes → Conexión).', 'config');
     indicador(1);
     try {
@@ -127,7 +111,6 @@ const DatosGoogle = (() => {
     if (!cache || forzar || Date.now() - cargadoEn > 120000) {
       const j = await api('todo');
       cache = { personas: j.personas, cotizaciones: j.cotizaciones, tramites: j.tramites, extras: j.extras, flujos: j.flujos || [], casos: j.casos || [], ajustes: j.ajustes, usuario: j.usuario, historial: j.historial || [] };
-      if (j.operacion) permisoOp = j.operacion;
       cargadoEn = Date.now();
     }
     return cache;
@@ -166,19 +149,10 @@ const DatosGoogle = (() => {
     async nuevoCodigo(id) { return api('nuevoCodigo', { id }); },
     async cambiarClave(actual, nueva) { return api('cambiarClave', { actual, nueva }); },
     async respaldar() { const j = await api('respaldar'); await asegurar(true); return j; },
-    /** Llama una función de Operación (las mismas de su página) con el permiso firmado de esta sesión. */
+    /** Llama una función de Operación (las mismas de su página): la app y Operación son el mismo servidor (App.gs). */
     async operacion(fn, ...args) {
       await asegurar();
-      if (Conexion.directo) return (await api('op', { op: fn, args })).data; // etapa A: Operación y la app son el mismo servidor
-      if (!permisoOp || permisoOp.vence - Date.now() < 90000) permisoOp = (await api('firmaOperacion')).operacion;
-      indicador(1);
-      try {
-        let j;
-        try { j = await (await fetch(permisoOp.url, { method: 'POST', body: JSON.stringify({ fn: 'app', op: fn, args: [permisoOp.firma, ...args] }) })).json(); }
-        catch (e) { throw new ErrorServidor('Sin conexión con Operación. Revisa tu internet.', 'red'); }
-        if (!j.ok) { if (/venció/.test(j.error || '')) permisoOp = null; throw new ErrorServidor(j.error || 'Error de Operación'); }
-        return j.data;
-      } finally { indicador(-1); }
+      return (await api('op', { op: fn, args })).data;
     },
     async importarOperacion(aplicar) {
       const j = await api('importarOperacion', { aplicar: !!aplicar });
