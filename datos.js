@@ -40,7 +40,7 @@ const DatosLocal = (() => {
   }
   return {
     modo: 'local',
-    async operacion() { throw new Error('Links y Trámites de Operación solo funcionan conectado a Google (Ajustes → Conexión).'); },
+    async operacion() { throw new Error('Las pantallas de Operación solo funcionan conectado a Google (Ajustes → Conexión).'); },
     async sesion() { return { usuario: { nombre: db.ajustes.rol, rol: db.ajustes.rol, simulado: true } }; },
     async listar(col) { return copiaProfunda(db[col] || []); },
     async obtener(col, id) { const x = (db[col] || []).find((o) => o.id === id); return x ? copiaProfunda(x) : null; },
