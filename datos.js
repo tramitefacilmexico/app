@@ -42,6 +42,7 @@ const DatosLocal = (() => {
     modo: 'local',
     async operacion() { throw new Error('Las pantallas de Operación solo funcionan conectado a Google (Ajustes → Conexión).'); },
     async casoNuevo() { throw new Error('Crear un caso a mano solo funciona conectado a Google (Ajustes → Conexión).'); },
+    async importarOdoo() { throw new Error('Importar de Odoo solo funciona conectado a Google (Ajustes → Conexión).'); },
     async casoLink() { throw new Error('Crear el link solo funciona conectado a Google (Ajustes → Conexión).'); },
     async sesion() { return { usuario: { nombre: db.ajustes.rol, rol: db.ajustes.rol, simulado: true } }; },
     async listar(col) { return copiaProfunda(db[col] || []); },
@@ -266,6 +267,11 @@ const DatosGoogle = (() => {
     },
     async importarOperacion(aplicar) {
       const j = await api('importarOperacion', { aplicar: !!aplicar });
+      if (aplicar && cache) ['personas', 'cotizaciones', 'tramites', 'extras', 'flujos', 'casos'].forEach((k) => { if (j[k]) cache[k] = j[k]; });
+      return j;
+    },
+    async importarOdoo(personas, aplicar) {
+      const j = await api('importarProspectos', { personas, aplicar: !!aplicar });
       if (aplicar && cache) ['personas', 'cotizaciones', 'tramites', 'extras', 'flujos', 'casos'].forEach((k) => { if (j[k]) cache[k] = j[k]; });
       return j;
     },

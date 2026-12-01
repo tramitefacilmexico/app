@@ -3,7 +3,7 @@
 const ESTADOS_CRM = ['Nuevo', 'Contactado', 'Cotizado', 'Ganado', 'Perdido'];
 const nombreEstado = (e) => (e === 'Ganado' ? 'Cliente' : e); // se guarda «Ganado»; en pantalla se llama «Cliente»
 const ESTADOS_COT = ['Borrador', 'Enviada', 'Aceptada', 'Pagada', 'Vencida'];
-const ORIGENES = ['Chatbot', 'WhatsApp', 'Sitio (pedido)', 'Recomendación', 'Redes sociales', 'Otro'];
+const ORIGENES = ['Chatbot', 'WhatsApp', 'Sitio (pedido)', 'Recomendación', 'Redes sociales', 'Odoo', 'Otro'];
 const MONEDAS = ['MXN', 'USD', 'CAD'];
 const COLOR_ESTADO = { Nuevo: '#6b5bd2', Contactado: '#2F5D8A', Cotizado: '#d39a1c', Ganado: '#7EC64E', Perdido: '#d0574d' };
 
@@ -133,6 +133,35 @@ function elegirTramite(tramites) {
       vis = tramites.filter((t) => t.nombre.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q));
       sel = Math.min(sel, Math.max(0, vis.length - 1));
       lista.innerHTML = vis.map((t, i) => `<li data-i="${i}" class="${i === sel ? 'sel' : ''}"><span><b>${h(t.nombre)}</b><small>${h(t.nota)}</small></span><b>${dinero(t.honorarios)}</b></li>`).join('') || '<li class="tenue">Sin resultados</li>';
+    };
+    input.addEventListener('input', () => { sel = 0; pinta(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, vis.length - 1); pinta(); e.preventDefault(); }
+      if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); pinta(); e.preventDefault(); }
+      if (e.key === 'Enter' && vis[sel]) { e.preventDefault(); cerrar(vis[sel]); }
+    });
+    lista.addEventListener('click', (e) => { const li = e.target.closest('li[data-i]'); if (li) cerrar(vis[+li.dataset.i]); });
+    pinta(); input.focus();
+  });
+}
+
+function elegirPersona(personas) {
+  return abrirDialogo(`
+    <div class="dialogo-cab"><h2>Elegir persona</h2><p>Busca por nombre, WhatsApp o correo; Enter elige la primera.</p></div>
+    <div class="dialogo-cuerpo">
+      <div class="campo-busqueda" style="max-width:none">${ic('buscar')}<input id="dlg-buscar" placeholder="Nombre, WhatsApp o correo" autocomplete="off"></div>
+      <ul class="selector-lista" id="dlg-lista"></ul>
+    </div>
+    <div class="dialogo-pie"><button class="boton fantasma" data-cerrar>Cerrar</button></div>`,
+  (d, cerrar) => {
+    const input = $('#dlg-buscar', d); const lista = $('#dlg-lista', d); let vis = []; let sel = 0;
+    const indice = personas.map((p) => ({ p, t: normal(`${p.nombre} ${p.whatsapp || ''} ${p.correo || ''}`) })).sort((a, b) => String(b.p.creado || '').localeCompare(String(a.p.creado || '')));
+    const pinta = () => {
+      const palabras = normal(input.value).split(/\s+/).filter(Boolean);
+      const todas = indice.filter((x) => palabras.every((w) => x.t.includes(w)));
+      vis = todas.slice(0, 30).map((x) => x.p); sel = Math.min(sel, Math.max(0, vis.length - 1));
+      lista.innerHTML = vis.map((p, i) => `<li data-i="${i}" class="${i === sel ? 'sel' : ''}"><span><b>${h(p.nombre)}</b><small>${h([p.whatsapp, nombreEstado(p.estado)].filter(Boolean).join(' · '))}</small></span></li>`).join('')
+        + (todas.length > 30 ? `<li style="pointer-events:none"><span><small>Hay ${todas.length}; escribe más para afinar.</small></span></li>` : todas.length ? '' : '<li style="pointer-events:none"><span><small>Nadie coincide. Usa «Persona nueva».</small></span></li>');
     };
     input.addEventListener('input', () => { sel = 0; pinta(); });
     input.addEventListener('keydown', (e) => {
@@ -366,33 +395,43 @@ async function vistaProspectos() {
     const t = normal(ui.crmTexto);
     return personas.filter((p) => !t || normal([p.nombre, p.whatsapp, p.correo].join(' ')).includes(t));
   };
+  const topes = {}; // cuántas se muestran por columna (o en la lista); «Ver más» suma
+  const tope = (k, base) => topes[k] || base;
+  const orden = (a, b) => (a.siguiente || '9999').localeCompare(b.siguiente || '9999') || String(b.creado || '').localeCompare(String(a.creado || ''));
+  const botonMas = (k, base, total) => (total > tope(k, base) ? `<button type="button" class="boton chico fantasma" data-mas="${h(k)}" data-base="${base}">Ver más (${total - tope(k, base)})</button>` : '');
   const pinta = () => {
     $$('#cambiar-vista button').forEach((b) => b.classList.toggle('activo', b.dataset.v === ui.crmVista));
     $('#filtro-estado').style.display = ui.crmVista === 'lista' ? '' : 'none';
     $$('#filtro-estado button').forEach((b) => b.classList.toggle('activo', b.dataset.e === ui.crmEstado));
     const base = filtrados();
     if (ui.crmVista === 'tablero') {
-      $('#contenido-crm').innerHTML = `<div class="tablero">${ESTADOS_CRM.map((e) => { const col = base.filter((p) => p.estado === e);
+      $('#contenido-crm').innerHTML = `<div class="tablero">${ESTADOS_CRM.map((e) => { const col = base.filter((p) => p.estado === e).sort(orden);
         return `<div class="columna" data-estado="${e}"><div class="columna-cab">${etiqueta(e)}<small>${col.length}</small></div>
-          ${col.map((p) => { const v = valorAbierto(p.id); return `<a class="ficha" draggable="true" data-id="${p.id}" href="#persona/${p.id}">
+          ${col.slice(0, tope(e, 40)).map((p) => { const v = valorAbierto(p.id); return `<a class="ficha" draggable="true" data-id="${p.id}" href="#persona/${p.id}">
             <div class="ficha-cab">${avatar(p.nombre, 'chico')}<b>${h(p.nombre)}</b></div>
             <div class="ficha-pie">${['Ganado', 'Perdido'].includes(p.estado) ? '' : pildoraSeguimiento(p)}<span class="pildora">${h(p.origen)}</span>${v ? `<span class="pildora">${dinero(v)}</span>` : ''}</div></a>`; }).join('')}
+          ${botonMas(e, 40, col.length)}
         </div>`; }).join('')}</div>
         <p class="tenue chico" style="margin-top:.6rem">Arrastra una tarjeta a otra columna para cambiar su estado.</p>`;
       conectarTablero();
     } else {
       const lista = base.filter((p) => ui.crmEstado === 'Todos' || (ui.crmEstado === 'Activos' ? !['Ganado', 'Perdido'].includes(p.estado) : p.estado === ui.crmEstado))
-        .sort((a, b) => (a.siguiente || '9999').localeCompare(b.siguiente || '9999'));
+        .sort(orden);
       $('#contenido-crm').innerHTML = `<section class="tarjeta">${lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil">
         <thead><tr><th>Persona</th><th>WhatsApp</th><th>Origen</th><th>Estado</th><th>Seguimiento</th></tr></thead><tbody>
-        ${lista.map((p) => `<tr class="clic" data-ir="#persona/${p.id}">
+        ${lista.slice(0, tope('lista', 100)).map((p) => `<tr class="clic" data-ir="#persona/${p.id}">
           <td><div class="persona-celda">${avatar(p.nombre)}<div><b>${h(p.nombre)}</b><small>${h(p.correo || 'Sin correo')}</small></div></div></td>
           <td class="ocultar-movil">${h(p.whatsapp)}</td><td class="ocultar-movil">${h(p.origen)}</td><td>${etiqueta(p.estado)}</td>
           <td class="ocultar-movil">${pildoraSeguimiento(p)} <span class="tenue chico">${h(p.motivo || '')}</span></td></tr>`).join('')}
-        </tbody></table></div>` : `<div class="vacio">${ic('buscar')}<div>No hay prospectos con ese filtro.</div></div>`}</section>`;
+        </tbody></table></div>` : `<div class="vacio">${ic('buscar')}<div>No hay prospectos con ese filtro.</div></div>`}</section>
+        <div class="acciones" style="margin-top:.6rem;justify-content:center">${botonMas('lista', 100, lista.length)}</div>`;
       $$('#contenido-crm tr[data-ir]').forEach((tr) => tr.addEventListener('click', () => (location.hash = tr.dataset.ir)));
     }
   };
+  $('#contenido-crm').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mas]'); if (!b) return;
+    topes[b.dataset.mas] = tope(b.dataset.mas, +b.dataset.base) + 100; pinta();
+  });
   function conectarTablero() {
     let arrastrado = null;
     $$('.ficha').forEach((f) => {
@@ -640,7 +679,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
           <section class="tarjeta">
             <div class="tarjeta-cab"><h2>Cliente y vigencia</h2>${editable ? '' : `<span class="sub">${ic('candado')}</span>`}</div>
             <div class="tarjeta-cuerpo rejilla tres">
-              <div class="pila" style="gap:.35rem"><label class="campo"><span>Persona</span><select id="c-persona" ${dis}><option value="">Elige a la persona…</option>${personas.filter((p) => p.estado !== 'Perdido' || p.id === c.personaId).map((p) => `<option value="${p.id}" ${p.id === c.personaId ? 'selected' : ''}>${h(p.nombre)}</option>`).join('')}</select></label>${editable ? `<div><button type="button" class="boton chico fantasma" id="persona-nueva">${ic('mas')} Persona nueva</button></div>` : ''}</div>
+              <div class="pila" style="gap:.35rem"><div class="campo"><span>Persona</span><input type="hidden" id="c-persona" value="${h(c.personaId || '')}"><button type="button" class="boton bloque" id="elegir-persona" ${dis}>${ic('buscar')} ${h(persona ? persona.nombre : 'Elige a la persona…')}</button></div>${editable ? `<div><button type="button" class="boton chico fantasma" id="persona-nueva">${ic('mas')} Persona nueva</button></div>` : ''}</div>
               <label class="campo"><span>Fecha</span><input type="date" id="c-fecha" value="${h(c.fecha)}" ${dis}></label>
               <label class="campo"><span>Vigencia (días)</span><input type="number" min="1" id="c-vig" value="${c.vigenciaDias}" ${dis}></label>
             </div>
@@ -731,7 +770,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
   };
   async function guardar(descripcion) {
     leerCampos();
-    if (!c.personaId) { toast('Elige a la persona.', 'error'); $('#c-persona').focus(); return null; }
+    if (!c.personaId) { toast('Elige a la persona.', 'error'); $('#elegir-persona')?.focus(); return null; }
     if (!c.renglones.length) { toast('Agrega al menos un trámite.', 'error'); return null; }
     const nuevo = !c.id;
     c = await Datos.guardar('cotizaciones', c, descripcion || `${nuevo ? 'Creó' : 'Editó'} cotización ${c.folio}`);
@@ -754,6 +793,11 @@ async function vistaCotizacion(idCrudo, ajustes) {
     $('#borrar-cot')?.addEventListener('click', async () => {
       if (await borrarCotizacion(c, personas.find((p) => p.id === c.personaId), todosCasos)) location.hash = '#cotizaciones';
     });
+    $('#elegir-persona')?.addEventListener('click', async () => {
+      leerCampos();
+      const p = await elegirPersona(personas.filter((x) => x.estado !== 'Perdido' || x.id === c.personaId));
+      if (p) { c.personaId = p.id; pinta(); }
+    });
     $('#persona-nueva')?.addEventListener('click', async () => {
       leerCampos();
       const p = await personaNueva(personas);
@@ -761,7 +805,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
       if (!personas.some((x) => x.id === p.id)) personas.push(p);
       c.personaId = p.id; pinta(); toast(`Cotización para ${p.nombre}`);
     });
-    ['#c-persona', '#c-fecha', '#c-vig', '#c-desc'].forEach((s) => $(s)?.addEventListener('change', () => { leerCampos(); pinta(); }));
+    ['#c-fecha', '#c-vig', '#c-desc'].forEach((s) => $(s)?.addEventListener('change', () => { leerCampos(); pinta(); }));
     $('#agregar')?.addEventListener('click', async () => {
       leerCampos();
       const tt = await elegirTramite(tramites.filter((x) => x.activo));
@@ -937,7 +981,7 @@ async function vistaAjustes(_, ajustes) {
     <div class="pagina-cab"><div><h1>Ajustes</h1><p>${google ? 'Conectado a la hoja de Google.' : 'Prototipo local: nada sale de este navegador.'}</p></div></div>
     <div class="columnas iguales" style="margin-bottom:1.2rem">
       <div class="pila">${google ? cuenta : preferencias}${conexion}</div>
-      <div class="pila">${google ? preferencias : ''}${respaldos}${operacion}${datosLocal}</div>
+      <div class="pila">${google ? preferencias : ''}${respaldos}${operacion}${google && admin ? tarjetaImportarOdoo() : ''}${datosLocal}</div>
     </div>
     ${google && admin ? '<section class="tarjeta" id="usuarios" style="margin-bottom:1.2rem"><div class="vacio">Cargando cuentas…</div></section>' : ''}
     <section class="tarjeta">
@@ -992,6 +1036,7 @@ async function vistaAjustes(_, ajustes) {
       try { const j = await Datos.importarOperacion(true); toast('Importación terminada'); pintarOp(j, true); } catch (err) { toast(err.message, 'error'); e.target.disabled = false; }
     });
   };
+  conectarImportarOdoo();
   $('#op-revisar')?.addEventListener('click', async (e) => {
     e.target.disabled = true; $('#op-resultado').innerHTML = '<p class="tenue chico" style="margin:0">Leyendo Operación…</p>';
     try { pintarOp(await Datos.importarOperacion(false), false); } catch (err) { $('#op-resultado').innerHTML = ''; toast(err.message, 'error'); } finally { e.target.disabled = false; }
