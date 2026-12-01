@@ -387,6 +387,15 @@ tr.guardado td { animation: destello 1.2s ease; }
   .etapas button { font-size: .66rem; }
 }
 
+/* ---------- Ajustes: tarjetas en dos columnas que se acomodan sin huecos ---------- */
+.ajustes-tarjetas { columns: 2 380px; column-gap: 1.2rem; margin-bottom: 1.2rem; }
+.ajustes-tarjetas > * { break-inside: avoid; margin: 0 0 1.2rem; display: block; width: 100%; }
+.ajustes-tarjetas > :empty { display: none; }
+.plegable > summary { cursor: pointer; list-style: none; }
+.plegable > summary::-webkit-details-marker { display: none; }
+.plegable:not([open]) > summary { border-bottom: 0; }
+.historial-lista { padding-top: 1rem; max-height: 420px; overflow-y: auto; }
+
 /* ---------- Impresión (PDF de la cotización) ---------- */
 /* Margen 0 en @page: el navegador ya no imprime la dirección, la fecha ni el título en los bordes; el margen lo pone .pdf. */
 @media print {

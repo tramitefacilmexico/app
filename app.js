@@ -1,3 +1,5 @@
+// Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
+const VERSION_APP = 'tfm-app-32';
 // Prototipo TFM, etapa 0: CRM y cotizador. Pantallas; los datos van por Datos (datos.js).
 
 // Las mismas etapas del CRM de Odoo; «Perdido» allá es una marca aparte, aquí es una etapa más.
@@ -1054,30 +1056,33 @@ async function vistaPrecios(_, ajustes) {
 }
 
 // ---------- Ajustes ----------
+const pintaHist = (hist) => hist.slice(0, 100).map((x) => `<li><small>${new Date(x.fecha).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })} · ${h(x.quien)}</small>${h(x.que)}</li>`).join('') || '<li>Sin movimientos.</li>';
+
 async function vistaAjustes(_, ajustes) {
   titulo(['Ajustes']);
   const google = Datos.modo === 'google';
   const admin = esAdmin(ajustes.rol);
-  const hist = await Datos.historial(true);
+  const hist = await Datos.historial();
 
+  // En Google casi nunca se toca: va plegada al final
   const conexion = `
-    <section class="tarjeta">
-      <div class="tarjeta-cab"><h2>Conexión</h2>${google ? `<span class="pildora">${ic('nube')} Google</span>` : '<span class="pildora ambar">Prototipo local</span>'}</div>
+    <details class="tarjeta plegable" ${google ? '' : 'open'}>
+      <summary class="tarjeta-cab"><h2>Conexión</h2>${google ? `<span class="pildora">${ic('nube')} Google · versión ${h(VERSION_APP)}</span>` : '<span class="pildora ambar">Prototipo local</span>'}</summary>
       <div class="tarjeta-cuerpo pila" style="gap:.8rem">
         <div class="segmentos" id="modo"><button data-m="local" class="${google ? '' : 'activo'}">Local (ficticio)</button><button data-m="google" class="${google ? 'activo' : ''}">${ic('nube')} Google</button></div>
         <label class="campo"><span>Dirección del servidor (implementación web, termina en /exec)</span><input id="url" value="${h(Conexion.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>
         <div class="acciones"><button id="conectar" class="boton primario">${ic('nube')} Probar y usar</button></div>
         <p class="tenue chico" style="margin:0">Local guarda todo en este navegador con datos ficticios. Google usa la hoja nueva con cuentas, permisos y respaldo diario.</p>
       </div>
-    </section>`;
+    </details>`;
 
   const preferencias = `
     <section class="tarjeta">
-      <div class="tarjeta-cab"><h2>Preferencias</h2></div>
+      <div class="tarjeta-cab"><h2>Cotizaciones</h2><span class="sub">Salen en el PDF y en el mensaje</span></div>
       <div class="tarjeta-cuerpo rejilla">
         ${google ? '' : `<label class="campo"><span>Probar como</span><select id="a-rol">${ROLES_TFM.map((r) => `<option ${r === ajustes.rol ? 'selected' : ''}>${r}</option>`).join('')}</select></label>`}
-        <label class="campo"><span>Vigencia de cotizaciones (días)</span><input id="a-vig" type="number" min="1" value="${ajustes.vigenciaDias}" ${admin ? '' : 'disabled'}></label>
-        <label class="campo ancho"><span>Datos para el pago (salen en el PDF de cada cotización)</span><textarea id="a-pago" rows="4" maxlength="600" placeholder="Banco, titular, CLABE y concepto" ${admin ? '' : 'disabled'}>${h(ajustes.datosPago || '')}</textarea></label>
+        <label class="campo"><span>Vigencia (días)</span><input id="a-vig" type="number" min="1" value="${ajustes.vigenciaDias}" ${admin ? '' : 'disabled'}></label>
+        <label class="campo ancho"><span>Datos para el pago (salen en el PDF de cada cotización)</span><textarea id="a-pago" rows="5" maxlength="600" placeholder="Banco, titular, CLABE y concepto" ${admin ? '' : 'disabled'}>${h(ajustes.datosPago || '')}</textarea></label>
         <p class="ancho tenue chico" style="margin:0">Rox (Roxana) e Iván pueden todo. Lisette y Amelia no cambian precios ni descuentos, ni borran prospectos.</p>
       </div>
     </section>`;
@@ -1125,15 +1130,15 @@ async function vistaAjustes(_, ajustes) {
 
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>Ajustes</h1><p>${google ? 'Conectado a la hoja de Google.' : 'Prototipo local: nada sale de este navegador.'}</p></div></div>
-    <div class="columnas iguales" style="margin-bottom:1.2rem">
-      <div class="pila">${google ? cuenta : preferencias}${conexion}</div>
-      <div class="pila">${google ? preferencias : ''}${respaldos}${operacion}${google && admin ? tarjetaEtapas() + tarjetaImportarOdoo() + tarjetaCorreos() : ''}${datosLocal}</div>
+    <div class="ajustes-tarjetas">
+      ${preferencias}${cuenta}${datosLocal}${respaldos}${google && admin ? tarjetaEtapas() + tarjetaImportarOdoo() + tarjetaCorreos() : ''}${operacion}${conexion}
     </div>
     ${google && admin ? '<section class="tarjeta" id="usuarios" style="margin-bottom:1.2rem"><div class="vacio">Cargando cuentas…</div></section>' : ''}
     <section class="tarjeta">
-      <div class="tarjeta-cab"><h2>Historial</h2><span class="sub">Últimos ${Math.min(100, hist.length)} movimientos</span></div>
-      <ul class="linea-tiempo" style="padding-top:1rem">${hist.slice(0, 100).map((x) => `<li><small>${new Date(x.fecha).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })} · ${h(x.quien)}</small>${h(x.que)}</li>`).join('') || '<li>Sin movimientos.</li>'}</ul>
+      <div class="tarjeta-cab"><h2>Historial</h2><span class="sub" id="hist-sub">Últimos ${Math.min(100, hist.length)} movimientos</span></div>
+      <ul class="linea-tiempo historial-lista" id="hist-lista">${pintaHist(hist)}</ul>
     </section>`;
+  if (google) Datos.historial(true).then((x) => { if (!$('#hist-lista')) return; $('#hist-lista').innerHTML = pintaHist(x); $('#hist-sub').textContent = `Últimos ${Math.min(100, x.length)} movimientos`; }).catch(() => { /* se queda lo guardado */ });
 
   // Conexión
   let modoElegido = Datos.modo;
@@ -1202,7 +1207,12 @@ async function vistaAjustes(_, ajustes) {
 
 async function pintarUsuarios(ajustes) {
   const caja = $('#usuarios'); if (!caja) return;
-  const lista = await Datos.usuarios();
+  let lista;
+  try { lista = await Datos.usuarios(); }
+  catch (e) {
+    caja.innerHTML = `<div class="vacio">${ic('info')}<div>No se pudieron cargar las cuentas (${h(e.message)}).</div><button class="boton chico" id="u-reintentar">${ic('renovar')} Reintentar</button></div>`;
+    $('#u-reintentar').addEventListener('click', () => pintarUsuarios(ajustes)); return;
+  }
   caja.innerHTML = `
     <div class="tarjeta-cab"><h2>Cuentas del equipo</h2><button id="nuevo-u" class="boton primario chico">${ic('mas')} Agregar cuenta</button></div>
     <ul class="filas">${lista.map((u) => `
@@ -1402,5 +1412,11 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === '/' && !escribiendo && !$('#dialogo').open) { e.preventDefault(); abrirPaleta(); }
 });
 
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  // La copia guardada abre al instante; cuando llega una versión nueva (VERSION en sw.js) se recarga una vez para mostrarla.
+  const habiaControl = !!navigator.serviceWorker.controller;
+  let recargado = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!habiaControl || recargado) return; recargado = true; location.reload(); });
+  navigator.serviceWorker.register('sw.js').then((r) => { r.update().catch(() => {}); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); }); }).catch(() => {});
+}
 window.addEventListener('DOMContentLoaded', render);
