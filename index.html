@@ -7,6 +7,9 @@
   <meta name="theme-color" content="#1F3555">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="TFM">
   <link rel="stylesheet" href="estilos.css">
   <script>/* Tema antes de pintar (sin parpadeo): el elegido con el botón, o el del sistema. */ try { var t = localStorage.getItem('tfm-tema'); document.documentElement.dataset.tema = t === 'claro' || t === 'oscuro' ? t : (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro'); } catch (e) {}</script>
 </head>
