@@ -85,6 +85,15 @@ function mostrarMensajes(titulo, msgs) {
     <div class="dialogo-pie"><button class="boton primario" data-cerrar>Listo</button></div>`,
   (d) => $$('[data-m]', d).forEach((b) => b.addEventListener('click', () => copiarTexto(msgs[b.dataset.m].msg || msgs[b.dataset.m].link, 'Copiado'))));
 }
+/** La ficha de una persona por su nombre: sirve aunque todavía no haya enviado su formulario. */
+const hrefPersona = (nombre) => '#ficha/n:' + encodeURIComponent(String(nombre || '').trim());
+/** Guarda estatus, ID / correo o notas de una persona en Trámites. Si alguien más lo cambió, no lo pisa y avisa. */
+async function guardaTramite(persona, campo, valor) {
+  const res = await Datos.operacion('opTramitesGuardaLote', [{ id: 'app' + Date.now(), campo, valor, persona }]);
+  const x = (res.resultados || [])[0] || {};
+  if (x.error) throw new Error(x.error);
+  if (x.conflicto) { const e = new Error(`${x.quien || 'Alguien más'} ya lo había cambiado${x.actual ? ` a «${x.actual}»` : ''}. No se guardó.`); e.actual = x.actual || ''; throw e; }
+}
 const pildoraEstadoLink = (e) => `<span class="pildora ${e === 'Activo' ? 'mio' : e === 'Cancelado' || e === 'Vencido' ? 'rojo' : ''}">${h(e)}</span>`;
 
 // ---------- Links ----------
@@ -180,7 +189,7 @@ async function vistaLinks(_, ajustes) {
     $('#lista-links').innerHTML = (admin ? `<div class="acciones" style="margin-bottom:.5rem"><button class="boton chico" id="juntar" disabled>${ic('personas')} Juntar en un grupo <small id="n-marcados"></small></button><span class="tenue chico">Marca 2 o más personas del mismo trámite.</span></div>` : '') +
       (lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Persona</th><th>Estado</th><th></th></tr></thead><tbody>
       ${lista.map((l, i) => `<tr>
-        <td>${admin && l.estado === 'Activo' ? `<input type="checkbox" class="marca-link" data-t="${h(l.token)}" ${marcados.has(l.token) ? 'checked' : ''} style="width:auto;margin-right:.4rem">` : ''}<b>${h(l.nombre || 'sin nombre')}</b><br><small class="tenue">${h(l.pais)}${l.tipo && l.tipo !== 'Nuevo' ? ' · ' + h(l.tipo) : ''}${l.grupo ? ' · grupo ' + h(l.grupo) : ''}${l.vence ? ' · vence ' + h(l.vence) : ''}</small>
+        <td>${admin && l.estado === 'Activo' ? `<input type="checkbox" class="marca-link" data-t="${h(l.token)}" ${marcados.has(l.token) ? 'checked' : ''} style="width:auto;margin-right:.4rem">` : ''}${l.nombre ? `<a href="${h(hrefPersona(l.nombre))}"><b>${h(l.nombre)}</b></a>` : '<b>sin nombre</b>'}<br><small class="tenue">${h(l.pais)}${l.tipo && l.tipo !== 'Nuevo' ? ' · ' + h(l.tipo) : ''}${l.grupo ? ' · grupo ' + h(l.grupo) : ''}${l.vence ? ' · vence ' + h(l.vence) : ''}</small>
           ${l.dup && l.dup.length ? `<br><small class="pildora ambar">Tiene otro link del mismo trámite (…${h(l.dup.map((o) => o.ult).join(', …'))})</small>` : ''}${l.avance ? `<br><small class="pildora ambar">Avance de ${h(l.avance.nombre)}</small>` : ''}${l.aut ? `<br><small class="tenue">${h(l.aut)}</small>` : ''}</td>
         <td>${pildoraEstadoLink(l.estado)}</td>
         <td><div class="acciones" style="justify-content:flex-end;flex-wrap:wrap">
@@ -251,7 +260,8 @@ async function vistaLinks(_, ajustes) {
 }
 
 // ---------- Trámites (pestaña «Trámites» de Operación) ----------
-async function vistaTramites(_, ajustes) {
+async function vistaTramites(buscar, ajustes) {
+  if (buscar) { uiOp.tramQ = buscar; uiOp.tramPais = ''; uiOp.tramEstatus = ''; uiOp.tramPagina = 1; history.replaceState(null, '', '#tramites'); }
   titulo(['Trámites']);
   const casos = await Datos.listar('casos');
   const casoDe = (idOp) => casos.find((k) => k.operacionId === idOp);
@@ -259,7 +269,7 @@ async function vistaTramites(_, ajustes) {
     <div class="pagina-cab"><div><h1>Trámites</h1><p>Cada persona con su estatus, notas y carpeta, como en la pestaña «Trámites» de Operación.</p></div>
       ${esAdmin(ajustes.rol) ? `<div class="acciones"><button class="boton" id="t-exporta">${ic('bajar')} Exportar</button><button class="boton" id="ver-borrados">${ic('renovar')} Borrados</button></div>` : ''}</div>
     <div class="herramientas">
-      <div class="campo-busqueda">${ic('buscar')}<input id="t-buscar" type="search" placeholder="Nombre" value="${h(uiOp.tramQ)}"></div>
+      <div class="campo-busqueda">${ic('buscar')}<input id="t-buscar" type="search" placeholder="Nombre, país, grupo o ID" value="${h(uiOp.tramQ)}"></div>
       <select id="t-pais" style="width:auto"><option value="">Todos los países</option></select>
       <select id="t-estatus" style="width:auto"><option value="">Todos los estatus</option></select>
     </div>
@@ -282,7 +292,7 @@ async function vistaTramites(_, ajustes) {
     $('#tabla-tram').innerHTML = filas.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Persona</th><th>Estatus</th><th>ID / correo</th><th>Notas</th><th>Caso</th></tr></thead><tbody>
       ${filas.map((t, i) => { const k = t.caso && casoDe(t.caso.id); return `<tr>
         <td><label style="display:inline-flex;gap:.4rem;align-items:center;cursor:pointer"><input type="checkbox" data-marca="${i}" ${marcadas.has(llaveT(t)) ? 'checked' : ''} style="width:auto"><b>${h(t.nombre)}</b></label><br><small class="tenue">${h(t.pais)}${t.grupo ? ' · grupo ' + h(t.grupo) : ''}</small>
-          <div class="acciones" style="margin-top:.3rem;flex-wrap:wrap">${r.admin ? `<button class="boton chico peligro" data-borra="${i}" title="Borrar de Trámites">${ic('basura')}</button>` : ''}${t.carpeta ? `<a class="boton chico fantasma" href="${h(urlSegura(t.carpeta))}" target="_blank" rel="noopener">Carpeta</a>` : ''}${r.admin && t.carpeta ? `<button class="boton chico fantasma" data-revc="${i}" title="Quita las carpetas que ya no existen">Revisar carpetas</button>` : ''}${t.gl ? `<button class="boton chico fantasma" data-gl="${i}">Link del grupo</button>` : ''}</div>
+          <div class="acciones" style="margin-top:.3rem;flex-wrap:wrap"><a class="boton chico" href="${h(hrefPersona(t.nombre))}">${ic('info')} Ficha</a>${t.token ? `<a class="boton chico fantasma" href="#ficha/${h(t.token)}">Respuestas</a>` : ''}${r.admin ? `<button class="boton chico peligro" data-borra="${i}" title="Borrar de Trámites">${ic('basura')}</button>` : ''}${t.carpeta ? `<a class="boton chico fantasma" href="${h(urlSegura(t.carpeta))}" target="_blank" rel="noopener">Carpeta</a>` : ''}${r.admin && t.carpeta ? `<button class="boton chico fantasma" data-revc="${i}" title="Quita las carpetas que ya no existen">Revisar carpetas</button>` : ''}${t.gl ? `<button class="boton chico fantasma" data-gl="${i}">Link del grupo</button>` : ''}</div>
           ${r.admin && (t.pago || t.monto) ? `<small class="tenue">Pago: ${h(t.pago || '')} ${t.monto ? '$' + h(t.monto) : ''}</small>` : ''}${t.aut ? `<br><small class="tenue">${h(t.aut)}</small>` : ''}</td>
         <td><select data-est="${i}" style="width:auto">${ESTATUS_OP.concat(ESTATUS_OP.includes(t.estatus) ? [] : [t.estatus]).map((e) => `<option ${e === t.estatus ? 'selected' : ''}>${h(e)}</option>`).join('')}</select></td>
         <td class="ancha"><input type="text" data-idc="${i}" value="${h(t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo" autocomplete="off" style="min-width:11rem"></td>
@@ -296,11 +306,9 @@ async function vistaTramites(_, ajustes) {
       if (valor === antes) return;
       el.disabled = true;
       try {
-        const res = await Datos.operacion('opTramitesGuardaLote', [{ id: 'app' + Date.now(), campo, valor, persona: { fila: t.fila, nombre: t.nombre, pais: t.pais, cid: t.cid, antes } }]);
-        const x = (res.resultados || [])[0] || {};
-        if (x.error) throw new Error(x.error);
+        await guardaTramite({ fila: t.fila, nombre: t.nombre, pais: t.pais, cid: t.cid, antes }, campo, valor);
         t[campo] = valor; toast('Guardado');
-      } catch (e) { errorOp(e); el.value = antes; } finally { el.disabled = false; }
+      } catch (e) { errorOp(e); if ('actual' in e) t[campo] = e.actual; el.value = t[campo] || ''; } finally { el.disabled = false; }
     };
     $$('#tabla-tram [data-est]').forEach((s) => s.addEventListener('change', () => guardar(r.filas[s.dataset.est], 'estatus', s.value, s)));
     $$('#tabla-tram [data-notas]').forEach((a) => a.addEventListener('blur', () => guardar(r.filas[a.dataset.notas], 'notas', a.value.trim(), a)));
@@ -335,8 +343,8 @@ async function vistaTramites(_, ajustes) {
       e.target.disabled = true;
       try {
         const res = await Datos.operacion('opTramitesGuardaLote', ts.map((t, i) => ({ id: 'lote' + Date.now() + '_' + i, campo: 'estatus', valor: est, persona: { fila: t.fila, nombre: t.nombre, pais: t.pais, cid: t.cid, antes: t.estatus || '' } })));
-        const malas = (res.resultados || []).filter((x) => x.error);
-        toast(malas.length ? `Cambiadas ${ts.length - malas.length}; ${malas.length} no: ${malas[0].error}` : `Estatus cambiado a ${ts.length} ${ts.length === 1 ? 'persona' : 'personas'}`, malas.length ? 'error' : 'ok');
+        const malas = (res.resultados || []).filter((x) => x.error || x.conflicto);
+        toast(malas.length ? `Cambiadas ${ts.length - malas.length}; ${malas.length} no: ${malas[0].error || 'alguien más ya la había cambiado'}` : `Estatus cambiado a ${ts.length} ${ts.length === 1 ? 'persona' : 'personas'}`, malas.length ? 'error' : 'ok');
         marcadas.clear(); cargar();
       } catch (err) { errorOp(err); e.target.disabled = false; }
     });
@@ -410,7 +418,7 @@ function segRecordatoriosPinta(cuerpo, r) {
   const pinta = () => {
     const ver = filtraSeg(lista, uiOp.segQ);
     $('#sg-lista').innerHTML = ver.length ? ver.map((x) => { const i = lista.indexOf(x); return `<section class="tarjeta" style="padding:.8rem 1rem">
-      <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><div><b>${h(x.nombre)}</b> <small class="tenue">${h(x.dias)} días${x.grupo ? ' · grupo ' + h(x.grupo) : ''}</small></div><span class="pildora">${h(x.situacion)}</span></div>
+      <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><div><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a> <small class="tenue">${h(x.dias)} días${x.grupo ? ' · grupo ' + h(x.grupo) : ''}</small></div><span class="pildora">${h(x.situacion)}</span></div>
       ${x.msg ? `<p class="chico" style="white-space:pre-wrap;margin:.45rem 0;max-height:6.5em;overflow:auto">${h(x.msg)}</p>` : ''}
       <div class="acciones" style="flex-wrap:wrap">${x.msg ? `<button class="boton chico" data-m="${i}">${ic('copiar')} Copiar mensaje</button>` : ''}${x.link ? `<button class="boton chico fantasma" data-k="${i}">${ic('copiar')} Copiar link</button>` : ''}${x.gl ? `<button class="boton chico fantasma" data-g="${i}">Link del grupo</button>` : ''}${x.celular ? `<small class="tenue">${h(x.celular)}</small>` : ''}</div>
       ${x.aut ? `<small class="tenue">${h(x.aut)}</small>` : ''}</section>`; }).join('')
@@ -497,7 +505,7 @@ function segPorRevisarPinta(cuerpo, lista) {
   cuerpo.innerHTML = `
     <p class="tenue chico" style="margin:0 0 .7rem">Lo que la pestaña «Por revisar» de Operación marca para revisar.</p>
     <section class="tarjeta">${lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Persona</th><th>Estatus</th><th>Notas</th></tr></thead><tbody>
-      ${lista.map((x, i) => `<tr><td><b>${h(x.nombre)}</b><br><small class="tenue">${h(x.pais)}${x.grupo ? ' · grupo ' + h(x.grupo) : ''}</small>${x.gl ? `<div class="acciones" style="margin-top:.3rem"><button class="boton chico fantasma" data-g="${i}">Link del grupo</button></div>` : ''}${x.aut ? `<small class="tenue">${h(x.aut)}</small>` : ''}</td>
+      ${lista.map((x, i) => `<tr><td><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a><br><small class="tenue">${h(x.pais)}${x.grupo ? ' · grupo ' + h(x.grupo) : ''}</small>${x.gl ? `<div class="acciones" style="margin-top:.3rem"><button class="boton chico fantasma" data-g="${i}">Link del grupo</button></div>` : ''}${x.aut ? `<small class="tenue">${h(x.aut)}</small>` : ''}</td>
         <td><span class="pildora">${h(x.estatus)}</span></td><td class="chico">${h(x.notas)}</td></tr>`).join('')}
       </tbody></table></div>` : `<div class="vacio">${ic('check')}<div>No hay nada por revisar.</div></div>`}</section>`;
   $$('[data-g]', cuerpo).forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.g].gl, 'Link del grupo copiado')));
@@ -1052,17 +1060,19 @@ async function vistaFichas() {
   cargar();
 }
 
-async function vistaFicha(token) {
+async function vistaFicha(token, ajustes) {
+  const porNombre = String(token || '').startsWith('n:'); // abierta desde Trámites, Links…: puede no tener formulario
   titulo(['Fichas', '#fichas'], ['Ficha']);
   main().innerHTML = `<section class="tarjeta"><div class="vacio">Cargando la ficha…</div></section>`;
   let f;
-  try { f = await Datos.operacion('opFicha', token); } catch (e) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}<div><a href="#fichas">Volver a Fichas</a></div></div></section>`; return; }
+  if (porNombre) f = { nombre: token.slice(2), pais: '', tipo: '', carpeta: '', formulario: '', secciones: [] };
+  else try { f = await Datos.operacion('opFicha', token); } catch (e) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}<div><a href="#fichas">Volver a Fichas</a></div></div></section>`; return; }
   titulo(['Fichas', '#fichas'], [f.nombre || 'Ficha']);
   const textoSec = (s) => s.titulo + '\n' + s.campos.map((c) => `${c.label}: ${c.textos.join(' · ')}`).join('\n');
   main().innerHTML = `
-    <div class="pagina-cab"><div><h1>${h(f.nombre || '(sin nombre)')}</h1><p>${h(f.pais)}${f.tipo ? ' · ' + h(f.tipo) : ''}</p></div>
+    <div class="pagina-cab"><div><h1>${h(f.nombre || '(sin nombre)')}</h1><p>${porNombre ? 'Todo lo de esta persona' : h(f.pais) + (f.tipo ? ' · ' + h(f.tipo) : '')}</p></div>
       <div class="acciones">${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button>` : ''}</div></div>
-    <div class="herramientas"><div class="segmentos" id="fi-tabs"><button data-t="resp" class="activo">Respuestas</button><button data-t="todo">Todo de la persona</button><button data-t="arch">Archivos</button><button data-t="hist">Historial</button></div></div>
+    <div class="herramientas"><div class="segmentos" id="fi-tabs">${porNombre ? '' : '<button data-t="resp">Respuestas</button>'}<button data-t="todo">Todo de la persona</button><button data-t="arch">Archivos</button><button data-t="hist">Historial</button></div></div>
     <div id="fi-c"></div>`;
   $('#fi-link')?.addEventListener('click', () => copiarTexto(f.formulario, 'Link copiado'));
   let perfil = null;
@@ -1079,11 +1089,38 @@ async function vistaFicha(token) {
     },
     todo: async () => {
       const p = await lPerfil();
+      let enlaces = [];
+      try { const x = Datos.operacionGuardada('opEnlaces'); enlaces = x ? x.data : await Datos.operacion('opEnlaces'); } catch (e) { /* sin links: no salen los botones de copiar */ }
+      const enlaceDe = (tk) => enlaces.find((x) => x.token === tk) || {};
+      const suyos = (await Datos.listar('casos')).filter((k) => normal(String(k.cliente).replace(/\s*\(persona.*\)$/, '')) === normal(f.nombre));
+      const tels = [...new Set(suyos.map((k) => k.whatsapp).filter(Boolean))];
+      const paises = [...new Set(p.tramites.map((t) => t.pais))];
+      const admin = esAdmin(ajustes && ajustes.rol);
       const bloque = (t, html) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem"><b>${t}</b>${html}</section>`;
-      c.innerHTML = bloque('Trámites', p.tramites.length ? tablaAdm(['País', 'Estatus', 'Notas'], p.tramites.map((t) => `<tr><td>${h(t.pais)}${t.grupo ? ` <small class="tenue">grupo ${h(t.grupo)}</small>` : ''}</td><td>${h(t.estatus)}</td><td class="chico">${h(t.notas)}</td></tr>`)) : '<p class="tenue chico">Sin filas en Trámites.</p>')
+      const filaTram = (t, i) => `<tr><td>${h(t.pais || 'Sin país')}${t.grupo ? `<br><a class="boton chico fantasma" href="#tramites/${h(encodeURIComponent(t.grupo))}">Ver grupo ${h(t.grupo)}</a>` : ''}</td>
+        <td><select data-fe="${i}" aria-label="Estatus" style="width:auto">${ESTATUS_OP.concat(ESTATUS_OP.includes(t.estatus) ? [] : [t.estatus]).map((e) => `<option ${e === t.estatus ? 'selected' : ''}>${h(e)}</option>`).join('')}</select></td>
+        <td class="ancha"><input type="text" data-fi="${i}" value="${h(t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo" autocomplete="off" style="width:100%;min-width:7rem"></td>
+        <td class="ancha"><textarea data-fn="${i}" rows="2" maxlength="2000" aria-label="Notas" style="width:100%;min-width:8rem">${h(t.notas || '')}</textarea></td></tr>`;
+      c.innerHTML = bloque('Trámites', p.tramites.length ? tablaAdm(['País', 'Estatus', 'ID / correo', 'Notas'], p.tramites.map(filaTram)) : '<p class="tenue chico">Esta persona no está en Trámites.</p>')
+        + bloque('WhatsApp / teléfono', tels.length ? `<div class="acciones" style="flex-wrap:wrap;margin-top:.4rem">${tels.map((t) => `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(t)}">${ic('chat')} ${h(t)}</a>`).join('')}</div>` : '<p class="tenue chico">Sin teléfono en sus casos.</p>')
         + bloque('Casos', p.casos.length ? p.casos.map((k) => `<div style="padding:.4rem 0;border-bottom:1px solid var(--linea)"><b>${h(k.tablero)}</b> <small class="tenue">${k.app ? `<a href="#caso/${h(k.id)}">${h(k.id)}</a>` : h(k.id)}${k.tipo ? ' · ' + h(k.tipo) : ''}${k.creado ? ' · creado ' + h(k.creado) : ''}</small><div class="chico">${h(k.paso)}${k.resultado ? ' · ' + h(k.resultado) : ''}</div>${(k.citas || []).length ? `<div class="chico tenue">${k.citas.map(h).join(' · ')}</div>` : ''}${k.notas ? `<div class="chico tenue">${h(k.notas)}</div>` : ''}</div>`).join('') : '<p class="tenue chico">Sin casos.</p>')
-        + bloque('Links', p.links.length ? tablaAdm(['Trámite', 'Creado', 'Estado', 'Formulario'], p.links.map((l) => `<tr><td>${h(l.pais)}${l.tipo ? ' · ' + h(l.tipo) : ''}</td><td>${h(l.creado)}</td><td>${pildoraEstadoLink(l.estado || '—')}</td><td>${l.formulario ? (l.token === token ? 'Esta ficha' : `<a href="#ficha/${h(l.token)}">Ver ficha</a>`) : '<small class="tenue">Sin enviar</small>'}</td></tr>`)) : '<p class="tenue chico">Sin links.</p>')
-        + bloque('Carpetas de Drive', (p.carpetas.length || p.posibles.length) ? `<div class="acciones" style="flex-wrap:wrap;margin-top:.4rem">${p.carpetas.map((k) => `<a class="boton chico" href="${h(urlSegura(k.url))}" target="_blank" rel="noopener">${h(k.etiqueta || 'Carpeta')}</a>`).join('')}${p.posibles.map((k) => `<a class="boton chico fantasma" href="${h(urlSegura(k.url))}" target="_blank" rel="noopener" title="Encontrada por nombre, sin vincular">Sin vincular · ${h(k.etiqueta)}</a>`).join('')}</div>` : '<p class="tenue chico">Sin carpetas.</p>');
+        + bloque('Links', p.links.length ? tablaAdm(['Trámite', 'Creado', 'Estado', 'Formulario'], p.links.map((l) => { const e = enlaceDe(l.token); return `<tr><td>${h(l.pais)}${l.tipo ? ' · ' + h(l.tipo) : ''}${admin && e.aut ? `<br><small class="tenue">${h(e.aut)}</small>` : ''}</td><td>${h(l.creado)}</td><td>${pildoraEstadoLink(l.estado || '—')}</td><td><div class="acciones" style="flex-wrap:wrap">${l.formulario ? (l.token === token ? 'Esta ficha' : `<a class="boton chico fantasma" href="#ficha/${h(l.token)}">Ver respuestas</a>`) : '<small class="tenue">Sin enviar</small>'}${e.link ? `<button class="boton chico" data-cl="${h(e.link)}">${ic('copiar')} Link</button>` : ''}${e.gl ? `<button class="boton chico" data-cg="${h(e.gl)}">${ic('personas')} Link del grupo</button>` : ''}</div></td></tr>`; })) : '<p class="tenue chico">Sin links.</p>')
+        + bloque('Carpetas de Drive', ((p.carpetas.length || p.posibles.length) ? `<div class="acciones" style="flex-wrap:wrap;margin-top:.4rem">${p.carpetas.map((k) => `<a class="boton chico" href="${h(urlSegura(k.url))}" target="_blank" rel="noopener">${h(k.etiqueta || 'Carpeta')}</a>`).join('')}${p.posibles.map((k) => `<a class="boton chico fantasma" href="${h(urlSegura(k.url))}" target="_blank" rel="noopener" title="Encontrada por nombre, sin vincular">Sin vincular · ${h(k.etiqueta)}</a>`).join('')}</div>` : '<p class="tenue chico">Sin carpetas.</p>')
+          + (admin && p.carpetas.length && paises.length ? `<div class="acciones" style="flex-wrap:wrap;margin-top:.5rem">${paises.map((x, i) => `<button class="boton chico fantasma" data-rc="${i}" title="Quita las carpetas que ya no existen">Revisar carpetas${paises.length > 1 ? ' · ' + h(x) : ''}</button>`).join('')}</div>` : ''));
+      const guarda = async (t, campo, el) => {
+        const valor = el.value.trim(); const antes = t[campo] || '';
+        if (valor === antes) return;
+        el.disabled = true;
+        try { await guardaTramite({ fila: t.fila, nombre: f.nombre, pais: t.pais, antes }, campo, valor); t[campo] = valor; toast('Guardado'); }
+        catch (e) { errorOp(e); if ('actual' in e) t[campo] = e.actual; el.value = t[campo] || ''; }
+        finally { el.disabled = false; }
+      };
+      $$('[data-fe]', c).forEach((el) => el.addEventListener('change', () => guarda(p.tramites[el.dataset.fe], 'estatus', el)));
+      $$('[data-fi]', c).forEach((el) => el.addEventListener('blur', () => guarda(p.tramites[el.dataset.fi], 'id', el)));
+      $$('[data-fn]', c).forEach((el) => el.addEventListener('blur', () => guarda(p.tramites[el.dataset.fn], 'notas', el)));
+      $$('[data-cl]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.cl, 'Link copiado')));
+      $$('[data-cg]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.cg, 'Link del grupo copiado')));
+      $$('[data-rc]', c).forEach((b) => b.addEventListener('click', () => revisarCarpetasPersona({ nombre: f.nombre, pais: paises[b.dataset.rc] }, () => { perfil = null; abre('todo'); })));
     },
     arch: async () => {
       c.innerHTML = '<section class="tarjeta"><div class="vacio">Leyendo las carpetas en Drive…</div></section>';
@@ -1102,7 +1139,7 @@ async function vistaFicha(token) {
     try { await tabs[t](); } catch (e) { c.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; }
   };
   $$('#fi-tabs [data-t]').forEach((b) => b.addEventListener('click', () => abre(b.dataset.t)));
-  abre('resp');
+  abre(porNombre ? 'todo' : 'resp');
 }
 
 Object.assign(rutas, { links: vistaLinks, tramites: vistaTramites, seguimiento: vistaSeguimiento, administracion: vistaAdministracion, china: vistaChina, fichas: vistaFichas, ficha: vistaFicha });

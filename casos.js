@@ -122,6 +122,12 @@ function quienSoy(ajustes) {
   return NOMBRE_ROL[ajustes.rol] || (ajustes.usuario && ajustes.usuario.nombre) || ajustes.rol; // las tareas se reparten por rol, como en Operación
 }
 const esMio = (resp, yo) => { const p = normal(String(yo).split(' ')[0]); return !!p && normal(resp).split(/\s+o\s+|\s+/).includes(p); };
+/** El nombre propio y el de quienes estén ausentes y esta persona cubre (Seguimiento → Ausencias). */
+function misNombres(ajustes) {
+  const x = Datos.operacionGuardada && Datos.operacionGuardada('opLogin');
+  return [quienSoy(ajustes), ...((x && x.data && x.data.cubre) || []).map((r) => NOMBRE_ROL[r] || r)];
+}
+const tocaA = (resp, nombres) => nombres.some((n) => esMio(resp, n));
 function resumirCaso(c) { c.pasoActual = c.estado === 'Abierto' ? pasoDe(c).que : c.estado; c.responsable = c.estado === 'Abierto' ? pasoDe(c).resp : ''; c.limite = limiteDe(c) || ''; return c; }
 function pildoraLimite(c) {
   if (c.estado !== 'Abierto') return etiqueta(c.estado === 'Terminado' ? 'Ganado' : 'Perdido').replace(/>(Ganado|Perdido)</, `>${c.estado}<`);
@@ -152,9 +158,12 @@ async function vistaCasos(_, ajustes) {
   titulo(['Casos']);
   const casos = await Datos.listar('casos');
   const yo = quienSoy(ajustes);
+  const yos = misNombres(ajustes);
+  // si todavía no se sabe a quién cubre, se pregunta detrás y se repinta
+  if (Datos.operacionGuardada && !Datos.operacionGuardada('opLogin')) Datos.operacion('opLogin').then((r) => { if ((r.cubre || []).length && location.hash === '#casos' && document.activeElement?.tagName !== 'INPUT') vistaCasos(_, ajustes); }).catch(() => {});
   const abiertos = casos.filter((c) => c.estado === 'Abierto');
   const filtros = {
-    'Míos': (c) => c.estado === 'Abierto' && esMio(pasoDe(c).resp, yo),
+    'Míos': (c) => c.estado === 'Abierto' && tocaA(pasoDe(c).resp, yos),
     'Atrasados': (c) => atrasado(c),
     'Esperan al cliente': (c) => c.estado === 'Abierto' && pasoDe(c).resp === 'Cliente',
     'Abiertos': (c) => c.estado === 'Abierto',
@@ -164,7 +173,7 @@ async function vistaCasos(_, ajustes) {
   const tramites = [...new Set(casos.map((c) => c.tramite))].sort();
   main().innerHTML = `
     <div class="pagina-cab">
-      <div><h1>Casos</h1><p>${abiertos.length} abiertos · ${abiertos.filter(atrasado).length} atrasados · ${abiertos.filter((c) => esMio(pasoDe(c).resp, yo)).length} te tocan a ti (${h(yo)})</p></div>
+      <div><h1>Casos</h1><p>${abiertos.length} abiertos · ${abiertos.filter(atrasado).length} atrasados · ${abiertos.filter((c) => tocaA(pasoDe(c).resp, yos)).length} te tocan a ti (${h(yo)}${yos.length > 1 ? `, y cubres a ${h(yos.slice(1).join(', '))}` : ''})</p></div>
       <div class="acciones"><a class="boton" href="#flujos">${ic('lista')} Pasos por trámite</a><button class="boton primario" id="caso-nuevo">${ic('mas')} Nuevo caso</button></div>
     </div>
     <div class="herramientas">
@@ -184,7 +193,7 @@ async function vistaCasos(_, ajustes) {
         <td><b>${h(c.id)}</b><br><small class="tenue">${h(c.tramite)}</small></td>
         <td><div class="persona-celda">${avatar(c.cliente, 'chico')}<div><b>${h(c.cliente)}</b><small>${h(c.folio || '')}</small></div></div></td>
         <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="paso-num">${c.paso + 1}/${c.pasos.length}</span> ${h(pasoDe(c).que)}` : `<span class="tenue">${h(c.estado)}</span>`}</td>
-        <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="pildora ${esMio(pasoDe(c).resp, yo) ? 'mio' : ''}">${h(pasoDe(c).resp)}</span>` : ''}</td>
+        <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="pildora ${tocaA(pasoDe(c).resp, yos) ? 'mio' : ''}">${h(pasoDe(c).resp)}</span>` : ''}</td>
         <td>${pildoraLimite(c)}</td></tr>`).join('')}
       </tbody></table></div>` : `<div class="vacio">${ic('check')}<div>${casos.length ? 'Nada con este filtro.' : 'Todavía no hay casos. Nacen al registrar el pago de una cotización, cuando un cliente envía su formulario o con «Nuevo caso».'}</div></div>`;
     $$('#tabla-casos tr[data-ir]').forEach((tr) => tr.addEventListener('click', () => (location.hash = tr.dataset.ir)));
@@ -245,7 +254,7 @@ async function vistaCaso(id, ajustes) {
     main().innerHTML = `
       <div class="pagina-cab">
         <div><h1>${h(c.cliente)} ${c.estado === 'Abierto' ? '' : etiqueta(c.estado === 'Terminado' ? 'Ganado' : 'Perdido').replace(/>(Ganado|Perdido)</, `>${c.estado}<`)}</h1>
-          <p>${h(c.id)} · ${h(c.tramite)}${esUSA(c) ? ` · ${tipoCaso(c)}` : ''} · <a href="#cotizacion/${h(c.cotizacionId)}">${h(c.folio)}</a> · <a href="#persona/${h(c.personaId)}">ficha del prospecto</a></p></div>
+          <p>${h(c.id)} · ${h(c.tramite)}${esUSA(c) ? ` · ${tipoCaso(c)}` : ''} · <a href="#cotizacion/${h(c.cotizacionId)}">${h(c.folio)}</a> · <a href="#persona/${h(c.personaId)}">ficha del prospecto</a>${Datos.operacionGuardada ? ` · <a href="${h(hrefPersona(String(c.cliente).replace(/\s*\(persona.*\)$/, '')))}">ficha del cliente</a>` : ''}</p></div>
         <div class="acciones"><a class="boton fantasma" href="#casos">${ic('atras')} Casos</a>
           ${c.whatsapp ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(c.whatsapp)}">${ic('chat')} WhatsApp</a>` : ''}</div>
       </div>
@@ -255,7 +264,7 @@ async function vistaCaso(id, ajustes) {
             <div class="tarjeta-cab"><h2><span class="paso-num">Paso ${c.paso + 1} de ${c.pasos.length}</span></h2>${pildoraLimite(c)}</div>
             <div class="tarjeta-cuerpo pila" style="gap:.9rem">
               <div class="que-hacer">${h(p.que)}</div>
-              <div class="contactos"><span class="pildora ${esMio(p.resp, yo) ? 'mio' : ''}">${ic('personas')}${h(p.resp)}</span><span class="pildora">${ic('reloj')}${h(describirPlazo(p.plazo))}</span></div>
+              <div class="contactos"><span class="pildora ${tocaA(p.resp, misNombres(ajustes)) ? 'mio' : ''}">${ic('personas')}${h(p.resp)}</span><span class="pildora">${ic('reloj')}${h(describirPlazo(p.plazo))}</span></div>
               ${msg ? `<div><div class="chat-fondo"><div class="burbuja-chat" id="msg">${h(msg)}</div></div>
                 <div class="acciones" style="margin-top:.6rem"><button class="boton" id="copiar">${ic('copiar')} Copiar mensaje</button>
                 ${c.whatsapp ? `<a class="boton fantasma" target="_blank" rel="noopener" href="${linkWhatsApp(c.whatsapp, msg)}">${ic('chat')} Abrir en WhatsApp</a>` : ''}</div>
@@ -273,7 +282,7 @@ async function vistaCaso(id, ajustes) {
             <div class="tarjeta-cab"><h2>Formulario y documentos</h2>${av.docs.length ? `<span class="sub">${av.listos} de ${av.exigidos} obligatorios listos</span>` : ''}</div>
             <div class="tarjeta-cuerpo pila" style="gap:.9rem">
               <div class="rejilla">
-                <label class="campo"><span>Link del formulario del cliente</span><span class="con-boton"><input data-campo="formLink" type="url" inputmode="url" placeholder="https://…" value="${h(c.datos.formLink || '')}">${enlaceForm ? `<a class="boton icono" target="_blank" rel="noopener" href="${h(enlaceForm)}" title="Abrir el formulario">${ic('posponer')}</a>` : ''}</span></label>
+                <label class="campo"><span>Link del formulario del cliente</span><span class="con-boton"><input data-campo="formLink" type="url" inputmode="url" placeholder="https://…" value="${h(c.datos.formLink || '')}">${enlaceForm ? `<a class="boton icono" target="_blank" rel="noopener" href="${h(enlaceForm)}" title="Abrir el formulario">${ic('posponer')}</a><button type="button" class="boton icono" id="copiar-link" title="Copiar link" aria-label="Copiar link">${ic('copiar')}</button>` : ''}</span></label>
                 <label class="campo"><span>Carpeta de Drive del cliente</span><span class="con-boton"><input data-campo="carpeta" type="url" inputmode="url" placeholder="https://drive.google.com/…" value="${h(c.datos.carpeta || '')}">${enlaceCarpeta ? `<a class="boton icono" target="_blank" rel="noopener" href="${h(enlaceCarpeta)}" title="Abrir la carpeta">${ic('posponer')}</a>` : ''}</span></label>
               </div>
               ${abierto && !c.datos.formLink && !SIN_FORMULARIO_PROPIO.includes(c.tramiteId) ? `<div><button type="button" class="boton primario" id="crear-link">${ic('enviar')} Crear link del formulario</button></div>` : ''}
@@ -288,6 +297,7 @@ async function vistaCaso(id, ajustes) {
             <div class="tarjeta-cab"><h2>Datos del caso</h2><button class="boton chico ${sucio ? 'primario' : ''}" id="guardar-datos" ${sucio ? '' : 'disabled'}>${ic('check')} Guardar</button></div>
             <div class="tarjeta-cuerpo rejilla">
               <label class="campo ancho"><span>Nombre del viajero</span><input data-campo="_cliente" value="${h(c.cliente)}"></label>
+              <label class="campo ancho"><span>WhatsApp del cliente</span><input data-campo="_whatsapp" type="tel" maxlength="40" value="${h(c.whatsapp || '')}"></label>
               ${campos.map((x) => `<label class="campo ${x.tipo === 'area' ? 'ancho' : ''} ${resaltar === x.k || (falta && falta[0] === x.k) ? 'resaltado' : ''}"><span>${h(x.t)}</span>${
                 x.tipo === 'sel' ? `<select data-campo="${x.k}"><option value="">—</option>${x.ops.map((o) => `<option ${c.datos[x.k] === o ? 'selected' : ''}>${h(o)}</option>`).join('')}</select>`
                 : x.tipo === 'area' ? `<textarea data-campo="${x.k}" rows="3">${h(c.datos[x.k] || '')}</textarea>`
@@ -321,7 +331,7 @@ async function vistaCaso(id, ajustes) {
     c.datos = c.datos || {}; sucio = false;
   }
   function leerCampos() {
-    $$('[data-campo]').forEach((el) => { const k = el.dataset.campo; if (k === '_cliente') c.cliente = el.value.trim() || c.cliente; else c.datos[k] = el.value.trim(); });
+    $$('[data-campo]').forEach((el) => { const k = el.dataset.campo; if (k === '_cliente') c.cliente = el.value.trim() || c.cliente; else if (k === '_whatsapp') c.whatsapp = el.value.trim(); else c.datos[k] = el.value.trim(); });
   }
   function conectar() {
     $$('[data-campo]').forEach((el) => el.addEventListener('change', () => {
@@ -333,6 +343,7 @@ async function vistaCaso(id, ajustes) {
       leerCampos(); const d = documentosDelCaso(c)[+g.dataset.doc];
       c.datos.docs = { ...(c.datos.docs || {}), [d.doc]: b.dataset.e }; sucio = true; pinta();
     }));
+    $('#copiar-link')?.addEventListener('click', () => copiarTexto(urlSegura(c.datos.formLink), 'Link copiado'));
     $('#crear-link')?.addEventListener('click', async (e) => {
       const boton = e.currentTarget;
       if (!(await confirmar({ titulo: 'Crear link del formulario', texto: `Se crea el link de ${c.cliente}, su carpeta de Drive y su fila en Trámites.`, boton: 'Crear link' }))) return;

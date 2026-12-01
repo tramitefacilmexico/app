@@ -258,7 +258,7 @@ async function vistaInicio(_, ajustes) {
   titulo(['Inicio']);
   const [personas, cots, hist, casos] = await Promise.all([Datos.listar('personas'), Datos.listar('cotizaciones'), Datos.historial(), Datos.listar('casos')]);
   const yo = quienSoy(ajustes);
-  const misCasos = casos.filter((c) => c.estado === 'Abierto' && (atrasado(c) || esMio(pasoDe(c).resp, yo))).sort((a, b) => (limiteDe(a) || '9999').localeCompare(limiteDe(b) || '9999')).slice(0, 8);
+  const misCasos = casos.filter((c) => c.estado === 'Abierto' && (atrasado(c) || tocaA(pasoDe(c).resp, misNombres(ajustes)))).sort((a, b) => (limiteDe(a) || '9999').localeCompare(limiteDe(b) || '9999')).slice(0, 8);
   const hoy = hoyISO();
   const pendientes = personas.filter((p) => p.siguiente && p.siguiente <= hoy && !['Ganado', 'Perdido'].includes(p.estado)).sort((a, b) => a.siguiente.localeCompare(b.siguiente));
   const proximos = personas.filter((p) => p.siguiente && p.siguiente > hoy && p.siguiente <= sumarDias(hoy, 3) && !['Ganado', 'Perdido'].includes(p.estado));
@@ -1114,7 +1114,10 @@ async function abrirPaleta() {
   const input = $('#paleta-input'); input.value = ''; fondo.hidden = false; input.focus();
   const pinta = () => {
     const q = normal(input.value);
-    paleta.items = q ? [...acciones.filter((a) => normal(a.t).includes(q)), ...datos.filter((d) => normal(d.busca).includes(q))].slice(0, 30) : [...acciones, ...datos.filter((d) => d.g === 'Prospectos').slice(0, 4)];
+    // las personas de Trámites se buscan en el servidor: se abre Trámites con lo escrito (desde ahí, «Ficha»)
+    const enTramites = Datos.operacionGuardada && input.value.trim().length >= 2
+      ? [{ g: 'Trámites', t: `Buscar «${input.value.trim()}» en Trámites`, i: 'lista', ir: '#tramites/' + encodeURIComponent(input.value.trim()) }] : [];
+    paleta.items = q ? [...[...acciones.filter((a) => normal(a.t).includes(q)), ...datos.filter((d) => normal(d.busca).includes(q))].slice(0, 30), ...enTramites] : [...acciones, ...datos.filter((d) => d.g === 'Prospectos').slice(0, 4)];
     paleta.sel = Math.min(paleta.sel, Math.max(0, paleta.items.length - 1));
     let grupo = '';
     $('#paleta-lista').innerHTML = paleta.items.map((it, k) => {
