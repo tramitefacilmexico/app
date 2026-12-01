@@ -50,13 +50,13 @@ function semillaTFM() {
   const p = (id, nombre, tel, correo, origen, estado, siguiente, motivo, notas) =>
     ({ id, nombre, whatsapp: tel, correo, origen, estado, siguiente, motivo, notas, creado: dia(-10) });
   const personas = [
-    p('P0001', 'Ana Ficticia Pérez', '5500000001', 'ana@ejemplo.com', 'Chatbot', 'Nuevo', dia(0), 'Primer contacto', []),
-    p('P0002', 'Bruno Prueba López', '5500000002', 'bruno@ejemplo.com', 'WhatsApp', 'Contactado', dia(-1), 'Mandar cotización de Canadá', [{ fecha: dia(-3), texto: 'Viaja en marzo con su esposa.' }]),
-    p('P0003', 'Carla Ejemplo Ruiz', '5500000003', 'carla@ejemplo.com', 'Sitio (pedido)', 'Cotizado', dia(2), 'Preguntar si ya pagó', []),
-    p('P0004', 'Diego Demo Torres', '5500000004', '', 'Recomendación', 'Ganado', '', '', [{ fecha: dia(-6), texto: 'Pagó por transferencia (ficticio).' }]),
+    p('P0001', 'Ana Ficticia Pérez', '5500000001', 'ana@ejemplo.com', 'Chatbot', 'Prospecto', dia(0), 'Primer contacto', []),
+    p('P0002', 'Bruno Prueba López', '5500000002', 'bruno@ejemplo.com', 'WhatsApp', 'Prospecto', dia(-1), 'Mandar cotización de Canadá', [{ fecha: dia(-3), texto: 'Viaja en marzo con su esposa.' }]),
+    p('P0003', 'Carla Ejemplo Ruiz', '5500000003', 'carla@ejemplo.com', 'Sitio (pedido)', 'Prospecto', dia(2), 'Preguntar si ya pagó', []),
+    p('P0004', 'Diego Demo Torres', '5500000004', '', 'Recomendación', 'Trámite pagado', '', '', [{ fecha: dia(-6), texto: 'Pagó por transferencia (ficticio).' }]),
     p('P0005', 'Elena Simulada Gómez', '5500000005', 'elena@ejemplo.com', 'Chatbot', 'Perdido', '', '', [{ fecha: dia(-8), texto: 'Decidió hacerlo por su cuenta.' }]),
-    p('P0006', 'Fernando Inventado Díaz', '5500000006', 'fer@ejemplo.com', 'WhatsApp', 'Nuevo', dia(1), 'Llamar por la tarde', []),
-    p('P0007', 'Gabriela Muestra Cruz', '5500000007', 'gaby@ejemplo.com', 'Redes sociales', 'Cotizado', dia(-2), 'Seguimiento cotización China', []),
+    p('P0006', 'Fernando Inventado Díaz', '5500000006', 'fer@ejemplo.com', 'WhatsApp', 'Prospecto', dia(1), 'Llamar por la tarde', []),
+    p('P0007', 'Gabriela Muestra Cruz', '5500000007', 'gaby@ejemplo.com', 'Redes sociales', 'Prospecto', dia(-2), 'Seguimiento cotización China', []),
   ];
 
   const r = (tramiteId, personasN, extrasSel = []) => {

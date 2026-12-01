@@ -148,10 +148,10 @@ a.fila:hover, .fila.clic:hover { background: var(--superficie-2); }
 /* Etiquetas de estado */
 .etq { display: inline-flex; align-items: center; gap: .35rem; font-size: .74rem; font-weight: 600; padding: .16rem .6rem; border-radius: 999px; white-space: nowrap; }
 .etq::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.etq-nuevo, .etq-borrador { background: var(--lila-bg); color: var(--lila); }
-.etq-contactado, .etq-enviada { background: var(--info-bg); color: var(--info); }
-.etq-cotizado, .etq-aceptada { background: var(--ambar-bg); color: var(--ambar); }
-.etq-ganado, .etq-pagada { background: var(--exito-bg); color: var(--exito); }
+.etq-prospecto, .etq-borrador { background: var(--lila-bg); color: var(--lila); }
+.etq-en-tramite, .etq-enviada { background: var(--info-bg); color: var(--info); }
+.etq-tramite-pagado, .etq-aceptada { background: var(--ambar-bg); color: var(--ambar); }
+.etq-tramite-finalizado, .etq-pagada { background: var(--exito-bg); color: var(--exito); }
 .etq-perdido, .etq-vencida { background: var(--rojo-bg); color: var(--rojo); }
 .pildora { display: inline-flex; align-items: center; gap: .3rem; font-size: .74rem; padding: .12rem .5rem; border-radius: 6px; background: var(--superficie-2); color: var(--texto-2); border: 1px solid var(--linea); white-space: nowrap; }
 .pildora.rojo { background: var(--rojo-bg); color: var(--rojo); border-color: transparent; }

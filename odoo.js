@@ -128,11 +128,12 @@ function odooPersonas(leads) {
     p.whatsapp = l.telefono || p.whatsapp; p.correo = l.correo || p.correo; p.leads.push(l);
     pon(porTel, l.telefono, p); pon(porCorreo, l.correo, p); pon(porNombre, normal(l.nombre), p);
   });
-  const hace3 = sumarDias(hoyISO(), -92);
   return personas.map((p) => {
     const vivos = p.leads.filter((l) => !l.perdido);
-    const cliente = vivos.some((l) => /finaliz|pagado|en tr[aá]mite|ganad|won/i.test(l.etapa));
-    const estado = cliente ? 'Ganado' : !vivos.length ? 'Perdido' : vivos.some((l) => l.creado >= hace3) ? 'Nuevo' : 'Contactado';
+    // con varios leads manda lo pendiente: En trámite, luego pagado, Prospecto y al final lo ya finalizado
+    const hay = (re) => vivos.some((l) => re.test(l.etapa));
+    const estado = !vivos.length ? 'Perdido' : hay(/en tr[aá]mite/i) ? 'En trámite' : hay(/pagado/i) ? 'Trámite pagado'
+      : hay(/prospecto/i) ? 'Prospecto' : hay(/finaliz|ganad|won/i) ? 'Trámite finalizado' : 'Prospecto';
     const notas = p.leads.map((l) => ({ fecha: l.creado || p.creado || hoyISO(), texto: `Odoo: ${l.oportunidad || l.nombre} · ${l.etapa || 'sin etapa'}${l.perdido ? ` · perdido${l.razon ? ` (${l.razon})` : ''}` : ''}`.slice(0, 300) }));
     return { nombre: p.nombre, whatsapp: p.whatsapp, correo: p.correo, creado: p.creado || hoyISO(), estado, notas };
   });
@@ -157,7 +158,7 @@ function conectarImportarOdoo() {
     ${hecho ? `<p style="margin:0"><b>Listo.</b> Respaldo previo: ${h(r.respaldo || '')}</p>` : ''}
     <ul class="chico" style="margin:.2rem 0;padding-left:1.1rem">
       <li>Leads leídos en el archivo: <b>${leidos}</b></li>
-      <li>Personas ${hecho ? 'creadas' : 'que se crearían'}: <b>${r.nuevas}</b>${r.nuevas ? ` (${Object.entries(r.estados || {}).map(([e, n]) => `${n} ${h(nombreEstado(e))}`).join(', ')})` : ''}</li>
+      <li>Personas ${hecho ? 'creadas' : 'que se crearían'}: <b>${r.nuevas}</b>${r.nuevas ? ` (${Object.entries(r.estados || {}).map(([e, n]) => `${n} ${h(e)}`).join(', ')})` : ''}</li>
       <li>Personas que ya estaban y ${hecho ? 'se completaron' : 'se completarían'}: <b>${r.actualizadas}</b></li>
       <li>Sin cambios: <b>${r.sinCambio}</b>${r.saltadas ? ` · sin nombre: ${r.saltadas}` : ''}</li>
     </ul>
@@ -217,5 +218,36 @@ function conectarCorreos() {
       });
     } catch (err) { caja.innerHTML = ''; toast(err.message, 'error'); }
     finally { boton.disabled = false; }
+  });
+}
+
+// ---------- Pasar a las etapas de Odoo (una sola vez) ----------
+const ETAPAS_ANTERIORES = ['Nuevo', 'Contactado', 'Cotizado', 'Ganado'];
+function tarjetaEtapas() { return '<div id="et-caja"></div>'; }
+async function conectarEtapas() {
+  const caja = $('#et-caja'); if (!caja) return;
+  const faltan = (await Datos.listar('personas')).filter((p) => ETAPAS_ANTERIORES.includes(p.estado)).length;
+  if (!faltan || !document.body.contains(caja)) return;
+  caja.innerHTML = `<section class="tarjeta">
+      <div class="tarjeta-cab"><h2>Etapas como en Odoo</h2></div>
+      <div class="tarjeta-cuerpo pila" style="gap:.6rem">
+        <p class="tenue chico" style="margin:0">${faltan} persona(s) siguen con las etapas anteriores. Se pasan según sus casos y su historial de Odoo; antes se hace un respaldo.</p>
+        <div class="acciones"><button id="et-revisar" class="boton">${ic('buscar')} Revisar</button></div>
+        <div id="et-resultado"></div>
+      </div>
+    </section>`;
+  const lista = (r) => `<ul class="chico" style="margin:.2rem 0;padding-left:1.1rem">${Object.entries(r.etapas).map(([e, n]) => `<li>${h(e)}: <b>${n}</b></li>`).join('')}</ul>`;
+  $('#et-revisar').addEventListener('click', async (ev) => {
+    ev.target.disabled = true; const sale = $('#et-resultado');
+    try {
+      const r = await Datos.etapasOdoo(false);
+      sale.innerHTML = lista(r) + `<div class="acciones"><button id="et-aplicar" class="boton primario">Pasar ${r.cambian} persona(s)</button></div>`;
+      $('#et-aplicar').addEventListener('click', async (e) => {
+        if (!(await confirmar({ titulo: '¿Cambiar a las etapas de Odoo?', texto: `Cambia la etapa de ${r.cambian} persona(s). Antes se hace un respaldo.`, boton: 'Cambiar' }))) return;
+        e.target.disabled = true; sale.innerHTML = '<p class="tenue chico" style="margin:0">Cambiando…</p>';
+        try { const j = await Datos.etapasOdoo(true); sale.innerHTML = `<p style="margin:0"><b>Listo.</b> Respaldo previo: ${h(j.respaldo || '')}</p>` + lista(j); toast('Etapas actualizadas'); }
+        catch (err) { sale.innerHTML = ''; toast(err.message, 'error'); }
+      });
+    } catch (err) { toast(err.message, 'error'); } finally { ev.target.disabled = false; }
   });
 }

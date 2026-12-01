@@ -1,11 +1,12 @@
 // Prototipo TFM, etapa 0: CRM y cotizador. Pantallas; los datos van por Datos (datos.js).
 
-const ESTADOS_CRM = ['Nuevo', 'Contactado', 'Cotizado', 'Ganado', 'Perdido'];
-const nombreEstado = (e) => (e === 'Ganado' ? 'Cliente' : e); // se guarda «Ganado»; en pantalla se llama «Cliente»
+// Las mismas etapas del CRM de Odoo; «Perdido» allá es una marca aparte, aquí es una etapa más.
+const ESTADOS_CRM = ['Prospecto', 'Trámite pagado', 'En trámite', 'Trámite finalizado', 'Perdido'];
+const CERRADOS_CRM = ['Trámite finalizado', 'Perdido']; // ya no cuentan como activos
 const ESTADOS_COT = ['Borrador', 'Enviada', 'Aceptada', 'Pagada', 'Vencida'];
 const ORIGENES = ['Chatbot', 'WhatsApp', 'Sitio (pedido)', 'Recomendación', 'Redes sociales', 'Odoo', 'Otro'];
 const MONEDAS = ['MXN', 'USD', 'CAD'];
-const COLOR_ESTADO = { Nuevo: '#6b5bd2', Contactado: '#2F5D8A', Cotizado: '#d39a1c', Ganado: '#7EC64E', Perdido: '#d0574d' };
+const COLOR_ESTADO = { Prospecto: '#6b5bd2', 'Trámite pagado': '#d39a1c', 'En trámite': '#2F5D8A', 'Trámite finalizado': '#7EC64E', Perdido: '#d0574d' };
 
 // ---------- Utilidades ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -74,7 +75,7 @@ function avatar(nombre, tam = '') {
   let n = 0; for (const c of String(nombre)) n = (n * 31 + c.charCodeAt(0)) >>> 0;
   return `<span class="avatar ${tam}" style="background:${COLORES_AVATAR[n % COLORES_AVATAR.length]}">${h(ini)}</span>`;
 }
-const etiqueta = (estado) => `<span class="etq etq-${h(estado).toLowerCase()}">${h(nombreEstado(estado))}</span>`;
+const etiqueta = (estado) => `<span class="etq etq-${h(normal(estado).replace(/\s+/g, '-'))}">${h(estado)}</span>`;
 function pildoraSeguimiento(p) {
   if (!p.siguiente) return '<span class="tenue chico">Sin seguimiento</span>';
   const d = difDias(p.siguiente);
@@ -160,7 +161,7 @@ function elegirPersona(personas) {
       const palabras = normal(input.value).split(/\s+/).filter(Boolean);
       const todas = indice.filter((x) => palabras.every((w) => x.t.includes(w)));
       vis = todas.slice(0, 30).map((x) => x.p); sel = Math.min(sel, Math.max(0, vis.length - 1));
-      lista.innerHTML = vis.map((p, i) => `<li data-i="${i}" class="${i === sel ? 'sel' : ''}"><span><b>${h(p.nombre)}</b><small>${h([p.whatsapp, nombreEstado(p.estado)].filter(Boolean).join(' · '))}</small></span></li>`).join('')
+      lista.innerHTML = vis.map((p, i) => `<li data-i="${i}" class="${i === sel ? 'sel' : ''}"><span><b>${h(p.nombre)}</b><small>${h([p.whatsapp, p.estado].filter(Boolean).join(' · '))}</small></span></li>`).join('')
         + (todas.length > 30 ? `<li style="pointer-events:none"><span><small>Hay ${todas.length}; escribe más para afinar.</small></span></li>` : todas.length ? '' : '<li style="pointer-events:none"><span><small>Nadie coincide. Usa «Persona nueva».</small></span></li>');
     };
     input.addEventListener('input', () => { sel = 0; pinta(); });
@@ -220,7 +221,7 @@ function titulo(...migas) {
 }
 async function pintarMarco(seccion, ajustes) {
   const personas = await Datos.listar('personas');
-  const pend = personas.filter((p) => p.siguiente && p.siguiente <= hoyISO() && !['Ganado', 'Perdido'].includes(p.estado)).length;
+  const pend = personas.filter((p) => p.siguiente && p.siguiente <= hoyISO() && !CERRADOS_CRM.includes(p.estado)).length;
   const casosAtrasados = (await Datos.listar('casos')).filter((c) => typeof atrasado === 'function' && atrasado(c)).length;
   const menuVisible = MENU.filter((m) => !m[3] || esAdmin(ajustes && ajustes.rol)); // m[3]: solo Roxana e Iván
   $('#menu').innerHTML = menuVisible.map(([r, t, i]) => `<a href="#${r}" class="${r === seccion ? 'activo' : ''}">${ic(i)}<span>${t}</span>${r === 'prospectos' && pend ? `<span class="contador" title="Seguimientos pendientes">${pend}</span>` : ''}${r === 'casos' && casosAtrasados ? `<span class="contador rojo" title="Casos atrasados">${casosAtrasados}</span>` : ''}</a>`).join('');
@@ -290,8 +291,8 @@ async function vistaInicio(_, ajustes) {
   const yo = quienSoy(ajustes);
   const misCasos = casos.filter((c) => c.estado === 'Abierto' && (atrasado(c) || tocaA(pasoDe(c).resp, misNombres(ajustes)))).sort((a, b) => (limiteDe(a) || '9999').localeCompare(limiteDe(b) || '9999')).slice(0, 8);
   const hoy = hoyISO();
-  const pendientes = personas.filter((p) => p.siguiente && p.siguiente <= hoy && !['Ganado', 'Perdido'].includes(p.estado)).sort((a, b) => a.siguiente.localeCompare(b.siguiente));
-  const proximos = personas.filter((p) => p.siguiente && p.siguiente > hoy && p.siguiente <= sumarDias(hoy, 3) && !['Ganado', 'Perdido'].includes(p.estado));
+  const pendientes = personas.filter((p) => p.siguiente && p.siguiente <= hoy && !CERRADOS_CRM.includes(p.estado)).sort((a, b) => a.siguiente.localeCompare(b.siguiente));
+  const proximos = personas.filter((p) => p.siguiente && p.siguiente > hoy && p.siguiente <= sumarDias(hoy, 3) && !CERRADOS_CRM.includes(p.estado));
   const enviadas = cots.filter((c) => estadoEfectivo(c) === 'Enviada');
   const porVencer = cots.filter((c) => estadoEfectivo(c) === 'Vencida' || (estadoEfectivo(c) === 'Enviada' && sumarDias(c.fecha, c.vigenciaDias) <= sumarDias(hoy, 2)));
   const aceptadas = cots.filter((c) => estadoEfectivo(c) === 'Aceptada');
@@ -307,7 +308,7 @@ async function vistaInicio(_, ajustes) {
       <div class="acciones"><a class="boton" href="#persona/nuevo">${ic('mas')} Nuevo prospecto</a></div>
     </div>
     <div class="kpis">
-      <a class="tarjeta kpi" href="#prospectos"><span class="kpi-icono tono-lila">${ic('personas')}</span><b>${personas.filter((p) => p.estado === 'Nuevo').length}</b><span>Prospectos nuevos</span></a>
+      <a class="tarjeta kpi" href="#prospectos"><span class="kpi-icono tono-lila">${ic('personas')}</span><b>${personas.filter((p) => p.estado === 'Prospecto').length}</b><span>En «Prospecto»</span></a>
       <a class="tarjeta kpi" href="#prospectos"><span class="kpi-icono ${pendientes.length ? 'tono-rojo' : 'tono-exito'}">${ic('reloj')}</span><b>${pendientes.length}</b><span>Seguimientos para hoy o atrasados</span></a>
       <a class="tarjeta kpi" href="#cotizaciones"><span class="kpi-icono tono-info">${ic('enviar')}</span><b>${dinero(enviadas.reduce((s, c) => s + totales(c).total, 0)).replace(' MXN', '')}</b><span>${enviadas.length} cotizaci${enviadas.length === 1 ? 'ón enviada' : 'ones enviadas'}</span></a>
       <a class="tarjeta kpi" href="#cotizaciones"><span class="kpi-icono tono-exito">${ic('dinero')}</span><b>${dinero(pagadasMes.reduce((s, c) => s + totales(c).total, 0)).replace(' MXN', '')}</b><span>Cobrado este mes${aceptadas.length ? ` · ${aceptadas.length} por cobrar` : ''}</span></a>
@@ -347,8 +348,8 @@ async function vistaInicio(_, ajustes) {
         <section class="tarjeta">
           <div class="tarjeta-cab"><h2>Embudo</h2><span class="sub">${personas.length} prospectos</span></div>
           <div class="tarjeta-cuerpo">
-            <div class="embudo">${ESTADOS_CRM.map((e) => { const n = personas.filter((p) => p.estado === e).length; return n ? `<i style="width:${(n / total) * 100}%;background:${COLOR_ESTADO[e]}" title="${nombreEstado(e)}: ${n}"></i>` : ''; }).join('')}</div>
-            <div class="leyenda">${ESTADOS_CRM.map((e) => `<span><i style="background:${COLOR_ESTADO[e]}"></i>${nombreEstado(e)} <b>${personas.filter((p) => p.estado === e).length}</b></span>`).join('')}</div>
+            <div class="embudo">${ESTADOS_CRM.map((e) => { const n = personas.filter((p) => p.estado === e).length; return n ? `<i style="width:${(n / total) * 100}%;background:${COLOR_ESTADO[e]}" title="${e}: ${n}"></i>` : ''; }).join('')}</div>
+            <div class="leyenda">${ESTADOS_CRM.map((e) => `<span><i style="background:${COLOR_ESTADO[e]}"></i>${e} <b>${personas.filter((p) => p.estado === e).length}</b></span>`).join('')}</div>
           </div>
         </section>
         <section class="tarjeta">
@@ -373,7 +374,7 @@ async function vistaProspectos() {
   titulo(['Prospectos']);
   const [personas, cots] = await Promise.all([Datos.listar('personas'), Datos.listar('cotizaciones')]);
   const hoy = hoyISO();
-  const activos = personas.filter((p) => !['Ganado', 'Perdido'].includes(p.estado));
+  const activos = personas.filter((p) => !CERRADOS_CRM.includes(p.estado));
   const conteo = (e) => (e === 'Todos' ? personas.length : e === 'Activos' ? activos.length : personas.filter((p) => p.estado === e).length);
   const valorAbierto = (pid) => cots.filter((c) => c.personaId === pid && ['Enviada', 'Aceptada'].includes(estadoEfectivo(c))).reduce((s, c) => s + totales(c).total, 0);
 
@@ -387,7 +388,7 @@ async function vistaProspectos() {
     </div>
     <div class="herramientas">
       <div class="campo-busqueda">${ic('buscar')}<input id="buscar" type="search" placeholder="Nombre, WhatsApp o correo" value="${h(ui.crmTexto)}"></div>
-      <div class="segmentos" id="filtro-estado">${['Activos', ...ESTADOS_CRM, 'Todos'].map((e) => `<button data-e="${e}">${nombreEstado(e)} <small>${conteo(e)}</small></button>`).join('')}</div>
+      <div class="segmentos" id="filtro-estado">${['Activos', ...ESTADOS_CRM, 'Todos'].map((e) => `<button data-e="${e}">${e} <small>${conteo(e)}</small></button>`).join('')}</div>
     </div>
     <div id="contenido-crm"></div>`;
 
@@ -409,13 +410,13 @@ async function vistaProspectos() {
         return `<div class="columna" data-estado="${e}"><div class="columna-cab">${etiqueta(e)}<small>${col.length}</small></div>
           ${col.slice(0, tope(e, 40)).map((p) => { const v = valorAbierto(p.id); return `<a class="ficha" draggable="true" data-id="${p.id}" href="#persona/${p.id}">
             <div class="ficha-cab">${avatar(p.nombre, 'chico')}<b>${h(p.nombre)}</b></div>
-            <div class="ficha-pie">${['Ganado', 'Perdido'].includes(p.estado) ? '' : pildoraSeguimiento(p)}<span class="pildora">${h(p.origen)}</span>${v ? `<span class="pildora">${dinero(v)}</span>` : ''}</div></a>`; }).join('')}
+            <div class="ficha-pie">${CERRADOS_CRM.includes(p.estado) ? '' : pildoraSeguimiento(p)}<span class="pildora">${h(p.origen)}</span>${v ? `<span class="pildora">${dinero(v)}</span>` : ''}</div></a>`; }).join('')}
           ${botonMas(e, 40, col.length)}
         </div>`; }).join('')}</div>
         <p class="tenue chico" style="margin-top:.6rem">Arrastra una tarjeta a otra columna para cambiar su estado.</p>`;
       conectarTablero();
     } else {
-      const lista = base.filter((p) => ui.crmEstado === 'Todos' || (ui.crmEstado === 'Activos' ? !['Ganado', 'Perdido'].includes(p.estado) : p.estado === ui.crmEstado))
+      const lista = base.filter((p) => ui.crmEstado === 'Todos' || (ui.crmEstado === 'Activos' ? !CERRADOS_CRM.includes(p.estado) : p.estado === ui.crmEstado))
         .sort(orden);
       $('#contenido-crm').innerHTML = `<section class="tarjeta">${lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil">
         <thead><tr><th>Persona</th><th>WhatsApp</th><th>Origen</th><th>Estado</th><th>Seguimiento</th></tr></thead><tbody>
@@ -445,8 +446,8 @@ async function vistaProspectos() {
         e.preventDefault(); col.classList.remove('sobre');
         const p = personas.find((x) => x.id === arrastrado); const estado = col.dataset.estado;
         if (!p || p.estado === estado) return;
-        p.estado = estado; if (['Ganado', 'Perdido'].includes(estado)) { p.siguiente = ''; p.motivo = ''; }
-        await Datos.guardar('personas', p, `${p.nombre} pasó a ${nombreEstado(estado)}`); toast(`${p.nombre.split(" ")[0]} → ${nombreEstado(estado)}`); pinta();
+        p.estado = estado; if (estado !== 'Prospecto') { p.siguiente = ''; p.motivo = ''; }
+        await Datos.guardar('personas', p, `${p.nombre} pasó a ${estado}`); toast(`${p.nombre.split(" ")[0]} → ${estado}`); pinta();
       });
     });
   }
@@ -458,7 +459,7 @@ async function vistaProspectos() {
 
 async function vistaPersona(id, ajustes) {
   const nuevo = id === 'nuevo';
-  const p = nuevo ? { nombre: '', whatsapp: '', correo: '', origen: 'WhatsApp', estado: 'Nuevo', siguiente: hoyISO(), motivo: 'Primer contacto', notas: [], creado: hoyISO() } : await Datos.obtener('personas', id);
+  const p = nuevo ? { nombre: '', whatsapp: '', correo: '', origen: 'WhatsApp', estado: 'Prospecto', siguiente: hoyISO(), motivo: 'Primer contacto', notas: [], creado: hoyISO() } : await Datos.obtener('personas', id);
   if (!p) { titulo(['Prospectos', '#prospectos'], ['No encontrado']); main().innerHTML = `<div class="tarjeta vacio">${ic('personas')}<div>Ese prospecto no existe.</div></div>`; return; }
   titulo(['Prospectos', '#prospectos'], [nuevo ? 'Nuevo' : p.nombre]);
   const cots = nuevo ? [] : (await Datos.listar('cotizaciones')).filter((c) => c.personaId === id);
@@ -472,7 +473,7 @@ async function vistaPersona(id, ajustes) {
         <label class="campo"><span>WhatsApp</span><input name="whatsapp" inputmode="tel" pattern="[0-9 ]{10,14}" value="${h(p.whatsapp)}" placeholder="10 dígitos"></label>
         <label class="campo"><span>Correo</span><input name="correo" type="email" value="${h(p.correo)}" placeholder="nombre@correo.com"></label>
         <label class="campo"><span>Origen</span><select name="origen">${ORIGENES.map((o) => `<option ${o === p.origen ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
-        <label class="campo"><span>Estado</span><select name="estado">${ESTADOS_CRM.map((o) => `<option value="${o}" ${o === p.estado ? 'selected' : ''}>${nombreEstado(o)}</option>`).join('')}</select></label>
+        <label class="campo"><span>Estado</span><select name="estado">${ESTADOS_CRM.map((o) => `<option value="${o}" ${o === p.estado ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
         <label class="campo"><span>Siguiente seguimiento</span><input name="siguiente" type="date" value="${h(p.siguiente)}"></label>
         <label class="campo"><span>Motivo</span><input name="motivo" value="${h(p.motivo)}" placeholder="Qué hay que hacer"></label>
         <div id="duplicado" class="ancho aviso-linea tono-ambar" hidden></div>
@@ -510,7 +511,7 @@ async function vistaPersona(id, ajustes) {
                   <span class="pildora">${ic('origen')}${h(p.origen)}</span>
                   <span class="pildora">${ic('calendario')}Desde ${fechaCorta(p.creado)}</span>
                 </div></div></div>
-            <div class="etapas">${ESTADOS_CRM.map((e, i) => `<button data-etapa="${e}" class="${e === p.estado ? 'actual' : ''} ${i < idx && p.estado !== 'Perdido' && e !== 'Perdido' ? 'pasada' : ''} ${e === 'Perdido' ? 'perdido' : ''}">${nombreEstado(e)}</button>`).join('')}</div>
+            <div class="etapas">${ESTADOS_CRM.map((e, i) => `<button data-etapa="${e}" class="${e === p.estado ? 'actual' : ''} ${i < idx && p.estado !== 'Perdido' && e !== 'Perdido' ? 'pasada' : ''} ${e === 'Perdido' ? 'perdido' : ''}">${e}</button>`).join('')}</div>
           </section>
           ${formulario}
         </div>
@@ -534,7 +535,7 @@ async function vistaPersona(id, ajustes) {
       dup.innerHTML = `${ic('info')}<div>Ya existe alguien con ese WhatsApp o correo: ${otros.map((o) => `<a href="#persona/${o.id}"><b>${h(o.nombre)}</b></a>`).join(', ')}. Si de verdad es otra persona, pulsa Guardar otra vez.</div>`;
       e.target.dataset.confirmado = '1'; return;
     }
-    if (['Ganado', 'Perdido'].includes(d.estado)) { d.siguiente = ''; d.motivo = ''; }
+    if (d.estado !== 'Prospecto') { d.siguiente = ''; d.motivo = ''; }
     const g = await Datos.guardar('personas', { ...p, ...d }, `${nuevo ? 'Creó' : 'Editó'} prospecto ${d.nombre}`);
     toast(nuevo ? 'Prospecto creado' : 'Cambios guardados');
     if (nuevo) location.hash = '#persona/' + g.id; else render();
@@ -542,8 +543,8 @@ async function vistaPersona(id, ajustes) {
   if (nuevo) return;
   $$('[data-etapa]').forEach((b) => b.addEventListener('click', async () => {
     const estado = b.dataset.etapa; if (estado === p.estado) return;
-    p.estado = estado; if (['Ganado', 'Perdido'].includes(estado)) { p.siguiente = ''; p.motivo = ''; }
-    await Datos.guardar('personas', p, `${p.nombre} pasó a ${nombreEstado(estado)}`); toast(`Estado: ${nombreEstado(estado)}`); render();
+    p.estado = estado; if (estado !== 'Prospecto') { p.siguiente = ''; p.motivo = ''; }
+    await Datos.guardar('personas', p, `${p.nombre} pasó a ${estado}`); toast(`Estado: ${estado}`); render();
   }));
   $('#borrar')?.addEventListener('click', async () => {
     if (cots.length) { toast('Tiene cotizaciones: márcalo como Perdido en lugar de borrarlo.', 'error'); return; }
@@ -574,7 +575,7 @@ async function personaNueva(personas) {
   const ya = personas.find((p) => (d.whatsapp && String(p.whatsapp || '').replace(/\D/g, '') === d.whatsapp) || normal(p.nombre) === normal(d.nombre));
   if (ya && (await confirmar({ titulo: 'Ya está registrada', texto: `Existe ${ya.nombre} con ese nombre o WhatsApp. ¿Usar ese registro?`, boton: 'Usar ese registro' }))) return ya;
   if (ya && !(await confirmar({ titulo: '¿Crear otra persona?', texto: `Quedarán dos registros parecidos a ${ya.nombre}.`, boton: 'Crear otra' }))) return null;
-  try { return await Datos.guardar('personas', { ...d, correo: '', estado: 'Nuevo', siguiente: hoyISO(), motivo: 'Primer contacto', notas: [], creado: hoyISO() }, `Creó prospecto ${d.nombre}`); }
+  try { return await Datos.guardar('personas', { ...d, correo: '', estado: 'Prospecto', siguiente: hoyISO(), motivo: 'Primer contacto', notas: [], creado: hoyISO() }, `Creó prospecto ${d.nombre}`); }
   catch (e) { toast(e.message, 'error'); return null; }
 }
 
@@ -602,7 +603,7 @@ async function vistaCotizaciones(_, ajustes) {
     </div>
     <div class="herramientas">
       <div class="campo-busqueda">${ic('buscar')}<input id="buscar" type="search" placeholder="Folio, persona o trámite" value="${h(ui.cotTexto)}"></div>
-      <div class="segmentos" id="filtro">${['Abiertas', ...ESTADOS_COT, 'Todas'].map((e) => `<button data-e="${e}">${nombreEstado(e)} <small>${conteo(e)}</small></button>`).join('')}</div>
+      <div class="segmentos" id="filtro">${['Abiertas', ...ESTADOS_COT, 'Todas'].map((e) => `<button data-e="${e}">${e} <small>${conteo(e)}</small></button>`).join('')}</div>
     </div>
     <section class="tarjeta" id="tabla-cot"></section>`;
   const pinta = () => {
@@ -778,9 +779,10 @@ async function vistaCotizacion(idCrudo, ajustes) {
   }
   async function moverPersona(estado) {
     const p = personas.find((x) => x.id === c.personaId); if (!p) return;
-    const orden = ESTADOS_CRM.indexOf(p.estado);
-    const nuevo = estado === 'Enviada' && orden < 2 ? 'Cotizado' : (estado === 'Aceptada' || estado === 'Pagada') && p.estado !== 'Ganado' ? 'Ganado' : null;
-    if (nuevo) { p.estado = nuevo; if (nuevo === 'Ganado') { p.siguiente = ''; p.motivo = ''; } await Datos.guardar('personas', p, `${p.nombre} pasó a ${nombreEstado(nuevo)} (por ${c.folio})`); }
+    // el pago deja a la persona en «Trámite pagado»; de ahí la mueven sus casos (servidor)
+    if (estado !== 'Pagada' || p.estado === 'En trámite' || p.estado === 'Trámite pagado') return;
+    p.estado = 'Trámite pagado'; p.siguiente = ''; p.motivo = '';
+    await Datos.guardar('personas', p, `${p.nombre} pasó a ${p.estado} (por ${c.folio})`);
   }
   const tomarPrecios = () => {
     c.renglones = c.renglones.map((r) => { const tt = tramites.find((x) => x.id === r.tramiteId); if (!tt) return r;
@@ -981,7 +983,7 @@ async function vistaAjustes(_, ajustes) {
     <div class="pagina-cab"><div><h1>Ajustes</h1><p>${google ? 'Conectado a la hoja de Google.' : 'Prototipo local: nada sale de este navegador.'}</p></div></div>
     <div class="columnas iguales" style="margin-bottom:1.2rem">
       <div class="pila">${google ? cuenta : preferencias}${conexion}</div>
-      <div class="pila">${google ? preferencias : ''}${respaldos}${operacion}${google && admin ? tarjetaImportarOdoo() + tarjetaCorreos() : ''}${datosLocal}</div>
+      <div class="pila">${google ? preferencias : ''}${respaldos}${operacion}${google && admin ? tarjetaEtapas() + tarjetaImportarOdoo() + tarjetaCorreos() : ''}${datosLocal}</div>
     </div>
     ${google && admin ? '<section class="tarjeta" id="usuarios" style="margin-bottom:1.2rem"><div class="vacio">Cargando cuentas…</div></section>' : ''}
     <section class="tarjeta">
@@ -1038,6 +1040,7 @@ async function vistaAjustes(_, ajustes) {
   };
   conectarImportarOdoo();
   conectarCorreos();
+  conectarEtapas();
   $('#op-revisar')?.addEventListener('click', async (e) => {
     e.target.disabled = true; $('#op-resultado').innerHTML = '<p class="tenue chico" style="margin:0">Leyendo Operación…</p>';
     try { pintarOp(await Datos.importarOperacion(false), false); } catch (err) { $('#op-resultado').innerHTML = ''; toast(err.message, 'error'); } finally { e.target.disabled = false; }
@@ -1200,7 +1203,7 @@ async function abrirPaleta() {
     ...MENU.map(([r, t, i]) => ({ g: 'Ir a', t, i, ir: '#' + r })),
   ];
   const datos = [
-    ...personas.map((p) => ({ g: 'Prospectos', t: p.nombre, sub: nombreEstado(p.estado), av: p.nombre, ir: '#persona/' + p.id, busca: [p.nombre, p.whatsapp, p.correo].join(' ') })),
+    ...personas.map((p) => ({ g: 'Prospectos', t: p.nombre, sub: p.estado, av: p.nombre, ir: '#persona/' + p.id, busca: [p.nombre, p.whatsapp, p.correo].join(' ') })),
     ...(await Datos.listar('casos')).map((k) => ({ g: 'Casos', t: `${k.id} · ${k.cliente}`, sub: k.estado === 'Abierto' ? `${k.tramite} · paso ${k.paso + 1}` : k.estado, i: 'maletin', ir: '#caso/' + k.id, busca: [k.id, k.cliente, k.tramite, k.folio].join(' ') })),
     ...cots.map((c) => { const p = personas.find((x) => x.id === c.personaId); return { g: 'Cotizaciones', t: `${c.folio} · ${p?.nombre || ''}`, sub: estadoEfectivo(c), i: 'cotizacion', ir: '#cotizacion/' + c.id, busca: [c.folio, p?.nombre, ...c.renglones.map((r) => r.nombre)].join(' ') }; }),
   ];

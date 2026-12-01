@@ -44,6 +44,7 @@ const DatosLocal = (() => {
     async casoNuevo() { throw new Error('Crear un caso a mano solo funciona conectado a Google (Ajustes → Conexión).'); },
     async importarOdoo() { throw new Error('Importar de Odoo solo funciona conectado a Google (Ajustes → Conexión).'); },
     async correosFormularios() { throw new Error('Traer correos solo funciona conectado a Google (Ajustes → Conexión).'); },
+    async etapasOdoo() { throw new Error('Cambiar las etapas solo funciona conectado a Google (Ajustes → Conexión).'); },
     async casoLink() { throw new Error('Crear el link solo funciona conectado a Google (Ajustes → Conexión).'); },
     async sesion() { return { usuario: { nombre: db.ajustes.rol, rol: db.ajustes.rol, simulado: true } }; },
     async listar(col) { return copiaProfunda(db[col] || []); },
@@ -202,6 +203,7 @@ const DatosGoogle = (() => {
         reemplazar(col, j.obj);
         if (col === 'casos') { generacionOp++; enVuelo.clear(); olvidarAfectadas('guardarCaso'); }
         (j.casos || []).forEach((k) => reemplazar('casos', k));
+        (j.personas || []).forEach((k) => reemplazar('personas', k)); // su etapa la mueven sus casos
         cache.historial.unshift({ fecha: new Date().toISOString(), quien: cache.usuario.nombre, que: descripcion || `Guardó ${col} ${j.obj.id}` });
         return copiaProfunda(j.obj);
       } catch (e) { if (e.codigo === 'conflicto') await asegurar(true); throw e; }
@@ -278,6 +280,11 @@ const DatosGoogle = (() => {
     },
     async correosFormularios(aplicar) {
       const j = await api('correosFormularios', { aplicar: !!aplicar });
+      if (aplicar && cache && j.personas) cache.personas = j.personas;
+      return j;
+    },
+    async etapasOdoo(aplicar) {
+      const j = await api('etapasOdoo', { aplicar: !!aplicar });
       if (aplicar && cache && j.personas) cache.personas = j.personas;
       return j;
     },
