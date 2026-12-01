@@ -215,7 +215,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--marino); p
 .numero input::-webkit-inner-spin-button { -webkit-appearance: none; }
 .moneda-input { position: relative; }
 .moneda-input::before { content: "$"; position: absolute; left: .65rem; top: 50%; transform: translateY(-50%); color: var(--tenue); font-size: .88rem; }
-.moneda-input input { padding-left: 1.4rem; }
+.moneda-input input { padding-left: 1.4rem !important; } /* gana a los rellenos de Precios y de los renglones de la cotización */
 
 /* ---------- Persona ---------- */
 .perfil { display: flex; gap: 1rem; align-items: center; padding: 1.3rem 1.2rem; }
