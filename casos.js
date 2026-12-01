@@ -254,7 +254,7 @@ async function vistaCaso(id, ajustes) {
     main().innerHTML = `
       <div class="pagina-cab">
         <div><h1>${h(c.cliente)} ${c.estado === 'Abierto' ? '' : etiqueta(c.estado === 'Terminado' ? 'Ganado' : 'Perdido').replace(/>(Cliente|Perdido)</, `>${c.estado}<`)}</h1>
-          <p>${h(c.id)} · ${h(c.tramite)}${esUSA(c) ? ` · ${tipoCaso(c)}` : ''} · <a href="#cotizacion/${h(c.cotizacionId)}">${h(c.folio)}</a> · <a href="#persona/${h(c.personaId)}">ficha del prospecto</a>${Datos.operacionGuardada ? ` · <a href="${h(hrefPersona(String(c.cliente).replace(/\s*\(persona.*\)$/, '')))}">ficha del cliente</a>` : ''}</p></div>
+          <p>${h(c.id)} · ${h(c.tramite)}${esUSA(c) ? ` · ${tipoCaso(c)}` : ''}${c.cotizacionId ? ` · <a href="#cotizacion/${h(c.cotizacionId)}">${h(c.folio)}</a>` : c.folio ? ` · ${h(c.folio)} (borrada)` : ''} · <a href="#persona/${h(c.personaId)}">ficha del prospecto</a>${Datos.operacionGuardada ? ` · <a href="${h(hrefPersona(String(c.cliente).replace(/\s*\(persona.*\)$/, '')))}">ficha del cliente</a>` : ''}</p></div>
         <div class="acciones"><a class="boton fantasma" href="#casos">${ic('atras')} Casos</a>
           ${c.whatsapp ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(c.whatsapp)}">${ic('chat')} WhatsApp</a>` : ''}</div>
       </div>

@@ -540,7 +540,17 @@ async function personaNueva(personas) {
 }
 
 // ---------- Cotizaciones ----------
-async function vistaCotizaciones() {
+/** Pide confirmar y borra una cotización (solo Roxana e Iván). Devuelve true si se borró. */
+async function borrarCotizacion(c, persona, casos) {
+  const suyos = casos.filter((k) => k.cotizacionId === c.id);
+  const texto = `${persona?.nombre || 'Sin persona'} · ${dinero(totales(c).total)} · ${estadoEfectivo(c)}.${suyos.length ? ` Sus casos (${suyos.map((k) => k.id).join(', ')}) se conservan.` : ''} No se puede deshacer.`;
+  if (!(await confirmar({ titulo: `¿Eliminar ${c.folio}?`, texto, boton: 'Eliminar', peligro: true }))) return false;
+  try { await Datos.borrar('cotizaciones', c.id); toast(`${c.folio} eliminada`); return true; }
+  catch (e) { toast(e.message, 'error'); return false; }
+}
+
+async function vistaCotizaciones(_, ajustes) {
+  const puedeBorrar = esAdmin(ajustes.rol);
   titulo(['Cotizaciones']);
   const [cots, personas] = await Promise.all([Datos.listar('cotizaciones'), Datos.listar('personas')]);
   const persona = (id) => personas.find((p) => p.id === id);
@@ -562,16 +572,21 @@ async function vistaCotizaciones() {
     const lista = cots.filter((c) => { const e = estadoEfectivo(c); return ui.cotEstado === 'Todas' || (ui.cotEstado === 'Abiertas' ? ['Borrador', 'Enviada', 'Aceptada'].includes(e) : e === ui.cotEstado); })
       .filter((c) => !t || normal([c.folio, persona(c.personaId)?.nombre, ...c.renglones.map((r) => r.nombre)].join(' ')).includes(t))
       .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.folio.localeCompare(a.folio));
-    $('#tabla-cot').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Folio</th><th>Persona</th><th>Trámites</th><th class="num">Honorarios</th><th>Estado</th><th>Vigencia</th></tr></thead><tbody>
+    $('#tabla-cot').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Folio</th><th>Persona</th><th>Trámites</th><th class="num">Honorarios</th><th>Estado</th><th>Vigencia</th>${puedeBorrar ? '<th></th>' : ''}</tr></thead><tbody>
       ${lista.map((c) => { const p = persona(c.personaId); const ef = estadoEfectivo(c); const vence = sumarDias(c.fecha, c.vigenciaDias);
         return `<tr class="clic" data-ir="#cotizacion/${c.id}">
           <td><b>${h(c.folio)}</b><br><small class="tenue">${fechaLarga(c.fecha)}</small></td>
           <td><div class="persona-celda">${avatar(p?.nombre, 'chico')}<span>${h(p?.nombre || '—')}</span></div></td>
           <td class="ocultar-movil">${h(c.renglones.map((r) => `${r.nombre}${r.personas > 1 ? ` ×${r.personas}` : ''}`).join(', '))}</td>
           <td class="num"><b>${dinero(totales(c).total)}</b></td><td>${etiqueta(ef)}</td>
-          <td class="ocultar-movil">${['Borrador', 'Enviada'].includes(ef) ? `<span class="pildora ${difDias(vence) <= 2 ? 'ambar' : ''}">${ic('reloj')}${relativo(vence)}</span>` : ef === 'Vencida' ? `<span class="pildora rojo">${ic('reloj')}Venció ${fechaCorta(vence)}</span>` : '<span class="tenue chico">—</span>'}</td></tr>`; }).join('')}
+          <td class="ocultar-movil">${['Borrador', 'Enviada'].includes(ef) ? `<span class="pildora ${difDias(vence) <= 2 ? 'ambar' : ''}">${ic('reloj')}${relativo(vence)}</span>` : ef === 'Vencida' ? `<span class="pildora rojo">${ic('reloj')}Venció ${fechaCorta(vence)}</span>` : '<span class="tenue chico">—</span>'}</td>${puedeBorrar ? `<td><button type="button" class="boton icono chico peligro" data-borrar="${c.id}" title="Eliminar ${h(c.folio)}" aria-label="Eliminar ${h(c.folio)}">${ic('basura')}</button></td>` : ''}</tr>`; }).join('')}
       </tbody></table></div>` : `<div class="vacio">${ic('cotizacion')}<div>No hay cotizaciones con ese filtro.</div></div>`;
     $$('#tabla-cot tr[data-ir]').forEach((tr) => tr.addEventListener('click', () => (location.hash = tr.dataset.ir)));
+    $$('#tabla-cot [data-borrar]').forEach((b) => b.addEventListener('click', async (e) => {
+      e.stopPropagation(); // no abre la cotización
+      const c = cots.find((x) => x.id === b.dataset.borrar);
+      if (await borrarCotizacion(c, persona(c.personaId), await Datos.listar('casos'))) render();
+    }));
   };
   $('#buscar').addEventListener('input', (e) => { ui.cotTexto = e.target.value; pinta(); });
   $$('#filtro button').forEach((b) => b.addEventListener('click', () => { ui.cotEstado = b.dataset.e; pinta(); }));
@@ -618,7 +633,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
     <div class="pantalla">
       <div class="pagina-cab">
         <div><h1>${h(c.folio)} ${etiqueta(ef)}</h1><p>${persona ? `Para <a href="#persona/${persona.id}">${h(persona.nombre)}</a> · ` : ''}${fechaLarga(c.fecha)} · vence ${fechaLarga(vence)}</p></div>
-        <div class="acciones"><a class="boton fantasma" href="#cotizaciones">${ic('atras')} Cotizaciones</a>${c.id ? `<button id="imprimir" class="boton">${ic('imprimir')} PDF</button>` : ''}</div>
+        <div class="acciones"><a class="boton fantasma" href="#cotizaciones">${ic('atras')} Cotizaciones</a>${c.id ? `<button id="imprimir" class="boton">${ic('imprimir')} PDF</button>${c.id && puedePrecios ? `<button type="button" id="borrar-cot" class="boton icono peligro" title="Eliminar cotización" aria-label="Eliminar cotización">${ic('basura')}</button>` : ''}` : ''}</div>
       </div>
       <div class="columnas">
         <div class="pila">
@@ -736,6 +751,9 @@ async function vistaCotizacion(idCrudo, ajustes) {
 
   function conectar() {
     $('#imprimir')?.addEventListener('click', () => window.print());
+    $('#borrar-cot')?.addEventListener('click', async () => {
+      if (await borrarCotizacion(c, personas.find((p) => p.id === c.personaId), todosCasos)) location.hash = '#cotizaciones';
+    });
     $('#persona-nueva')?.addEventListener('click', async () => {
       leerCampos();
       const p = await personaNueva(personas);

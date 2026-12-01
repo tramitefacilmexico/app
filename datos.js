@@ -204,7 +204,11 @@ const DatosGoogle = (() => {
         return copiaProfunda(j.obj);
       } catch (e) { if (e.codigo === 'conflicto') await asegurar(true); throw e; }
     },
-    async borrar(col, id) { await api('borrar', { col, id }); cache[col] = cache[col].filter((x) => x.id !== id); },
+    async borrar(col, id) {
+      const j = await api('borrar', { col, id });
+      cache[col] = cache[col].filter((x) => x.id !== id);
+      (j.casos || []).forEach((k) => reemplazar('casos', k));
+    },
     async casoNuevo(datos) { return accionCaso('casoNuevo', datos); },
     async casoLink(id) { return accionCaso('casoLink', { id }); },
     async ajustes() { const c = await asegurar(); return { ...c.ajustes, rol: c.usuario.rol, usuario: c.usuario }; },
