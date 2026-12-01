@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfm-app-32';
+const VERSION_APP = 'tfm-app-33';
 // Prototipo TFM, etapa 0: CRM y cotizador. Pantallas; los datos van por Datos (datos.js).
 
 // Las mismas etapas del CRM de Odoo; «Perdido» allá es una marca aparte, aquí es una etapa más.
@@ -751,6 +751,49 @@ async function vistaCotizaciones(_, ajustes) {
   pinta();
 }
 
+/** Hoja del PDF de una cotización (se imprime; en Ajustes se muestra como vista previa). */
+function htmlPdf(c, persona, t, datosPago) {
+    const pago = String(datosPago || '').trim();
+    const vence = fechaLarga(sumarDias(c.fecha, c.vigenciaDias));
+    const nPers = c.renglones.reduce((s, r) => s + r.personas, 0);
+    return `
+    <div class="solo-imprimir pdf">
+      <div class="pdf-cab">
+        <div class="pdf-marca"><img class="marca-logo" src="logo.png" alt=""><div><b>Trámite Fácil México</b><span>Trámites de viaje y documentos</span></div></div>
+        <div class="pdf-folio"><small>Cotización</small><b>${h(c.folio)}</b></div>
+      </div>
+      <div class="pdf-datos">
+        <div class="pdf-dato"><small>Para</small><b>${h(persona?.nombre || '—')}</b>${[persona?.whatsapp, persona?.correo].filter(Boolean).map((x) => `<span>${h(x)}</span>`).join('')}</div>
+        <div class="pdf-dato"><small>Fecha</small><b>${fechaLarga(c.fecha)}</b></div>
+        <div class="pdf-dato"><small>Vigente hasta</small><b>${vence}</b></div>
+      </div>
+      <table class="pdf-tabla"><thead><tr><th>Trámite</th><th class="num">Personas</th><th class="num">Honorarios c/u</th><th>Pago oficial</th><th class="num">Importe</th></tr></thead><tbody>
+        ${c.renglones.map((r) => `<tr><td><b>${h(r.nombre)}</b>${r.extras.map((e) => `<small>+ ${h(e.nombre)}${e.cantidad > 1 ? ` (${e.cantidad})` : ''}: ${dinero(e.monto * e.cantidad)} c/u</small>`).join('')}</td>
+          <td class="num">${r.personas}</td><td class="num">${dinero(r.honorarios)}</td>
+          <td>${r.incluida ? 'Incluido' : r.oficial ? `${dinero(r.oficial, r.moneda)} c/u, aparte` : 'Por confirmar'}</td><td class="num">${dinero(subtotalRenglon(r))}</td></tr>`).join('')}
+      </tbody></table>
+      <div class="pdf-resumen">
+        <div class="pdf-pago">
+          <h3>Forma de pago</h3>
+          ${pago ? `<p>Honorarios por transferencia bancaria:</p><div class="pdf-pago-datos">${h(pago)}</div>` : '<p>Honorarios por transferencia bancaria. Te enviamos los datos al confirmar.</p>'}
+        </div>
+        <div class="pdf-totales">
+          <div><span>Honorarios (${nPers} ${nPers === 1 ? 'persona' : 'personas'})</span><span>${dinero(t.honorarios)}</span></div>
+          ${c.descuento ? `<div><span>Descuento</span><span>−${dinero(c.descuento)}</span></div>` : ''}
+          <div class="grande"><span>Total de honorarios</span><span>${dinero(t.total)}</span></div>
+          ${Object.entries(t.oficiales).map(([m, v]) => `<div class="oficial"><span>Pago oficial aparte (${m})</span><span>${dinero(v, m)}</span></div>`).join('')}
+        </div>
+      </div>
+      <ul class="pdf-condiciones">
+        <li>Los pagos oficiales se hacen directo a la autoridad correspondiente y no forman parte de nuestros honorarios.</li>
+        ${t.porConfirmar ? '<li>Hay una tarifa oficial por confirmar; te la decimos antes de que pagues.</li>' : ''}
+        <li>Precios en pesos mexicanos, válidos hasta el ${vence}.</li>
+      </ul>
+      <div class="pdf-pie"><b>Trámite Fácil México</b><span>WhatsApp +52 55 2690 6088</span><span>roxana.delgado@tramitefacilmexico.com</span></div>
+      ${Datos.modo === 'local' ? '<p class="pdf-prueba">Documento de prueba con datos ficticios.</p>' : ''}
+    </div>`;
+  }
+
 async function vistaCotizacion(idCrudo, ajustes) {
   const [id, query] = String(idCrudo).split('?');
   const puedePrecios = esAdmin(ajustes.rol);
@@ -861,47 +904,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
     conectar();
   };
 
-  const pdf = (c, persona, t) => {
-    const pago = String(ajustes.datosPago || '').trim();
-    const vence = fechaLarga(sumarDias(c.fecha, c.vigenciaDias));
-    const nPers = c.renglones.reduce((s, r) => s + r.personas, 0);
-    return `
-    <div class="solo-imprimir pdf">
-      <div class="pdf-cab">
-        <div class="pdf-marca"><img class="marca-logo" src="logo.png" alt=""><div><b>Trámite Fácil México</b><span>Trámites de viaje y documentos</span></div></div>
-        <div class="pdf-folio"><small>Cotización</small><b>${h(c.folio)}</b></div>
-      </div>
-      <div class="pdf-datos">
-        <div class="pdf-dato"><small>Para</small><b>${h(persona?.nombre || '—')}</b>${[persona?.whatsapp, persona?.correo].filter(Boolean).map((x) => `<span>${h(x)}</span>`).join('')}</div>
-        <div class="pdf-dato"><small>Fecha</small><b>${fechaLarga(c.fecha)}</b></div>
-        <div class="pdf-dato"><small>Vigente hasta</small><b>${vence}</b></div>
-      </div>
-      <table class="pdf-tabla"><thead><tr><th>Trámite</th><th class="num">Personas</th><th class="num">Honorarios c/u</th><th>Pago oficial</th><th class="num">Importe</th></tr></thead><tbody>
-        ${c.renglones.map((r) => `<tr><td><b>${h(r.nombre)}</b>${r.extras.map((e) => `<small>+ ${h(e.nombre)}${e.cantidad > 1 ? ` (${e.cantidad})` : ''}: ${dinero(e.monto * e.cantidad)} c/u</small>`).join('')}</td>
-          <td class="num">${r.personas}</td><td class="num">${dinero(r.honorarios)}</td>
-          <td>${r.incluida ? 'Incluido' : r.oficial ? `${dinero(r.oficial, r.moneda)} c/u, aparte` : 'Por confirmar'}</td><td class="num">${dinero(subtotalRenglon(r))}</td></tr>`).join('')}
-      </tbody></table>
-      <div class="pdf-resumen">
-        <div class="pdf-pago">
-          <h3>Forma de pago</h3>
-          ${pago ? `<p>Honorarios por transferencia bancaria:</p><div class="pdf-pago-datos">${h(pago)}</div>` : '<p>Honorarios por transferencia bancaria. Te enviamos los datos al confirmar.</p>'}
-        </div>
-        <div class="pdf-totales">
-          <div><span>Honorarios (${nPers} ${nPers === 1 ? 'persona' : 'personas'})</span><span>${dinero(t.honorarios)}</span></div>
-          ${c.descuento ? `<div><span>Descuento</span><span>−${dinero(c.descuento)}</span></div>` : ''}
-          <div class="grande"><span>Total de honorarios</span><span>${dinero(t.total)}</span></div>
-          ${Object.entries(t.oficiales).map(([m, v]) => `<div class="oficial"><span>Pago oficial aparte (${m})</span><span>${dinero(v, m)}</span></div>`).join('')}
-        </div>
-      </div>
-      <ul class="pdf-condiciones">
-        <li>Los pagos oficiales se hacen directo a la autoridad correspondiente y no forman parte de nuestros honorarios.</li>
-        ${t.porConfirmar ? '<li>Hay una tarifa oficial por confirmar; te la decimos antes de que pagues.</li>' : ''}
-        <li>Precios en pesos mexicanos, válidos hasta el ${vence}.</li>
-      </ul>
-      <div class="pdf-pie"><b>Trámite Fácil México</b><span>WhatsApp +52 55 2690 6088</span><span>roxana.delgado@tramitefacilmexico.com</span></div>
-      ${Datos.modo === 'local' ? '<p class="pdf-prueba">Documento de prueba con datos ficticios.</p>' : ''}
-    </div>`;
-  };
+  const pdf = (c, persona, t) => htmlPdf(c, persona, t, ajustes.datosPago);
 
   const leerCampos = () => {
     if (!editable) return;
@@ -1056,6 +1059,21 @@ async function vistaPrecios(_, ajustes) {
 }
 
 // ---------- Ajustes ----------
+/** Vista previa del PDF con una cotización ficticia y los datos para el pago escritos (aunque no estén guardados). */
+async function vistaPreviaPdf(datosPago, vigenciaDias) {
+  let tramites = [];
+  try { tramites = (await Datos.listar('tramites')).filter((t) => t.activo !== false); } catch (e) { /* sin catálogo: ejemplo fijo */ }
+  const t0 = tramites.find((t) => t.oficial > 0) || tramites[0] || { id: 'x', nombre: 'Visa de turista (ejemplo)', honorarios: 1500, oficial: 185, moneda: 'USD', incluida: false };
+  const c = { folio: 'COT-EJEMPLO', fecha: hoyISO(), vigenciaDias: vigenciaDias || 7, descuento: 0, renglones: [renglonDesdeTramite(t0, 2)] };
+  const persona = { nombre: 'Cliente de Ejemplo', whatsapp: '5500000000', correo: 'cliente@ejemplo.com' };
+  await abrirDialogo(`
+    <div class="dialogo-cab"><h2>Vista previa del PDF</h2><p>Cotización de ejemplo con datos ficticios${String(datosPago || '').trim() ? ' y los datos para el pago escritos' : '; sin datos para el pago sale el texto general'}.</p></div>
+    <div class="vista-pdf">${htmlPdf(c, persona, totales(c), datosPago).replace('class="solo-imprimir pdf"', 'class="pdf pdf-en-pantalla"')}</div>
+    <div class="dialogo-pie"><button class="boton primario" data-cerrar>Cerrar</button></div>`,
+  (dlg) => dlg.classList.add('dialogo-ancho'));
+  $('#dialogo').classList.remove('dialogo-ancho');
+}
+
 const pintaHist = (hist) => hist.slice(0, 100).map((x) => `<li><small>${new Date(x.fecha).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })} · ${h(x.quien)}</small>${h(x.que)}</li>`).join('') || '<li>Sin movimientos.</li>';
 
 async function vistaAjustes(_, ajustes) {
@@ -1083,6 +1101,7 @@ async function vistaAjustes(_, ajustes) {
         ${google ? '' : `<label class="campo"><span>Probar como</span><select id="a-rol">${ROLES_TFM.map((r) => `<option ${r === ajustes.rol ? 'selected' : ''}>${r}</option>`).join('')}</select></label>`}
         <label class="campo"><span>Vigencia (días)</span><input id="a-vig" type="number" min="1" value="${ajustes.vigenciaDias}" ${admin ? '' : 'disabled'}></label>
         <label class="campo ancho"><span>Datos para el pago (salen en el PDF de cada cotización)</span><textarea id="a-pago" rows="5" maxlength="600" placeholder="Banco, titular, CLABE y concepto" ${admin ? '' : 'disabled'}>${h(ajustes.datosPago || '')}</textarea></label>
+        <div class="ancho acciones"><button type="button" id="a-vista" class="boton">${ic('imprimir')} Vista previa del PDF</button></div>
         <p class="ancho tenue chico" style="margin:0">Rox (Roxana) e Iván pueden todo. Lisette y Amelia no cambian precios ni descuentos, ni borran prospectos.</p>
       </div>
     </section>`;
@@ -1155,6 +1174,7 @@ async function vistaAjustes(_, ajustes) {
 
   $('#a-rol')?.addEventListener('change', async (e) => { await Datos.guardarAjustes({ rol: e.target.value }); toast(`Ahora pruebas como ${e.target.value}`); render(); });
   $('#a-vig').addEventListener('change', async (e) => { await Datos.guardarAjustes({ vigenciaDias: Math.max(1, +e.target.value || 7) }); toast('Vigencia guardada'); });
+  $('#a-vista').addEventListener('click', () => vistaPreviaPdf($('#a-pago').value, +$('#a-vig').value || ajustes.vigenciaDias));
   $('#a-pago').addEventListener('change', async (e) => {
     try { await Datos.guardarAjustes({ datosPago: e.target.value.trim().slice(0, 600) }); toast('Datos para el pago guardados'); }
     catch (err) { toast(err.message, 'error'); }

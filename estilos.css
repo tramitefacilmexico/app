@@ -396,6 +396,12 @@ tr.guardado td { animation: destello 1.2s ease; }
 .plegable:not([open]) > summary { border-bottom: 0; }
 .historial-lista { padding-top: 1rem; max-height: 420px; overflow-y: auto; }
 
+/* Vista previa del PDF en Ajustes: la hoja carta a escala dentro del diálogo */
+.dialogo.dialogo-ancho { width: min(900px, 96vw); }
+.vista-pdf { background: #e9edf2; padding: 1rem; max-height: 70vh; overflow: auto; }
+.pdf.pdf-en-pantalla { display: flex; width: 215.9mm; max-width: 100%; min-height: 0; margin: 0 auto; box-shadow: 0 6px 24px rgba(0,0,0,.18); color-scheme: light; }
+@media (max-width: 700px) { .pdf.pdf-en-pantalla { padding: 6mm; } .pdf-en-pantalla .pdf-datos, .pdf-en-pantalla .pdf-resumen { display: block; } .pdf-en-pantalla .pdf-dato, .pdf-en-pantalla .pdf-totales { width: auto; margin-bottom: 8px; } .pdf-en-pantalla .pdf-tabla { font-size: 10px; } }
+
 /* ---------- Impresión (PDF de la cotización) ---------- */
 /* Margen 0 en @page: el navegador ya no imprime la dirección, la fecha ni el título en los bordes; el margen lo pone .pdf. */
 @media print {
