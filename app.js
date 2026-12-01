@@ -981,7 +981,7 @@ async function vistaAjustes(_, ajustes) {
     <div class="pagina-cab"><div><h1>Ajustes</h1><p>${google ? 'Conectado a la hoja de Google.' : 'Prototipo local: nada sale de este navegador.'}</p></div></div>
     <div class="columnas iguales" style="margin-bottom:1.2rem">
       <div class="pila">${google ? cuenta : preferencias}${conexion}</div>
-      <div class="pila">${google ? preferencias : ''}${respaldos}${operacion}${google && admin ? tarjetaImportarOdoo() : ''}${datosLocal}</div>
+      <div class="pila">${google ? preferencias : ''}${respaldos}${operacion}${google && admin ? tarjetaImportarOdoo() + tarjetaCorreos() : ''}${datosLocal}</div>
     </div>
     ${google && admin ? '<section class="tarjeta" id="usuarios" style="margin-bottom:1.2rem"><div class="vacio">Cargando cuentas…</div></section>' : ''}
     <section class="tarjeta">
@@ -1037,6 +1037,7 @@ async function vistaAjustes(_, ajustes) {
     });
   };
   conectarImportarOdoo();
+  conectarCorreos();
   $('#op-revisar')?.addEventListener('click', async (e) => {
     e.target.disabled = true; $('#op-resultado').innerHTML = '<p class="tenue chico" style="margin:0">Leyendo Operación…</p>';
     try { pintarOp(await Datos.importarOperacion(false), false); } catch (err) { $('#op-resultado').innerHTML = ''; toast(err.message, 'error'); } finally { e.target.disabled = false; }

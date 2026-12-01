@@ -185,3 +185,37 @@ function conectarImportarOdoo() {
     finally { entrada.disabled = false; entrada.value = ''; }
   });
 }
+
+// ---------- Correos de los formularios ya enviados ----------
+// Los formularios nuevos pasan el correo al prospecto solos; esto completa los que ya estaban enviados.
+function tarjetaCorreos() {
+  return `<section class="tarjeta">
+      <div class="tarjeta-cab"><h2>Correos de los formularios</h2></div>
+      <div class="tarjeta-cuerpo pila" style="gap:.6rem">
+        <p class="tenue chico" style="margin:0">Cuando un cliente envía su formulario, su correo pasa solo a su prospecto. Aquí se completan los de formularios enviados antes. No cambia un correo que ya exista.</p>
+        <div class="acciones"><button id="cf-revisar" class="boton">${ic('buscar')} Revisar</button></div>
+        <div id="cf-resultado"></div>
+      </div>
+    </section>`;
+}
+function conectarCorreos() {
+  const boton = $('#cf-revisar'); if (!boton) return;
+  const caja = $('#cf-resultado');
+  const resumen = (r, hecho) => `<ul class="chico" style="margin:.2rem 0;padding-left:1.1rem">
+      <li>Formularios enviados: <b>${r.formularios}</b></li>
+      <li>Prospectos ${hecho ? 'completados' : 'que se completarían'}: <b>${r.completar}</b></li>
+      <li>Ya tenían ese correo: ${r.yaTenian} · tienen otro (no se cambia): ${r.distintos} · sin prospecto claro: ${r.sinPersona} · formulario sin correo: ${r.sinCorreo}</li></ul>`;
+  boton.addEventListener('click', async () => {
+    boton.disabled = true; caja.innerHTML = '<p class="tenue chico" style="margin:0">Leyendo los formularios…</p>';
+    try {
+      const r = await Datos.correosFormularios(false);
+      caja.innerHTML = resumen(r, false) + (r.completar ? `<div class="acciones"><button id="cf-aplicar" class="boton primario">${ic('bajar')} Completar ${r.completar} correo(s)</button></div>` : '');
+      $('#cf-aplicar')?.addEventListener('click', async (e) => {
+        e.target.disabled = true;
+        try { caja.innerHTML = resumen(await Datos.correosFormularios(true), true); toast('Correos completados'); }
+        catch (err) { toast(err.message, 'error'); e.target.disabled = false; }
+      });
+    } catch (err) { caja.innerHTML = ''; toast(err.message, 'error'); }
+    finally { boton.disabled = false; }
+  });
+}
