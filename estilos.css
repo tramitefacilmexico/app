@@ -388,28 +388,55 @@ tr.guardado td { animation: destello 1.2s ease; }
 }
 
 /* ---------- Impresión (PDF de la cotización) ---------- */
+/* Margen 0 en @page: el navegador ya no imprime la dirección, la fecha ni el título en los bordes; el margen lo pone .pdf. */
 @media print {
-  @page { margin: 16mm; }
-  body { background: #fff; color: #111; font-size: 12px; }
-  .no-imprimir, .lateral, .barra, .tabbar, .toasts { display: none !important; }
+  @page { size: letter; margin: 0; }
+  html, body { background: #fff !important; color: #111; font-size: 12px; }
+  .no-imprimir, .lateral, .barra, .tabbar, .toasts, dialog { display: none !important; }
   .app { display: block; }
-  main { padding: 0; max-width: none; animation: none; }
+  main { padding: 0 !important; max-width: none; animation: none; }
   .solo-imprimir { display: block; }
+  .pdf.solo-imprimir { display: flex; }
   .pantalla { display: none !important; }
 }
-.pdf { font-size: 12px; color: #111; }
-.pdf-cab { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #1F3555; padding-bottom: 12px; margin-bottom: 18px; }
-.pdf-marca { display: flex; gap: 10px; align-items: center; }
-.pdf-marca .marca-logo { width: 84px; height: 84px; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.pdf-marca b { font-size: 16px; color: #1F3555; display: block; }
+/* alto mínimo de la hoja carta (menos un margen de seguridad) para que el pie quede abajo */
+.pdf { --m: #1F3555; --a: #2F5D8A; --v: #7EC64E; --l: #dde3ea; box-sizing: border-box; min-height: 268mm; display: none; flex-direction: column; padding: 14mm 15mm 10mm; font-size: 11.5px; line-height: 1.45; color: #1d2433; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pdf-cab { display: flex; justify-content: space-between; align-items: center; padding-bottom: 14px; margin-bottom: 18px; border-bottom: 2px solid var(--m); position: relative; }
+.pdf-cab::after { content: ''; position: absolute; left: 0; bottom: -5px; width: 90px; height: 3px; background: var(--v); }
+.pdf-marca { display: flex; gap: 12px; align-items: center; }
+.pdf-marca .marca-logo { width: 72px; height: 72px; padding: 0; object-fit: contain; }
+.pdf-marca b { font-size: 18px; color: var(--m); display: block; letter-spacing: -.01em; }
+.pdf-marca span { color: #5b6678; font-size: 11px; }
 .pdf-folio { text-align: right; }
-.pdf-folio b { font-size: 18px; color: #1F3555; display: block; }
-.pdf table th { background: #F2F5F9; color: #1F3555; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.pdf td, .pdf th { padding: 7px 8px; border-bottom: 1px solid #dde3ea; }
-.pdf-totales { margin: 14px 0 0 auto; width: 300px; }
-.pdf-totales div { display: flex; justify-content: space-between; padding: 3px 0; }
-.pdf-totales .grande { border-top: 2px solid #1F3555; margin-top: 4px; padding-top: 6px; font-size: 15px; font-weight: 700; color: #1F3555; }
-.pdf-nota { margin-top: 22px; color: #555; font-size: 11px; border-top: 1px solid #dde3ea; padding-top: 10px; }
+.pdf-folio small { display: block; text-transform: uppercase; letter-spacing: .14em; font-size: 10px; color: var(--a); font-weight: 700; }
+.pdf-folio b { display: block; font-size: 20px; color: var(--m); }
+.pdf-datos { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+.pdf-dato { background: #F4F7FB; border-radius: 8px; padding: 9px 12px; }
+.pdf-dato small { display: block; text-transform: uppercase; letter-spacing: .08em; font-size: 9px; color: #6b7686; font-weight: 700; }
+.pdf-dato b { display: block; font-size: 12.5px; color: var(--m); }
+.pdf-dato span { display: inline-block; margin-right: 10px; color: #4a5568; font-size: 10.5px; }
+.pdf-tabla { width: 100%; border-collapse: collapse; }
+.pdf-tabla th { background: var(--m); color: #fff; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; text-align: left; padding: 8px 10px; }
+.pdf-tabla th:first-child { border-radius: 6px 0 0 6px; } .pdf-tabla th:last-child { border-radius: 0 6px 6px 0; }
+.pdf-tabla td { padding: 9px 10px; border-bottom: 1px solid var(--l); vertical-align: top; }
+.pdf-tabla tbody tr:nth-child(even) td { background: #F8FAFC; }
+.pdf-tabla tr { break-inside: avoid; }
+.pdf-tabla td small { display: block; color: #5b6678; font-size: 10px; margin-top: 2px; }
+.pdf-tabla .num { text-align: right; white-space: nowrap; }
+.pdf-resumen { display: flex; gap: 18px; align-items: flex-start; margin-top: 16px; break-inside: avoid; }
+.pdf-pago { flex: 1; border: 1px solid var(--l); border-left: 4px solid var(--v); border-radius: 8px; padding: 10px 14px; }
+.pdf-pago h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--m); }
+.pdf-pago p { margin: 0 0 4px; color: #4a5568; }
+.pdf-pago-datos { white-space: pre-line; font-weight: 600; color: #1d2433; }
+.pdf-totales { width: 280px; flex: none; }
+.pdf-totales div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 2px; }
+.pdf-totales .grande { margin: 6px 0; padding: 10px 12px; border-radius: 8px; background: var(--m); color: #fff; font-size: 14px; font-weight: 700; }
+.pdf-totales .oficial { color: #4a5568; font-size: 10.5px; }
+.pdf-condiciones { margin: 18px 0 24px; padding: 0 0 0 16px; color: #5b6678; font-size: 10px; }
+.pdf-condiciones li { margin: 2px 0; }
+.pdf-pie { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--l); color: #5b6678; font-size: 10px; }
+.pdf-pie b { color: var(--m); }
+.pdf-prueba { text-align: center; color: #b42318; font-weight: 700; font-size: 10px; margin: 8px 0 0; }
 
 /* ---------- Etapa 1: acceso, carga y cuentas ---------- */
 .barra-carga { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 300; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .2s; }

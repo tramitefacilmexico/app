@@ -211,6 +211,15 @@ function mensajeWhatsApp(c, persona) {
   l.push(`Vigencia: hasta el ${fechaLarga(sumarDias(c.fecha, c.vigenciaDias))}.`, 'Pago por transferencia bancaria; te enviamos los datos al confirmar.');
   return l.join('\n');
 }
+/** Cotización enviada sin respuesta: aparece en Inicio a los N días del envío o del último seguimiento. */
+const DIAS_SIN_RESPUESTA = 2;
+const ultimoToque = (c) => (c.seguimientos || []).slice(-1)[0] || c.enviadaEl || c.fecha;
+function mensajeSeguimiento(c, persona) {
+  const nombre = (persona?.nombre || '').split(' ')[0];
+  const que = c.renglones.map((r) => r.nombre).join(', ');
+  return [`Hola${nombre ? ' ' + nombre : ''}, ¿cómo estás? Te escribo de Trámite Fácil México por la cotización ${c.folio}${que ? ` (${que})` : ''}.`,
+    `¿Tienes alguna duda o te ayudo a continuar? La cotización sigue vigente hasta el ${fechaLarga(sumarDias(c.fecha, c.vigenciaDias))}.`].join(' ');
+}
 const linkWhatsApp = (tel, texto) => `https://wa.me/52${String(tel || '').replace(/\D/g, '').slice(-10)}${texto ? '?text=' + encodeURIComponent(texto) : ''}`;
 
 // ---------- Marco: menú, título, rol ----------
@@ -294,7 +303,8 @@ async function vistaInicio(_, ajustes) {
   const pendientes = personas.filter((p) => p.siguiente && p.siguiente <= hoy && !CERRADOS_CRM.includes(p.estado)).sort((a, b) => a.siguiente.localeCompare(b.siguiente));
   const proximos = personas.filter((p) => p.siguiente && p.siguiente > hoy && p.siguiente <= sumarDias(hoy, 3) && !CERRADOS_CRM.includes(p.estado));
   const enviadas = cots.filter((c) => estadoEfectivo(c) === 'Enviada');
-  const porVencer = cots.filter((c) => estadoEfectivo(c) === 'Vencida' || (estadoEfectivo(c) === 'Enviada' && sumarDias(c.fecha, c.vigenciaDias) <= sumarDias(hoy, 2)));
+  const sinRespuesta = enviadas.filter((c) => ultimoToque(c) <= sumarDias(hoy, -DIAS_SIN_RESPUESTA)).sort((a, b) => ultimoToque(a).localeCompare(ultimoToque(b)));
+  const porVencer = cots.filter((c) => !sinRespuesta.includes(c) && (estadoEfectivo(c) === 'Vencida' || (estadoEfectivo(c) === 'Enviada' && sumarDias(c.fecha, c.vigenciaDias) <= sumarDias(hoy, 2))));
   const aceptadas = cots.filter((c) => estadoEfectivo(c) === 'Aceptada');
   const pagadasMes = cots.filter((c) => c.estado === 'Pagada' && (c.pagadaEl || c.fecha).slice(0, 7) === hoy.slice(0, 7));
   const persona = (id) => personas.find((p) => p.id === id);
@@ -305,7 +315,7 @@ async function vistaInicio(_, ajustes) {
   main().innerHTML = `
     <div class="pagina-cab">
       <div><h1>${saludo}</h1><p>${new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })} · ${pendientes.length ? `tienes <b>${pendientes.length}</b> seguimiento${pendientes.length > 1 ? 's' : ''} pendiente${pendientes.length > 1 ? 's' : ''}` : 'todo al día'}</p></div>
-      <div class="acciones"><a class="boton" href="#persona/nuevo">${ic('mas')} Nuevo prospecto</a></div>
+      <div class="acciones"><button class="boton" id="del-chatbot">${ic('chat')} Del chatbot</button><a class="boton" href="#persona/nuevo">${ic('mas')} Nuevo prospecto</a></div>
     </div>
     <div class="kpis">
       <a class="tarjeta kpi" href="#prospectos"><span class="kpi-icono tono-lila">${ic('personas')}</span><b>${personas.filter((p) => p.estado === 'Prospecto').length}</b><span>En «Prospecto»</span></a>
@@ -335,6 +345,18 @@ async function vistaInicio(_, ajustes) {
               </div></li>`).join('')}</ul>`
             : `<div class="vacio">${ic('check')}<div>Sin pendientes. Buen trabajo.</div></div>`}
         </section>
+        ${sinRespuesta.length ? `<section class="tarjeta">
+          <div class="tarjeta-cab"><h2>Cotizaciones sin respuesta</h2><span class="sub">Enviadas hace ${DIAS_SIN_RESPUESTA} días o más sin seguimiento</span></div>
+          <ul class="filas">${sinRespuesta.map((c) => { const p = persona(c.personaId); const n = (c.seguimientos || []).length; const msg = mensajeSeguimiento(c, p); return `
+            <li class="fila clic" data-ir="#cotizacion/${c.id}">${avatar(p?.nombre)}
+              <div class="fila-texto"><b>${h(c.folio)} · ${h(p?.nombre || '—')}</b><small>${c.enviadaEl ? `Enviada el ${fechaCorta(c.enviadaEl)}` : h(c.renglones.map((r) => r.nombre).join(', '))}${n ? ` · ${n} seguimiento${n > 1 ? 's' : ''}, el último ${fechaCorta(ultimoToque(c))}` : ''}${n >= 2 ? ' · ¿marcarlo como Perdido?' : ''}</small></div>
+              <div class="fila-dato"><b>${dinero(totales(c).total)}</b><small>vence ${fechaCorta(sumarDias(c.fecha, c.vigenciaDias))}</small></div>
+              <div class="acciones">
+                ${p?.whatsapp ? `<a class="boton chico primario" data-seguir="${c.id}" target="_blank" rel="noopener" href="${linkWhatsApp(p.whatsapp, msg)}" title="Abre WhatsApp con el mensaje escrito y lo anota como seguimiento">${ic('chat')} Escribir</a>`
+                  : `<button class="boton chico primario" data-seguir="${c.id}" data-copiar="${h(msg)}" title="Copia el mensaje y lo anota como seguimiento">${ic('copiar')} Copiar mensaje</button>`}
+                <button class="boton chico" data-seguir="${c.id}" data-solo="1" title="Ya le di seguimiento por otro medio">${ic('check')} Ya</button>
+              </div></li>`; }).join('')}</ul>
+        </section>` : ''}
         <section class="tarjeta">
           <div class="tarjeta-cab"><h2>Cotizaciones que piden atención</h2><span class="sub">Por vencer en 2 días o vencidas</span></div>
           ${porVencer.length ? `<ul class="filas">${porVencer.map((c) => { const p = persona(c.personaId); return `
@@ -359,6 +381,18 @@ async function vistaInicio(_, ajustes) {
       </div>
     </div>`;
   $$('[data-ir]').forEach((el) => el.addEventListener('click', (e) => { if (!e.target.closest('a,button')) location.hash = el.dataset.ir; }));
+  $('#del-chatbot')?.addEventListener('click', capturarChatbot);
+  $$('[data-seguir]').forEach((b) => b.addEventListener('click', async () => {
+    // el enlace de WhatsApp se abre solo (no se detiene); aquí se anota el seguimiento
+    if (b.dataset.copiar) { try { await navigator.clipboard.writeText(b.dataset.copiar); toast('Mensaje copiado'); } catch { toast('No se pudo copiar', 'error'); } }
+    try {
+      const c = await Datos.obtener('cotizaciones', b.dataset.seguir);
+      c.seguimientos = [...(c.seguimientos || []), hoyISO()];
+      await Datos.guardar('cotizaciones', c, `Seguimiento de ${c.folio}`);
+      if (b.dataset.solo) toast(`${c.folio}: seguimiento anotado`);
+      render();
+    } catch (e) { toast(e.message, 'error'); }
+  }));
   $$('[data-posponer]').forEach((b) => b.addEventListener('click', async () => {
     const p = await Datos.obtener('personas', b.dataset.posponer);
     p.siguiente = sumarDias(hoyISO(), 1);
@@ -383,6 +417,7 @@ async function vistaProspectos() {
       <div><h1>Prospectos</h1><p>${activos.length} activos · ${activos.filter((p) => p.siguiente && p.siguiente <= hoy).length} con seguimiento pendiente</p></div>
       <div class="acciones">
         <div class="segmentos" id="cambiar-vista"><button data-v="lista">${ic('lista')} Lista</button><button data-v="tablero">${ic('tablero')} Tablero</button></div>
+        <button class="boton" id="del-chatbot">${ic('chat')} Del chatbot</button>
         <a class="boton primario" href="#persona/nuevo">${ic('mas')} Nuevo prospecto</a>
       </div>
     </div>
@@ -451,6 +486,7 @@ async function vistaProspectos() {
       });
     });
   }
+  $('#del-chatbot').addEventListener('click', capturarChatbot);
   $('#buscar').addEventListener('input', (e) => { ui.crmTexto = e.target.value; pinta(); });
   $$('#filtro-estado button').forEach((b) => b.addEventListener('click', () => { ui.crmEstado = b.dataset.e; pinta(); }));
   $$('#cambiar-vista button').forEach((b) => b.addEventListener('click', () => { ui.crmVista = b.dataset.v; localStorage.setItem('tfm-ui-crm', ui.crmVista); pinta(); }));
@@ -577,6 +613,86 @@ async function personaNueva(personas) {
   if (ya && !(await confirmar({ titulo: '¿Crear otra persona?', texto: `Quedarán dos registros parecidos a ${ya.nombre}.`, boton: 'Crear otra' }))) return null;
   try { return await Datos.guardar('personas', { ...d, correo: '', estado: 'Prospecto', siguiente: hoyISO(), motivo: 'Primer contacto', notas: [], creado: hoyISO() }, `Creó prospecto ${d.nombre}`); }
   catch (e) { toast(e.message, 'error'); return null; }
+}
+
+// ---------- Lead del chatbot: pegar la conversación ----------
+const NUM_TFM = ['5526906088']; // el número de la página: nunca es el del cliente
+const TEMAS_CHAT = [
+  [/visa (americana|gringa|de (los )?(ee\.? ?uu|estados unidos|usa))|visa usa|\bb1\b|\bb2\b|embajada americana/, 'Visa americana'],
+  [/adelant\w* (la |mi )?cita|cita (mas|más) (pronto|cercana)/, 'Adelanto de cita'],
+  [/pasaporte/, 'Pasaporte mexicano'], [/china/, 'Visa China'], [/canad/, 'Canadá'], [/sentri/, 'SENTRI'],
+  [/global entry/, 'Global Entry'], [/apec/, 'APEC'], [/tailandia/, 'Tailandia'], [/egipto/, 'Egipto'],
+  [/vietnam/, 'Vietnam'], [/\bindia\b/, 'India'], [/reino unido|londres/, 'Reino Unido'],
+];
+/** Saca nombre, WhatsApp, correo y trámite de una conversación pegada. Lo que no encuentra queda vacío. */
+function leerConversacion(texto) {
+  const t = String(texto || '');
+  const correo = (t.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) || []).find((c) => !/tramitefacilmexico/i.test(c)) || '';
+  const tels = (t.match(/\+?\d[\d\s().-]{8,}\d/g) || []).map((x) => x.replace(/\D/g, ''))
+    .map((d) => (d.length === 10 ? d : (d.length === 12 && d.startsWith('52')) || (d.length === 13 && d.startsWith('521')) ? d.slice(-10) : ''))
+    .filter((d) => d && !NUM_TFM.includes(d));
+  const L = 'A-Za-zÁÉÍÓÚÜÑáéíóúüñ';
+  const m = t.match(new RegExp(`(?:me llamo|mi nombre es|nombre(?: completo)?[ \\t]*[:：]|soy)[ \\t]+([${L}]+(?:[ \\t]+[${L}]+){0,4})`, 'i'));
+  let nombre = '';
+  if (m) {
+    const corte = ['y', 'quiero', 'quisiera', 'necesito', 'me', 'mi', 'de', 'del', 'la', 'el', 'para', 'por', 'con', 'busco', 'tengo', 'estoy', 'es', 'les', 'hola', 'buen', 'buenas', 'buenos'];
+    const ps = m[1].split(/\s+/); const fin = []; for (const p of ps) { if (fin.length && corte.includes(p.toLowerCase())) break; fin.push(p); }
+    while (fin.length && corte.includes(fin[fin.length - 1].toLowerCase())) fin.pop();
+    // «soy» solo cuenta si sigue un nombre con mayúscula («soy de Puebla» o «soy mexicano» no)
+    if (fin.length && (!/^soy$/i.test(m[0].split(/\s/)[0]) || /^[A-ZÁÉÍÓÚÑ]/.test(fin[0])) && !corte.includes(fin[0].toLowerCase())) nombre = fin.map((p) => p[0].toUpperCase() + p.slice(1).toLowerCase()).join(' ');
+  }
+  const n = normal(t);
+  const temas = TEMAS_CHAT.filter(([re]) => re.test(n)).map(([, x]) => x);
+  return { nombre, whatsapp: tels[0] || '', correo, tramite: temas.slice(0, 2).join(', ') };
+}
+
+/** Diálogo «Lead del chatbot»: pegar, revisar y guardar. Si ya existe la persona, agrega la nota a su ficha. */
+async function capturarChatbot() {
+  const d = await abrirDialogo(`
+    <form class="dialogo-forma" id="f-chat">
+      <div class="dialogo-cab"><h2>Lead del chatbot</h2><p>Pega la conversación de TRAMI o los datos del lead. La app llena lo que encuentre; revísalo antes de guardar.</p></div>
+      <div class="dialogo-cuerpo pila" style="gap:.8rem">
+        <label class="campo"><span>Conversación</span><textarea name="texto" rows="6" placeholder="Pega aquí el chat completo"></textarea></label>
+        <div class="rejilla">
+          <label class="campo ancho"><span>Nombre</span><input name="nombre" maxlength="120" autocomplete="off" placeholder="Si no lo dijo, se guarda como «Chatbot: trámite»"></label>
+          <label class="campo"><span>WhatsApp</span><input name="whatsapp" inputmode="tel" autocomplete="off" placeholder="10 dígitos"></label>
+          <label class="campo"><span>Correo</span><input name="correo" type="email" autocomplete="off"></label>
+          <label class="campo ancho"><span>Trámite que pidió</span><input name="tramite" maxlength="80" autocomplete="off"></label>
+        </div>
+      </div>
+      <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button type="submit" class="boton primario">${ic('check')} Guardar</button></div>
+    </form>`,
+  (dlg, cerrar) => {
+    const f = $('#f-chat', dlg); const x = f.elements; const tocado = {};
+    ['nombre', 'whatsapp', 'correo', 'tramite'].forEach((k) => x[k].addEventListener('input', () => { tocado[k] = true; }));
+    x.texto.addEventListener('input', () => { const r = leerConversacion(x.texto.value); for (const k in r) if (!tocado[k]) x[k].value = r[k]; });
+    x.texto.focus();
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const w = x.whatsapp.value.replace(/\D/g, '').slice(-10); const c = x.correo.value.trim();
+      if (!w && !c) { toast('Sin WhatsApp ni correo no hay cómo contactarlo.', 'error'); x.whatsapp.focus(); return; }
+      if (w && w.length !== 10) { toast('El WhatsApp debe tener 10 dígitos.', 'error'); x.whatsapp.focus(); return; }
+      cerrar({ texto: x.texto.value, nombre: x.nombre.value.trim(), whatsapp: w, correo: c, tramite: x.tramite.value.trim() });
+    });
+  });
+  if (!d) return;
+  const hoy = hoyISO();
+  const resumen = d.texto.replace(/\s+/g, ' ').trim();
+  const nota = { fecha: hoy, texto: `Chatbot${d.tramite ? ` (${d.tramite})` : ''}: ${resumen ? (resumen.length > 700 ? resumen.slice(0, 700) + '…' : resumen) : 'dejó sus datos.'}` };
+  const motivo = `Contactar (chatbot${d.tramite ? `: ${d.tramite}` : ''})`;
+  try {
+    const personas = await Datos.listar('personas');
+    const ya = personas.find((p) => (d.whatsapp && String(p.whatsapp || '').replace(/\D/g, '').slice(-10) === d.whatsapp) || (d.correo && String(p.correo || '').toLowerCase() === d.correo.toLowerCase()));
+    if (ya && (await confirmar({ titulo: 'Ya está registrada', texto: `${ya.nombre} (${ya.estado}) tiene ese WhatsApp o correo. ¿Agregar la conversación como nota en su ficha?`, boton: 'Agregar nota' }))) {
+      const p = await Datos.obtener('personas', ya.id);
+      p.notas = [...(p.notas || []), nota];
+      if (p.estado === 'Prospecto') { p.siguiente = hoy; p.motivo = motivo; }
+      await Datos.guardar('personas', p, `Nota del chatbot en ${p.nombre}`); toast('Nota agregada'); location.hash = '#persona/' + p.id; render(); return;
+    }
+    if (ya && !(await confirmar({ titulo: '¿Crear otra persona?', texto: `Quedarán dos registros con el mismo contacto que ${ya.nombre}.`, boton: 'Crear otra' }))) return;
+    const g = await Datos.guardar('personas', { nombre: d.nombre || `Chatbot: ${d.tramite || 'sin nombre'}`, whatsapp: d.whatsapp, correo: d.correo, origen: 'Chatbot', estado: 'Prospecto', siguiente: hoy, motivo, notas: [nota], creado: hoy }, `Creó prospecto del chatbot ${d.nombre || d.whatsapp || d.correo}`);
+    toast('Prospecto creado con seguimiento para hoy'); location.hash = '#persona/' + g.id;
+  } catch (e) { toast(e.message, 'error'); }
 }
 
 // ---------- Cotizaciones ----------
@@ -743,26 +859,47 @@ async function vistaCotizacion(idCrudo, ajustes) {
     conectar();
   };
 
-  const pdf = (c, persona, t) => `
+  const pdf = (c, persona, t) => {
+    const pago = String(ajustes.datosPago || '').trim();
+    const vence = fechaLarga(sumarDias(c.fecha, c.vigenciaDias));
+    const nPers = c.renglones.reduce((s, r) => s + r.personas, 0);
+    return `
     <div class="solo-imprimir pdf">
       <div class="pdf-cab">
-        <div class="pdf-marca"><img class="marca-logo" src="logo.png" alt=""><div><b>Trámite Fácil México</b><span>Cotización de servicios</span></div></div>
-        <div class="pdf-folio"><b>${h(c.folio)}</b>${fechaLarga(c.fecha)}<br>Vigente hasta el ${fechaLarga(sumarDias(c.fecha, c.vigenciaDias))}</div>
+        <div class="pdf-marca"><img class="marca-logo" src="logo.png" alt=""><div><b>Trámite Fácil México</b><span>Trámites de viaje y documentos</span></div></div>
+        <div class="pdf-folio"><small>Cotización</small><b>${h(c.folio)}</b></div>
       </div>
-      <p><b>Para:</b> ${h(persona?.nombre || '—')}${persona?.correo ? ` · ${h(persona.correo)}` : ''}${persona?.whatsapp ? ` · ${h(persona.whatsapp)}` : ''}</p>
-      <table><thead><tr><th>Trámite</th><th class="num">Personas</th><th class="num">Honorarios c/u</th><th>Pago oficial</th><th class="num">Importe</th></tr></thead><tbody>
-        ${c.renglones.map((r) => `<tr><td><b>${h(r.nombre)}</b>${r.extras.map((e) => `<br><small>+ ${h(e.nombre)}${e.cantidad > 1 ? ` (${e.cantidad})` : ''}: ${dinero(e.monto * e.cantidad)} c/u</small>`).join('')}</td>
+      <div class="pdf-datos">
+        <div class="pdf-dato"><small>Para</small><b>${h(persona?.nombre || '—')}</b>${[persona?.whatsapp, persona?.correo].filter(Boolean).map((x) => `<span>${h(x)}</span>`).join('')}</div>
+        <div class="pdf-dato"><small>Fecha</small><b>${fechaLarga(c.fecha)}</b></div>
+        <div class="pdf-dato"><small>Vigente hasta</small><b>${vence}</b></div>
+      </div>
+      <table class="pdf-tabla"><thead><tr><th>Trámite</th><th class="num">Personas</th><th class="num">Honorarios c/u</th><th>Pago oficial</th><th class="num">Importe</th></tr></thead><tbody>
+        ${c.renglones.map((r) => `<tr><td><b>${h(r.nombre)}</b>${r.extras.map((e) => `<small>+ ${h(e.nombre)}${e.cantidad > 1 ? ` (${e.cantidad})` : ''}: ${dinero(e.monto * e.cantidad)} c/u</small>`).join('')}</td>
           <td class="num">${r.personas}</td><td class="num">${dinero(r.honorarios)}</td>
           <td>${r.incluida ? 'Incluido' : r.oficial ? `${dinero(r.oficial, r.moneda)} c/u, aparte` : 'Por confirmar'}</td><td class="num">${dinero(subtotalRenglon(r))}</td></tr>`).join('')}
       </tbody></table>
-      <div class="pdf-totales">
-        <div><span>Honorarios</span><span>${dinero(t.honorarios)}</span></div>
-        ${c.descuento ? `<div><span>Descuento</span><span>−${dinero(c.descuento)}</span></div>` : ''}
-        <div class="grande"><span>Total de honorarios</span><span>${dinero(t.total)}</span></div>
-        ${Object.entries(t.oficiales).map(([m, v]) => `<div><span>Pago oficial aparte (${m})</span><span>${dinero(v, m)}</span></div>`).join('')}
+      <div class="pdf-resumen">
+        <div class="pdf-pago">
+          <h3>Forma de pago</h3>
+          ${pago ? `<p>Honorarios por transferencia bancaria:</p><div class="pdf-pago-datos">${h(pago)}</div>` : '<p>Honorarios por transferencia bancaria. Te enviamos los datos al confirmar.</p>'}
+        </div>
+        <div class="pdf-totales">
+          <div><span>Honorarios (${nPers} ${nPers === 1 ? 'persona' : 'personas'})</span><span>${dinero(t.honorarios)}</span></div>
+          ${c.descuento ? `<div><span>Descuento</span><span>−${dinero(c.descuento)}</span></div>` : ''}
+          <div class="grande"><span>Total de honorarios</span><span>${dinero(t.total)}</span></div>
+          ${Object.entries(t.oficiales).map(([m, v]) => `<div class="oficial"><span>Pago oficial aparte (${m})</span><span>${dinero(v, m)}</span></div>`).join('')}
+        </div>
       </div>
-      <div class="pdf-nota">Los pagos oficiales se hacen directo a la autoridad correspondiente. Pago de honorarios por transferencia bancaria; los datos se envían al confirmar.<br><b>Documento de prueba con datos ficticios.</b></div>
+      <ul class="pdf-condiciones">
+        <li>Los pagos oficiales se hacen directo a la autoridad correspondiente y no forman parte de nuestros honorarios.</li>
+        ${t.porConfirmar ? '<li>Hay una tarifa oficial por confirmar; te la decimos antes de que pagues.</li>' : ''}
+        <li>Precios en pesos mexicanos, válidos hasta el ${vence}.</li>
+      </ul>
+      <div class="pdf-pie"><b>Trámite Fácil México</b><span>WhatsApp +52 55 2690 6088</span><span>roxana.delgado@tramitefacilmexico.com</span></div>
+      ${Datos.modo === 'local' ? '<p class="pdf-prueba">Documento de prueba con datos ficticios.</p>' : ''}
     </div>`;
+  };
 
   const leerCampos = () => {
     if (!editable) return;
@@ -791,7 +928,13 @@ async function vistaCotizacion(idCrudo, ajustes) {
   };
 
   function conectar() {
-    $('#imprimir')?.addEventListener('click', () => window.print());
+    $('#imprimir')?.addEventListener('click', () => {
+      // El título es el nombre del archivo PDF que propone el navegador.
+      const antes = document.title;
+      document.title = `Cotización ${c.folio} ${personas.find((p) => p.id === c.personaId)?.nombre || ''}`.trim();
+      addEventListener('afterprint', () => { document.title = antes; }, { once: true });
+      window.print();
+    });
     $('#borrar-cot')?.addEventListener('click', async () => {
       if (await borrarCotizacion(c, personas.find((p) => p.id === c.personaId), todosCasos)) location.hash = '#cotizaciones';
     });
@@ -934,6 +1077,7 @@ async function vistaAjustes(_, ajustes) {
       <div class="tarjeta-cuerpo rejilla">
         ${google ? '' : `<label class="campo"><span>Probar como</span><select id="a-rol">${ROLES_TFM.map((r) => `<option ${r === ajustes.rol ? 'selected' : ''}>${r}</option>`).join('')}</select></label>`}
         <label class="campo"><span>Vigencia de cotizaciones (días)</span><input id="a-vig" type="number" min="1" value="${ajustes.vigenciaDias}" ${admin ? '' : 'disabled'}></label>
+        <label class="campo ancho"><span>Datos para el pago (salen en el PDF de cada cotización)</span><textarea id="a-pago" rows="4" maxlength="600" placeholder="Banco, titular, CLABE y concepto" ${admin ? '' : 'disabled'}>${h(ajustes.datosPago || '')}</textarea></label>
         <p class="ancho tenue chico" style="margin:0">Rox (Roxana) e Iván pueden todo. Lisette y Amelia no cambian precios ni descuentos, ni borran prospectos.</p>
       </div>
     </section>`;
@@ -1006,6 +1150,10 @@ async function vistaAjustes(_, ajustes) {
 
   $('#a-rol')?.addEventListener('change', async (e) => { await Datos.guardarAjustes({ rol: e.target.value }); toast(`Ahora pruebas como ${e.target.value}`); render(); });
   $('#a-vig').addEventListener('change', async (e) => { await Datos.guardarAjustes({ vigenciaDias: Math.max(1, +e.target.value || 7) }); toast('Vigencia guardada'); });
+  $('#a-pago').addEventListener('change', async (e) => {
+    try { await Datos.guardarAjustes({ datosPago: e.target.value.trim().slice(0, 600) }); toast('Datos para el pago guardados'); }
+    catch (err) { toast(err.message, 'error'); }
+  });
   $('#exportar')?.addEventListener('click', async () => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await Datos.exportar()], { type: 'application/json' }));
     a.download = `respaldo-app-tfm-${hoyISO()}.json`; a.click(); toast('Respaldo descargado');
