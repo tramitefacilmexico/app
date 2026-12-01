@@ -1,5 +1,5 @@
 // Permite instalar el prototipo y abrirlo sin conexión. Cambia VERSION al modificar archivos.
-const VERSION = 'tfm-app-19';
+const VERSION = 'tfm-app-20';
 const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'semilla.js', 'datos.js', 'app.js', 'config.js', 'casos.js', 'documentos.js', 'operacion.js', 'manifest.webmanifest', 'icono.svg'];
 // Al instalar una versión nueva se baja todo sin la copia del navegador (GitHub Pages la guarda ~10 min).
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ARCHIVOS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));

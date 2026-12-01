@@ -279,13 +279,14 @@ async function vistaTramites(_, ajustes) {
   };
   const pinta = () => {
     const filas = r.filas || [];
-    $('#tabla-tram').innerHTML = filas.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Persona</th><th>Estatus</th><th>Notas</th><th>Caso</th></tr></thead><tbody>
+    $('#tabla-tram').innerHTML = filas.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Persona</th><th>Estatus</th><th>ID / correo</th><th>Notas</th><th>Caso</th></tr></thead><tbody>
       ${filas.map((t, i) => { const k = t.caso && casoDe(t.caso.id); return `<tr>
         <td><label style="display:inline-flex;gap:.4rem;align-items:center;cursor:pointer"><input type="checkbox" data-marca="${i}" ${marcadas.has(llaveT(t)) ? 'checked' : ''} style="width:auto"><b>${h(t.nombre)}</b></label><br><small class="tenue">${h(t.pais)}${t.grupo ? ' · grupo ' + h(t.grupo) : ''}</small>
           <div class="acciones" style="margin-top:.3rem;flex-wrap:wrap">${r.admin ? `<button class="boton chico peligro" data-borra="${i}" title="Borrar de Trámites">${ic('basura')}</button>` : ''}${t.carpeta ? `<a class="boton chico fantasma" href="${h(urlSegura(t.carpeta))}" target="_blank" rel="noopener">Carpeta</a>` : ''}${r.admin && t.carpeta ? `<button class="boton chico fantasma" data-revc="${i}" title="Quita las carpetas que ya no existen">Revisar carpetas</button>` : ''}${t.gl ? `<button class="boton chico fantasma" data-gl="${i}">Link del grupo</button>` : ''}</div>
           ${r.admin && (t.pago || t.monto) ? `<small class="tenue">Pago: ${h(t.pago || '')} ${t.monto ? '$' + h(t.monto) : ''}</small>` : ''}${t.aut ? `<br><small class="tenue">${h(t.aut)}</small>` : ''}</td>
         <td><select data-est="${i}" style="width:auto">${ESTATUS_OP.concat(ESTATUS_OP.includes(t.estatus) ? [] : [t.estatus]).map((e) => `<option ${e === t.estatus ? 'selected' : ''}>${h(e)}</option>`).join('')}</select></td>
-        <td><textarea data-notas="${i}" rows="2" style="min-width:14rem">${h(t.notas || '')}</textarea></td>
+        <td class="ancha"><input type="text" data-idc="${i}" value="${h(t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo" autocomplete="off" style="min-width:11rem"></td>
+        <td class="ancha"><textarea data-notas="${i}" rows="2" style="min-width:14rem">${h(t.notas || '')}</textarea></td>
         <td>${k ? `<a href="#caso/${h(k.id)}">${h(k.id)}</a><br><small class="tenue">${h(k.estado === 'Abierto' ? pasoDe(k).que : k.estado)}</small>` : t.caso ? `<small class="tenue">${h(t.caso.id)} (Operación)</small>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div>
       ${r.paginas > 1 ? `<div class="acciones" style="padding:.8rem;justify-content:center"><button class="boton chico" id="t-ant" ${r.pagina <= 1 ? 'disabled' : ''}>Anterior</button><span class="tenue chico">Página ${r.pagina} de ${r.paginas} · ${r.total} personas</span><button class="boton chico" id="t-sig" ${r.pagina >= r.paginas ? 'disabled' : ''}>Siguiente</button></div>` : ''}`
@@ -303,6 +304,7 @@ async function vistaTramites(_, ajustes) {
     };
     $$('#tabla-tram [data-est]').forEach((s) => s.addEventListener('change', () => guardar(r.filas[s.dataset.est], 'estatus', s.value, s)));
     $$('#tabla-tram [data-notas]').forEach((a) => a.addEventListener('blur', () => guardar(r.filas[a.dataset.notas], 'notas', a.value.trim(), a)));
+    $$('#tabla-tram [data-idc]').forEach((c) => c.addEventListener('blur', () => guardar(r.filas[c.dataset.idc], 'id', c.value.trim(), c)));
     $$('#tabla-tram [data-borra]').forEach((b) => b.addEventListener('click', async () => {
       const t = r.filas[b.dataset.borra];
       if (!(await confirmarLista({ titulo: `¿Borrar a ${t.nombre} de Trámites?`, lineas: [`${t.pais}${t.estatus ? ' · ' + t.estatus : ''}`], nota: 'Se borra su fila de Trámites (queda en «Borrados» para recuperarla) y su carpeta de Drive va a la papelera si está vacía y no la usa nadie más.', boton: 'Borrar', peligro: true }))) return;

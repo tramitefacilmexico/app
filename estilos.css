@@ -362,6 +362,8 @@ tr.guardado td { animation: destello 1.2s ease; }
   .tabla-movil tr { display: grid; grid-template-columns: 1fr auto; gap: .25rem .8rem; padding: .8rem 1rem; border-bottom: 1px solid var(--linea); }
   .tabla-movil td { padding: 0; border: 0; }
   .tabla-movil td.ocultar-movil { display: none; }
+  .tabla-movil td.ancha { grid-column: 1 / -1; }
+  .tabla-movil td.ancha > * { width: 100%; }
   .renglon { grid-template-columns: 1fr auto; }
   .renglon > .quitar-celda { grid-row: 1; grid-column: 2; justify-self: end; }
   .renglon-sub { grid-column: 1 / -1; text-align: left; }
