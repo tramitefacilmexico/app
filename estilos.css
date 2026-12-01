@@ -100,6 +100,9 @@ main { padding: 1.8rem 2rem 4rem; max-width: 1280px; width: 100%; margin: 0 auto
 .pila { display: flex; flex-direction: column; gap: 1.1rem; }
 .columnas { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 1.2rem; align-items: start; }
 .columnas.iguales { grid-template-columns: 1fr 1fr; }
+.rejilla.crear-links { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; }
+.tabla-links td:last-child { width: 1%; }
+.tabla-links td .acciones { flex-wrap: nowrap; }
 .pegajoso { position: sticky; top: 84px; }
 
 /* ---------- KPIs ---------- */
@@ -352,7 +355,11 @@ tr.guardado td { animation: destello 1.2s ease; }
   .buscador kbd, #barra-nueva span { display: none; }
   main { padding: 1.1rem 1rem 6rem; }
   h1 { font-size: 1.35rem; }
-  .rejilla, .rejilla.tres, .columnas.iguales { grid-template-columns: 1fr; }
+  .rejilla, .rejilla.tres, .columnas.iguales, .rejilla.crear-links { grid-template-columns: 1fr; }
+  .tabla-links td:last-child { width: auto; }
+  .tabla-links tr { grid-template-columns: minmax(0, 1fr) auto; }
+  .tabla-links .pildora { white-space: normal; }
+  .tabla-links td .acciones { flex-wrap: wrap; justify-content: flex-start !important; }
   .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; background: var(--superficie); border-top: 1px solid var(--linea); padding: .35rem .3rem calc(.35rem + env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px rgba(16,30,54,.08); }
   .tabbar a { display: flex; flex-direction: column; align-items: center; gap: .15rem; font-size: .66rem; font-weight: 600; color: var(--tenue); padding: .3rem 0; border-radius: 10px; }
   .tabbar a.activo { color: var(--azul); }
