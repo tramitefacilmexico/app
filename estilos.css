@@ -40,7 +40,7 @@ h3 { font-size: .8rem; margin: 0 0 .6rem; color: var(--tenue); text-transform: u
 .app { display: grid; grid-template-columns: var(--ancho-lateral) 1fr; min-height: 100vh; }
 .lateral { position: sticky; top: 0; height: 100vh; background: var(--marino); color: #cfd8e6; display: flex; flex-direction: column; padding: 1.1rem .8rem; gap: 1.2rem; }
 .marca { display: flex; align-items: center; gap: .7rem; padding: .2rem .5rem; color: #fff; }
-.marca-logo { width: 38px; height: 38px; border-radius: 11px; background: linear-gradient(135deg, var(--verde), #4fa23a); color: var(--marino); font-weight: 800; font-size: .8rem; display: grid; place-items: center; letter-spacing: .02em; box-shadow: inset 0 -2px 0 rgba(0,0,0,.12); }
+.marca-logo { width: 50px; height: 50px; border-radius: 12px; background: #fff; object-fit: contain; padding: 2px; flex: none; }
 .marca-texto { display: flex; flex-direction: column; line-height: 1.2; }
 .marca-texto b { font-size: .92rem; color: #fff; }
 .marca-texto small { color: #93a6c2; font-size: .74rem; }
@@ -400,7 +400,7 @@ tr.guardado td { animation: destello 1.2s ease; }
 .pdf { font-size: 12px; color: #111; }
 .pdf-cab { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #1F3555; padding-bottom: 12px; margin-bottom: 18px; }
 .pdf-marca { display: flex; gap: 10px; align-items: center; }
-.pdf-marca .marca-logo { width: 42px; height: 42px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pdf-marca .marca-logo { width: 84px; height: 84px; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pdf-marca b { font-size: 16px; color: #1F3555; display: block; }
 .pdf-folio { text-align: right; }
 .pdf-folio b { font-size: 18px; color: #1F3555; display: block; }
@@ -424,7 +424,7 @@ body.sin-sesion .app, body.sin-sesion .tabbar { display: none; }
 .acceso-tarjeta h1 { font-size: 1.35rem; }
 .acceso-tarjeta p { margin: 0; }
 .acceso-marca { display: flex; gap: .75rem; align-items: center; margin-bottom: .4rem; }
-.acceso-marca .marca-logo { width: 46px; height: 46px; font-size: .9rem; border-radius: 13px; }
+.acceso-marca .marca-logo { width: 96px; height: 96px; border-radius: 14px; }
 .acceso-marca b { display: block; font-size: 1.05rem; color: var(--texto); }
 .acceso-marca small { color: var(--tenue); }
 .acceso-error { background: var(--rojo-bg); color: var(--rojo); padding: .6rem .8rem; border-radius: 10px; font-size: .86rem; margin: 0; }

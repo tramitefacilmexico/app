@@ -669,7 +669,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
   const pdf = (c, persona, t) => `
     <div class="solo-imprimir pdf">
       <div class="pdf-cab">
-        <div class="pdf-marca"><span class="marca-logo">TFM</span><div><b>Trámite Fácil México</b><span>Cotización de servicios</span></div></div>
+        <div class="pdf-marca"><img class="marca-logo" src="logo.png" alt=""><div><b>Trámite Fácil México</b><span>Cotización de servicios</span></div></div>
         <div class="pdf-folio"><b>${h(c.folio)}</b>${fechaLarga(c.fecha)}<br>Vigente hasta el ${fechaLarga(sumarDias(c.fecha, c.vigenciaDias))}</div>
       </div>
       <p><b>Para:</b> ${h(persona?.nombre || '—')}${persona?.correo ? ` · ${h(persona.correo)}` : ''}${persona?.whatsapp ? ` · ${h(persona.whatsapp)}` : ''}</p>
@@ -1019,7 +1019,7 @@ async function vistaAcceso(pestana) {
   const caja = $('#acceso'); caja.hidden = false;
   const marco = (cuerpo) => {
     caja.innerHTML = `<div class="acceso-tarjeta">
-      <div class="acceso-marca"><span class="marca-logo">TFM</span><div><b>Trámite Fácil México</b><small>Prospectos y cotizaciones</small></div></div>
+      <div class="acceso-marca"><img class="marca-logo" src="logo.png" alt=""><div><b>Trámite Fácil México</b><small>Prospectos y cotizaciones</small></div></div>
       ${cuerpo}
       <button class="enlace" id="ir-local">Usar el prototipo local (datos ficticios)</button>
     </div>`;
