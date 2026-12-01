@@ -161,12 +161,12 @@ async function vistaLinks(_, ajustes) {
         if (p.filaTramites) lineas.push('su fila en Trámites' + (p.tramitesConDatos ? ', CON sus pagos y notas' : ''));
         if (p.avance) lineas.push(`un formulario A MEDIAS${p.avance.nombre ? ` (con datos de «${p.avance.nombre}»)` : ''}: se pierde lo que ya escribieron`);
         if (p.casoPanel) lineas.push(`su caso del panel de China integral (${p.pedido}), con su historial y sus eventos del calendario`);
-        if (p.casosTableros && p.casosTableros.length) lineas.push(`sus casos de tableros: ${p.casosTableros.join(', ')}, con su historial`);
+        if (p.casosTableros && p.casosTableros.length) lineas.push(`sus casos: ${p.casosTableros.join(', ')}, con su historial`);
         const nota = (p.panelCompartido ? `El caso del panel ${p.pedido} se queda porque otras personas del mismo pedido siguen en el sistema.\n` : '')
           + (p.esPrueba ? '' : '⚠ NO parece una prueba: el nombre no empieza con «Prueba». Verifica que sea la persona correcta.\n') + 'Lo de las hojas NO se puede deshacer; solo la carpeta de Drive se recupera.';
         if (!(await confirmarLista({ titulo: `Borrar definitivamente a ${p.nombre} (${p.pais}${p.pedido ? ', ' + p.pedido : ''})`, lineas, nota, boton: 'Borrar', peligro: true }))) return;
         r = await Datos.operacion('opBorraPersona', l.token, true);
-        r.msg = `Borrado: ${r.nombre}${r.drive ? ' · carpeta a la papelera' : ''}${r.tramites ? ' · Trámites' : ''}${r.casos ? ` · ${r.casos} caso(s) de tableros` : ''}` + (r.fallos && r.fallos.length ? `. No se pudo: ${r.fallos.join('; ')}` : '');
+        r.msg = `Borrado: ${r.nombre}${r.drive ? ' · carpeta a la papelera' : ''}${r.tramites ? ' · Trámites' : ''}${r.casos ? ` · ${r.casos} caso(s)` : ''}` + (r.fallos && r.fallos.length ? `. No se pudo: ${r.fallos.join('; ')}` : '');
       }
       if (!r) return;
       if (r.ok === false) throw new Error(r.error || 'No se pudo.');
@@ -1079,7 +1079,7 @@ async function vistaFicha(token) {
       const p = await lPerfil();
       const bloque = (t, html) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem"><b>${t}</b>${html}</section>`;
       c.innerHTML = bloque('Trámites', p.tramites.length ? tablaAdm(['País', 'Estatus', 'Notas'], p.tramites.map((t) => `<tr><td>${h(t.pais)}${t.grupo ? ` <small class="tenue">grupo ${h(t.grupo)}</small>` : ''}</td><td>${h(t.estatus)}</td><td class="chico">${h(t.notas)}</td></tr>`)) : '<p class="tenue chico">Sin filas en Trámites.</p>')
-        + bloque('Casos', p.casos.length ? p.casos.map((k) => `<div style="padding:.4rem 0;border-bottom:1px solid var(--linea)"><b>${h(k.tablero)}</b> <small class="tenue">${h(k.id)}${k.tipo ? ' · ' + h(k.tipo) : ''}${k.creado ? ' · creado ' + h(k.creado) : ''}</small><div class="chico">${h(k.paso)}${k.resultado ? ' · ' + h(k.resultado) : ''}</div>${(k.citas || []).length ? `<div class="chico tenue">${k.citas.map(h).join(' · ')}</div>` : ''}${k.notas ? `<div class="chico tenue">${h(k.notas)}</div>` : ''}</div>`).join('') : '<p class="tenue chico">Sin casos en los tableros.</p>')
+        + bloque('Casos', p.casos.length ? p.casos.map((k) => `<div style="padding:.4rem 0;border-bottom:1px solid var(--linea)"><b>${h(k.tablero)}</b> <small class="tenue">${k.app ? `<a href="#caso/${h(k.id)}">${h(k.id)}</a>` : h(k.id)}${k.tipo ? ' · ' + h(k.tipo) : ''}${k.creado ? ' · creado ' + h(k.creado) : ''}</small><div class="chico">${h(k.paso)}${k.resultado ? ' · ' + h(k.resultado) : ''}</div>${(k.citas || []).length ? `<div class="chico tenue">${k.citas.map(h).join(' · ')}</div>` : ''}${k.notas ? `<div class="chico tenue">${h(k.notas)}</div>` : ''}</div>`).join('') : '<p class="tenue chico">Sin casos.</p>')
         + bloque('Links', p.links.length ? tablaAdm(['Trámite', 'Creado', 'Estado', 'Formulario'], p.links.map((l) => `<tr><td>${h(l.pais)}${l.tipo ? ' · ' + h(l.tipo) : ''}</td><td>${h(l.creado)}</td><td>${pildoraEstadoLink(l.estado || '—')}</td><td>${l.formulario ? (l.token === token ? 'Esta ficha' : `<a href="#ficha/${h(l.token)}">Ver ficha</a>`) : '<small class="tenue">Sin enviar</small>'}</td></tr>`)) : '<p class="tenue chico">Sin links.</p>')
         + bloque('Carpetas de Drive', (p.carpetas.length || p.posibles.length) ? `<div class="acciones" style="flex-wrap:wrap;margin-top:.4rem">${p.carpetas.map((k) => `<a class="boton chico" href="${h(urlSegura(k.url))}" target="_blank" rel="noopener">${h(k.etiqueta || 'Carpeta')}</a>`).join('')}${p.posibles.map((k) => `<a class="boton chico fantasma" href="${h(urlSegura(k.url))}" target="_blank" rel="noopener" title="Encontrada por nombre, sin vincular">Sin vincular · ${h(k.etiqueta)}</a>`).join('')}</div>` : '<p class="tenue chico">Sin carpetas.</p>');
     },

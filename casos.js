@@ -73,6 +73,7 @@ function siguientePaso(c) {
   let j = i + 1;
   while (j < pasos.length && ((nombrePaso(pasos[j].clave) === 'dhl' && f.dhl !== 'Sí') || (nombrePaso(pasos[j].clave) === 'prepara' && tipoCaso(c) === 'Renovación'))) j++;
   if (n === 'seguimiento') { if (f.resultado === 'Negada') return -1; if (f.resultado !== 'Aprobada') return i; }
+  if (f.formRecibido && j < pasos.length && ['requisitos', 'form'].includes(nombrePaso(pasos[j].clave)) && idx('4_revisa') >= 0) return idx('4_revisa'); // el formulario ya había llegado
   return j < pasos.length ? j : -1;
 }
 function faltaParaAvanzar(c) {
@@ -164,7 +165,7 @@ async function vistaCasos(_, ajustes) {
   main().innerHTML = `
     <div class="pagina-cab">
       <div><h1>Casos</h1><p>${abiertos.length} abiertos · ${abiertos.filter(atrasado).length} atrasados · ${abiertos.filter((c) => esMio(pasoDe(c).resp, yo)).length} te tocan a ti (${h(yo)})</p></div>
-      <div class="acciones"><a class="boton" href="#flujos">${ic('lista')} Pasos por trámite</a></div>
+      <div class="acciones"><a class="boton" href="#flujos">${ic('lista')} Pasos por trámite</a><button class="boton primario" id="caso-nuevo">${ic('mas')} Nuevo caso</button></div>
     </div>
     <div class="herramientas">
       <div class="campo-busqueda">${ic('buscar')}<input id="buscar" type="search" placeholder="Cliente, caso o folio" value="${h(ui.casoTexto)}"></div>
@@ -185,14 +186,43 @@ async function vistaCasos(_, ajustes) {
         <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="paso-num">${c.paso + 1}/${c.pasos.length}</span> ${h(pasoDe(c).que)}` : `<span class="tenue">${h(c.estado)}</span>`}</td>
         <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="pildora ${esMio(pasoDe(c).resp, yo) ? 'mio' : ''}">${h(pasoDe(c).resp)}</span>` : ''}</td>
         <td>${pildoraLimite(c)}</td></tr>`).join('')}
-      </tbody></table></div>` : `<div class="vacio">${ic('check')}<div>${casos.length ? 'Nada con este filtro.' : 'Todavía no hay casos. Nacen solos al registrar el pago de una cotización.'}</div></div>`;
+      </tbody></table></div>` : `<div class="vacio">${ic('check')}<div>${casos.length ? 'Nada con este filtro.' : 'Todavía no hay casos. Nacen al registrar el pago de una cotización, cuando un cliente envía su formulario o con «Nuevo caso».'}</div></div>`;
     $$('#tabla-casos tr[data-ir]').forEach((tr) => tr.addEventListener('click', () => (location.hash = tr.dataset.ir)));
   };
+  $('#caso-nuevo').addEventListener('click', nuevoCaso);
   $('#buscar').addEventListener('input', (e) => { ui.casoTexto = e.target.value; pinta(); });
   $('#f-tramite').addEventListener('change', (e) => { ui.casoTramite = e.target.value; pinta(); });
   $$('#filtro button').forEach((b) => b.addEventListener('click', () => { ui.casoFiltro = b.dataset.e; pinta(); }));
   pinta();
 }
+
+// ---------- Nuevo caso a mano ----------
+async function nuevoCaso() {
+  const flujos = (await Datos.listar('flujos')).filter((x) => x.activo !== false && (x.pasos || []).length).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const d = await abrirDialogo(`
+    <form class="dialogo-forma" id="f-caso">
+      <div class="dialogo-cab"><h2>Nuevo caso</h2><p>Para un cliente que no viene de una cotización.</p></div>
+      <div class="dialogo-cuerpo pila" style="gap:.8rem">
+        <label class="campo"><span>Trámite</span><select name="tramiteId" required><option value="">Elige…</option>${flujos.map((x) => `<option value="${h(x.id)}">${h(x.nombre)}</option>`).join('')}</select></label>
+        <label class="campo"><span>Nombre del cliente</span><input name="cliente" required maxlength="120" autocomplete="off"></label>
+        <label class="campo"><span>WhatsApp (opcional)</span><input name="whatsapp" type="tel" maxlength="40" autocomplete="off"></label>
+        <label class="casilla"><input type="checkbox" name="yaEnvio"> El cliente ya envió su formulario (empieza en la revisión)</label>
+      </div>
+      <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button type="submit" class="boton primario">Crear caso</button></div>
+    </form>`,
+  (dlg, cerrar) => { $('#f-caso', dlg).addEventListener('submit', (e) => { e.preventDefault(); const x = e.target.elements; cerrar({ tramiteId: x.tramiteId.value, cliente: x.cliente.value.trim(), whatsapp: x.whatsapp.value.trim(), yaEnvio: x.yaEnvio.checked }); }); });
+  if (!d || !d.cliente) return;
+  try {
+    toast('Creando el caso…');
+    let r = await Datos.casoNuevo(d);
+    if (r.repetido) {
+      if (!(await confirmar({ titulo: 'Ya hay un caso abierto', texto: `${d.cliente} ya tiene el caso ${r.repetido} de ese trámite. ¿Crear otro?`, boton: 'Crear otro' }))) { location.hash = `#caso/${r.repetido}`; return; }
+      r = await Datos.casoNuevo({ ...d, repetir: true });
+    }
+    toast(`Caso ${r.id} creado`); location.hash = `#caso/${r.id}`;
+  } catch (e) { toast(e.message, 'error'); }
+}
+const SIN_FORMULARIO_PROPIO = ['visa-china-i', 'adelanto-cita']; // no tienen link desde el caso
 
 // ---------- Un caso ----------
 async function vistaCaso(id, ajustes) {
@@ -246,7 +276,8 @@ async function vistaCaso(id, ajustes) {
                 <label class="campo"><span>Link del formulario del cliente</span><span class="con-boton"><input data-campo="formLink" type="url" inputmode="url" placeholder="https://…" value="${h(c.datos.formLink || '')}">${enlaceForm ? `<a class="boton icono" target="_blank" rel="noopener" href="${h(enlaceForm)}" title="Abrir el formulario">${ic('posponer')}</a>` : ''}</span></label>
                 <label class="campo"><span>Carpeta de Drive del cliente</span><span class="con-boton"><input data-campo="carpeta" type="url" inputmode="url" placeholder="https://drive.google.com/…" value="${h(c.datos.carpeta || '')}">${enlaceCarpeta ? `<a class="boton icono" target="_blank" rel="noopener" href="${h(enlaceCarpeta)}" title="Abrir la carpeta">${ic('posponer')}</a>` : ''}</span></label>
               </div>
-              <p class="tenue chico" style="margin:0">El link se sigue creando en Operación («Crear link») y los archivos caen en Drive, como hoy. Pegado aquí, sale en los mensajes donde va {link}.${(c.datos.formLink && !enlaceForm) || (c.datos.carpeta && !enlaceCarpeta) ? ' <b class="rojo">Revisa: el link debe empezar con https://</b>' : ''}</p>
+              ${abierto && !c.datos.formLink && !SIN_FORMULARIO_PROPIO.includes(c.tramiteId) ? `<div><button type="button" class="boton primario" id="crear-link">${ic('enviar')} Crear link del formulario</button></div>` : ''}
+              <p class="tenue chico" style="margin:0">Al crear el link se hacen también su carpeta de Drive y su fila en Trámites. El link sale en los mensajes donde va {link}.${(c.datos.formLink && !enlaceForm) || (c.datos.carpeta && !enlaceCarpeta) ? ' <b class="rojo">Revisa: el link debe empezar con https://</b>' : ''}</p>
               ${av.docs.length ? `<ul class="docs">${av.docs.map((d, i) => { const e = av.est[d.doc] || 'Falta'; return `<li>
                 <div class="doc-texto"><b>${h(d.doc)}</b>${!d.obligatorio ? ' <span class="pildora">Opcional</span>' : ''}${d.depende ? ' <span class="pildora">Según sus respuestas</span>' : ''}${d.nota ? `<small>${h(d.nota)}</small>` : ''}</div>
                 <div class="segmentos doc-estado" data-doc="${i}">${ESTADOS_DOC.map((x) => `<button type="button" data-e="${x}" class="${x === e ? 'activo' : ''} ${x === 'Recibido' ? 'ok' : ''}">${x}</button>`).join('')}</div></li>`; }).join('')}</ul>`
@@ -302,18 +333,30 @@ async function vistaCaso(id, ajustes) {
       leerCampos(); const d = documentosDelCaso(c)[+g.dataset.doc];
       c.datos.docs = { ...(c.datos.docs || {}), [d.doc]: b.dataset.e }; sucio = true; pinta();
     }));
+    $('#crear-link')?.addEventListener('click', async (e) => {
+      const boton = e.currentTarget;
+      if (!(await confirmar({ titulo: 'Crear link del formulario', texto: `Se crea el link de ${c.cliente}, su carpeta de Drive y su fila en Trámites.`, boton: 'Crear link' }))) return;
+      boton.disabled = true;
+      try {
+        leerCampos(); if (sucio) await guardar(`Datos del caso ${c.id}`);
+        toast('Creando el link…');
+        await Datos.casoLink(c.id); c = await Datos.obtener('casos', c.id);
+        toast('Link creado'); pinta();
+      } catch (err) { boton.disabled = false; toast(err.message, 'error'); }
+    });
     $('#guardar-datos').addEventListener('click', async () => { leerCampos(); await guardar(`Datos del caso ${c.id}`); toast('Datos guardados'); pinta(); });
     $('#copiar')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#msg').textContent); toast('Mensaje copiado'); } catch { toast('Selecciona el texto y cópialo', 'error'); } });
     $('#avanzar')?.addEventListener('click', async () => {
       leerCampos();
       const falta = faltaParaAvanzar(c); if (falta) { pinta(falta[0]); toast(falta[1], 'error'); return; }
-      const p = pasoDe(c); const sig = siguientePaso(c); const ahora = new Date().toISOString();
+      const p = pasoDe(c); const sig = siguientePaso(c); const ahora = new Date().toISOString(); const antes = c.paso;
       anotar(`Hecho: ${p.que}`);
+      if (nombrePaso(p.clave) === 'faltantes') delete c.datos.docsOk; // vuelve a revisión: se contesta otra vez
       if (sig === -1) { c.estado = 'Terminado'; c.cerrado = ahora; anotar('Caso terminado'); }
       else if (sig === c.paso) { c.inicioPaso = ahora; }
       else { c.pila.push(c.paso); c.paso = sig; c.inicioPaso = ahora; }
       await guardar(`${c.id}: ${sig === -1 ? 'terminado' : `paso ${c.paso + 1}`}`);
-      toast(sig === -1 ? 'Caso terminado' : sig === c.paso ? 'Anotado; sigue en seguimiento' : `Siguiente: ${pasoDe(c).que}`); pinta();
+      toast(sig === -1 ? 'Caso terminado' : sig === antes ? 'Anotado; sigue en seguimiento' : `Siguiente: ${pasoDe(c).que}`); pinta();
     });
     $('#regresar')?.addEventListener('click', async () => {
       if (!(await confirmar({ titulo: '¿Regresar un paso?', texto: `Vuelve a «${c.pasos[c.pila[c.pila.length - 1]].que}».`, boton: 'Regresar' }))) return;

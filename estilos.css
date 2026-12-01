@@ -318,6 +318,8 @@ tr.guardado td { animation: destello 1.2s ease; }
 .dialogo-cab { padding: 1.1rem 1.3rem .3rem; }
 .dialogo-cab p { margin: .35rem 0 0; color: var(--texto-2); }
 .dialogo-cuerpo { padding: .8rem 1.3rem; }
+.casilla { display: flex; gap: .5rem; align-items: center; }
+.casilla input { width: auto; }
 .dialogo-pie { display: flex; justify-content: flex-end; gap: .5rem; padding: .9rem 1.3rem 1.1rem; }
 .selector-lista { list-style: none; margin: .6rem 0 0; padding: 0; max-height: 46vh; overflow: auto; border: 1px solid var(--linea); border-radius: 10px; }
 .selector-lista li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .6rem .8rem; cursor: pointer; border-bottom: 1px solid var(--linea); }

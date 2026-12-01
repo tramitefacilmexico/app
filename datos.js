@@ -41,6 +41,8 @@ const DatosLocal = (() => {
   return {
     modo: 'local',
     async operacion() { throw new Error('Las pantallas de Operación solo funcionan conectado a Google (Ajustes → Conexión).'); },
+    async casoNuevo() { throw new Error('Crear un caso a mano solo funciona conectado a Google (Ajustes → Conexión).'); },
+    async casoLink() { throw new Error('Crear el link solo funciona conectado a Google (Ajustes → Conexión).'); },
     async sesion() { return { usuario: { nombre: db.ajustes.rol, rol: db.ajustes.rol, simulado: true } }; },
     async listar(col) { return copiaProfunda(db[col] || []); },
     async obtener(col, id) { const x = (db[col] || []).find((o) => o.id === id); return x ? copiaProfunda(x) : null; },
@@ -146,6 +148,17 @@ const DatosGoogle = (() => {
     guardarCopiasOp();
   }
 
+  /** «Nuevo caso» y «Crear link»: el servidor cambia casos, Links y Trámites y devuelve todo al día. */
+  async function accionCaso(accion, datos) {
+    await asegurar();
+    generacionOp++; enVuelo.clear();
+    try {
+      const j = await api(accion, datos);
+      if (cache) ['personas', 'casos'].forEach((k) => { if (j[k]) cache[k] = j[k]; });
+      return j;
+    } finally { generacionOp++; olvidarAfectadas(accion); }
+  }
+
   const VIGENCIA_TODO = 60000; // pasado esto se muestra lo guardado y se pide lo nuevo detrás
   let refrescando = null;
   function pedirTodo(silencioso) {
@@ -185,12 +198,15 @@ const DatosGoogle = (() => {
       try {
         const j = await api('guardar', { col, obj, descripcion });
         reemplazar(col, j.obj);
+        if (col === 'casos') { generacionOp++; enVuelo.clear(); olvidarAfectadas('guardarCaso'); }
         (j.casos || []).forEach((k) => reemplazar('casos', k));
         cache.historial.unshift({ fecha: new Date().toISOString(), quien: cache.usuario.nombre, que: descripcion || `Guardó ${col} ${j.obj.id}` });
         return copiaProfunda(j.obj);
       } catch (e) { if (e.codigo === 'conflicto') await asegurar(true); throw e; }
     },
     async borrar(col, id) { await api('borrar', { col, id }); cache[col] = cache[col].filter((x) => x.id !== id); },
+    async casoNuevo(datos) { return accionCaso('casoNuevo', datos); },
+    async casoLink(id) { return accionCaso('casoLink', { id }); },
     async ajustes() { const c = await asegurar(); return { ...c.ajustes, rol: c.usuario.rol, usuario: c.usuario }; },
     async guardarAjustes(a) { const j = await api('guardarAjustes', { ajustes: a }); cache.ajustes = j.ajustes; },
     async historial(completo) { if (completo) return (await api('historial', { limite: 100 })).historial; return copiaProfunda((await asegurar()).historial); },
