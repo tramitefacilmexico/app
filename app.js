@@ -1,6 +1,7 @@
 // Prototipo TFM, etapa 0: CRM y cotizador. Pantallas; los datos van por Datos (datos.js).
 
 const ESTADOS_CRM = ['Nuevo', 'Contactado', 'Cotizado', 'Ganado', 'Perdido'];
+const nombreEstado = (e) => (e === 'Ganado' ? 'Cliente' : e); // se guarda «Ganado»; en pantalla se llama «Cliente»
 const ESTADOS_COT = ['Borrador', 'Enviada', 'Aceptada', 'Pagada', 'Vencida'];
 const ORIGENES = ['Chatbot', 'WhatsApp', 'Sitio (pedido)', 'Recomendación', 'Redes sociales', 'Otro'];
 const MONEDAS = ['MXN', 'USD', 'CAD'];
@@ -73,7 +74,7 @@ function avatar(nombre, tam = '') {
   let n = 0; for (const c of String(nombre)) n = (n * 31 + c.charCodeAt(0)) >>> 0;
   return `<span class="avatar ${tam}" style="background:${COLORES_AVATAR[n % COLORES_AVATAR.length]}">${h(ini)}</span>`;
 }
-const etiqueta = (estado) => `<span class="etq etq-${h(estado).toLowerCase()}">${h(estado)}</span>`;
+const etiqueta = (estado) => `<span class="etq etq-${h(estado).toLowerCase()}">${h(nombreEstado(estado))}</span>`;
 function pildoraSeguimiento(p) {
   if (!p.siguiente) return '<span class="tenue chico">Sin seguimiento</span>';
   const d = difDias(p.siguiente);
@@ -317,8 +318,8 @@ async function vistaInicio(_, ajustes) {
         <section class="tarjeta">
           <div class="tarjeta-cab"><h2>Embudo</h2><span class="sub">${personas.length} prospectos</span></div>
           <div class="tarjeta-cuerpo">
-            <div class="embudo">${ESTADOS_CRM.map((e) => { const n = personas.filter((p) => p.estado === e).length; return n ? `<i style="width:${(n / total) * 100}%;background:${COLOR_ESTADO[e]}" title="${e}: ${n}"></i>` : ''; }).join('')}</div>
-            <div class="leyenda">${ESTADOS_CRM.map((e) => `<span><i style="background:${COLOR_ESTADO[e]}"></i>${e} <b>${personas.filter((p) => p.estado === e).length}</b></span>`).join('')}</div>
+            <div class="embudo">${ESTADOS_CRM.map((e) => { const n = personas.filter((p) => p.estado === e).length; return n ? `<i style="width:${(n / total) * 100}%;background:${COLOR_ESTADO[e]}" title="${nombreEstado(e)}: ${n}"></i>` : ''; }).join('')}</div>
+            <div class="leyenda">${ESTADOS_CRM.map((e) => `<span><i style="background:${COLOR_ESTADO[e]}"></i>${nombreEstado(e)} <b>${personas.filter((p) => p.estado === e).length}</b></span>`).join('')}</div>
           </div>
         </section>
         <section class="tarjeta">
@@ -357,7 +358,7 @@ async function vistaProspectos() {
     </div>
     <div class="herramientas">
       <div class="campo-busqueda">${ic('buscar')}<input id="buscar" type="search" placeholder="Nombre, WhatsApp o correo" value="${h(ui.crmTexto)}"></div>
-      <div class="segmentos" id="filtro-estado">${['Activos', ...ESTADOS_CRM, 'Todos'].map((e) => `<button data-e="${e}">${e} <small>${conteo(e)}</small></button>`).join('')}</div>
+      <div class="segmentos" id="filtro-estado">${['Activos', ...ESTADOS_CRM, 'Todos'].map((e) => `<button data-e="${e}">${nombreEstado(e)} <small>${conteo(e)}</small></button>`).join('')}</div>
     </div>
     <div id="contenido-crm"></div>`;
 
@@ -406,7 +407,7 @@ async function vistaProspectos() {
         const p = personas.find((x) => x.id === arrastrado); const estado = col.dataset.estado;
         if (!p || p.estado === estado) return;
         p.estado = estado; if (['Ganado', 'Perdido'].includes(estado)) { p.siguiente = ''; p.motivo = ''; }
-        await Datos.guardar('personas', p, `${p.nombre} pasó a ${estado}`); toast(`${p.nombre.split(' ')[0]} → ${estado}`); pinta();
+        await Datos.guardar('personas', p, `${p.nombre} pasó a ${nombreEstado(estado)}`); toast(`${p.nombre.split(" ")[0]} → ${nombreEstado(estado)}`); pinta();
       });
     });
   }
@@ -432,7 +433,7 @@ async function vistaPersona(id, ajustes) {
         <label class="campo"><span>WhatsApp</span><input name="whatsapp" inputmode="tel" pattern="[0-9 ]{10,14}" value="${h(p.whatsapp)}" placeholder="10 dígitos"></label>
         <label class="campo"><span>Correo</span><input name="correo" type="email" value="${h(p.correo)}" placeholder="nombre@correo.com"></label>
         <label class="campo"><span>Origen</span><select name="origen">${ORIGENES.map((o) => `<option ${o === p.origen ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
-        <label class="campo"><span>Estado</span><select name="estado">${ESTADOS_CRM.map((o) => `<option ${o === p.estado ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
+        <label class="campo"><span>Estado</span><select name="estado">${ESTADOS_CRM.map((o) => `<option value="${o}" ${o === p.estado ? 'selected' : ''}>${nombreEstado(o)}</option>`).join('')}</select></label>
         <label class="campo"><span>Siguiente seguimiento</span><input name="siguiente" type="date" value="${h(p.siguiente)}"></label>
         <label class="campo"><span>Motivo</span><input name="motivo" value="${h(p.motivo)}" placeholder="Qué hay que hacer"></label>
         <div id="duplicado" class="ancho aviso-linea tono-ambar" hidden></div>
@@ -470,7 +471,7 @@ async function vistaPersona(id, ajustes) {
                   <span class="pildora">${ic('origen')}${h(p.origen)}</span>
                   <span class="pildora">${ic('calendario')}Desde ${fechaCorta(p.creado)}</span>
                 </div></div></div>
-            <div class="etapas">${ESTADOS_CRM.map((e, i) => `<button data-etapa="${e}" class="${e === p.estado ? 'actual' : ''} ${i < idx && p.estado !== 'Perdido' && e !== 'Perdido' ? 'pasada' : ''} ${e === 'Perdido' ? 'perdido' : ''}">${e}</button>`).join('')}</div>
+            <div class="etapas">${ESTADOS_CRM.map((e, i) => `<button data-etapa="${e}" class="${e === p.estado ? 'actual' : ''} ${i < idx && p.estado !== 'Perdido' && e !== 'Perdido' ? 'pasada' : ''} ${e === 'Perdido' ? 'perdido' : ''}">${nombreEstado(e)}</button>`).join('')}</div>
           </section>
           ${formulario}
         </div>
@@ -503,7 +504,7 @@ async function vistaPersona(id, ajustes) {
   $$('[data-etapa]').forEach((b) => b.addEventListener('click', async () => {
     const estado = b.dataset.etapa; if (estado === p.estado) return;
     p.estado = estado; if (['Ganado', 'Perdido'].includes(estado)) { p.siguiente = ''; p.motivo = ''; }
-    await Datos.guardar('personas', p, `${p.nombre} pasó a ${estado}`); toast(`Estado: ${estado}`); render();
+    await Datos.guardar('personas', p, `${p.nombre} pasó a ${nombreEstado(estado)}`); toast(`Estado: ${nombreEstado(estado)}`); render();
   }));
   $('#borrar')?.addEventListener('click', async () => {
     if (cots.length) { toast('Tiene cotizaciones: márcalo como Perdido en lugar de borrarlo.', 'error'); return; }
@@ -515,6 +516,27 @@ async function vistaPersona(id, ajustes) {
     p.notas.push({ fecha: hoyISO(), texto: e.target.texto.value.trim() });
     await Datos.guardar('personas', p, `Nota en ${p.nombre}`); toast('Nota agregada'); render();
   });
+}
+
+// ---------- Persona nueva desde una cotización (todavía no ha mandado nada) ----------
+async function personaNueva(personas) {
+  const d = await abrirDialogo(`
+    <form class="dialogo-forma" id="f-pn">
+      <div class="dialogo-cab"><h2>Persona nueva</h2><p>Se guarda en Prospectos y queda elegida en la cotización.</p></div>
+      <div class="dialogo-cuerpo pila" style="gap:.8rem">
+        <label class="campo"><span>Nombre</span><input name="nombre" required maxlength="120" autocomplete="off"></label>
+        <label class="campo"><span>WhatsApp (opcional)</span><input name="whatsapp" inputmode="tel" pattern="[0-9 ]{10,14}" title="10 dígitos" autocomplete="off"></label>
+        <label class="campo"><span>Origen</span><select name="origen">${ORIGENES.map((o) => `<option ${o === 'WhatsApp' ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
+      </div>
+      <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button type="submit" class="boton primario">Guardar</button></div>
+    </form>`,
+  (dlg, cerrar) => { $('[name=nombre]', dlg).focus(); $('#f-pn', dlg).addEventListener('submit', (e) => { e.preventDefault(); const x = e.target.elements; if (x.nombre.value.trim()) cerrar({ nombre: x.nombre.value.trim(), whatsapp: x.whatsapp.value.replace(/\D/g, ''), origen: x.origen.value }); }); });
+  if (!d) return null;
+  const ya = personas.find((p) => (d.whatsapp && String(p.whatsapp || '').replace(/\D/g, '') === d.whatsapp) || normal(p.nombre) === normal(d.nombre));
+  if (ya && (await confirmar({ titulo: 'Ya está registrada', texto: `Existe ${ya.nombre} con ese nombre o WhatsApp. ¿Usar ese registro?`, boton: 'Usar ese registro' }))) return ya;
+  if (ya && !(await confirmar({ titulo: '¿Crear otra persona?', texto: `Quedarán dos registros parecidos a ${ya.nombre}.`, boton: 'Crear otra' }))) return null;
+  try { return await Datos.guardar('personas', { ...d, correo: '', estado: 'Nuevo', siguiente: hoyISO(), motivo: 'Primer contacto', notas: [], creado: hoyISO() }, `Creó prospecto ${d.nombre}`); }
+  catch (e) { toast(e.message, 'error'); return null; }
 }
 
 // ---------- Cotizaciones ----------
@@ -531,7 +553,7 @@ async function vistaCotizaciones() {
     </div>
     <div class="herramientas">
       <div class="campo-busqueda">${ic('buscar')}<input id="buscar" type="search" placeholder="Folio, persona o trámite" value="${h(ui.cotTexto)}"></div>
-      <div class="segmentos" id="filtro">${['Abiertas', ...ESTADOS_COT, 'Todas'].map((e) => `<button data-e="${e}">${e} <small>${conteo(e)}</small></button>`).join('')}</div>
+      <div class="segmentos" id="filtro">${['Abiertas', ...ESTADOS_COT, 'Todas'].map((e) => `<button data-e="${e}">${nombreEstado(e)} <small>${conteo(e)}</small></button>`).join('')}</div>
     </div>
     <section class="tarjeta" id="tabla-cot"></section>`;
   const pinta = () => {
@@ -603,7 +625,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
           <section class="tarjeta">
             <div class="tarjeta-cab"><h2>Cliente y vigencia</h2>${editable ? '' : `<span class="sub">${ic('candado')}</span>`}</div>
             <div class="tarjeta-cuerpo rejilla tres">
-              <label class="campo"><span>Persona</span><select id="c-persona" ${dis}><option value="">Elige a la persona…</option>${personas.filter((p) => p.estado !== 'Perdido' || p.id === c.personaId).map((p) => `<option value="${p.id}" ${p.id === c.personaId ? 'selected' : ''}>${h(p.nombre)}</option>`).join('')}</select></label>
+              <div class="pila" style="gap:.35rem"><label class="campo"><span>Persona</span><select id="c-persona" ${dis}><option value="">Elige a la persona…</option>${personas.filter((p) => p.estado !== 'Perdido' || p.id === c.personaId).map((p) => `<option value="${p.id}" ${p.id === c.personaId ? 'selected' : ''}>${h(p.nombre)}</option>`).join('')}</select></label>${editable ? `<div><button type="button" class="boton chico fantasma" id="persona-nueva">${ic('mas')} Persona nueva</button></div>` : ''}</div>
               <label class="campo"><span>Fecha</span><input type="date" id="c-fecha" value="${h(c.fecha)}" ${dis}></label>
               <label class="campo"><span>Vigencia (días)</span><input type="number" min="1" id="c-vig" value="${c.vigenciaDias}" ${dis}></label>
             </div>
@@ -704,7 +726,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
     const p = personas.find((x) => x.id === c.personaId); if (!p) return;
     const orden = ESTADOS_CRM.indexOf(p.estado);
     const nuevo = estado === 'Enviada' && orden < 2 ? 'Cotizado' : (estado === 'Aceptada' || estado === 'Pagada') && p.estado !== 'Ganado' ? 'Ganado' : null;
-    if (nuevo) { p.estado = nuevo; if (nuevo === 'Ganado') { p.siguiente = ''; p.motivo = ''; } await Datos.guardar('personas', p, `${p.nombre} pasó a ${nuevo} (por ${c.folio})`); }
+    if (nuevo) { p.estado = nuevo; if (nuevo === 'Ganado') { p.siguiente = ''; p.motivo = ''; } await Datos.guardar('personas', p, `${p.nombre} pasó a ${nombreEstado(nuevo)} (por ${c.folio})`); }
   }
   const tomarPrecios = () => {
     c.renglones = c.renglones.map((r) => { const tt = tramites.find((x) => x.id === r.tramiteId); if (!tt) return r;
@@ -714,6 +736,13 @@ async function vistaCotizacion(idCrudo, ajustes) {
 
   function conectar() {
     $('#imprimir')?.addEventListener('click', () => window.print());
+    $('#persona-nueva')?.addEventListener('click', async () => {
+      leerCampos();
+      const p = await personaNueva(personas);
+      if (!p) return;
+      if (!personas.some((x) => x.id === p.id)) personas.push(p);
+      c.personaId = p.id; pinta(); toast(`Cotización para ${p.nombre}`);
+    });
     ['#c-persona', '#c-fecha', '#c-vig', '#c-desc'].forEach((s) => $(s)?.addEventListener('change', () => { leerCampos(); pinta(); }));
     $('#agregar')?.addEventListener('click', async () => {
       leerCampos();
@@ -1107,7 +1136,7 @@ async function abrirPaleta() {
     ...MENU.map(([r, t, i]) => ({ g: 'Ir a', t, i, ir: '#' + r })),
   ];
   const datos = [
-    ...personas.map((p) => ({ g: 'Prospectos', t: p.nombre, sub: p.estado, av: p.nombre, ir: '#persona/' + p.id, busca: [p.nombre, p.whatsapp, p.correo].join(' ') })),
+    ...personas.map((p) => ({ g: 'Prospectos', t: p.nombre, sub: nombreEstado(p.estado), av: p.nombre, ir: '#persona/' + p.id, busca: [p.nombre, p.whatsapp, p.correo].join(' ') })),
     ...(await Datos.listar('casos')).map((k) => ({ g: 'Casos', t: `${k.id} · ${k.cliente}`, sub: k.estado === 'Abierto' ? `${k.tramite} · paso ${k.paso + 1}` : k.estado, i: 'maletin', ir: '#caso/' + k.id, busca: [k.id, k.cliente, k.tramite, k.folio].join(' ') })),
     ...cots.map((c) => { const p = personas.find((x) => x.id === c.personaId); return { g: 'Cotizaciones', t: `${c.folio} · ${p?.nombre || ''}`, sub: estadoEfectivo(c), i: 'cotizacion', ir: '#cotizacion/' + c.id, busca: [c.folio, p?.nombre, ...c.renglones.map((r) => r.nombre)].join(' ') }; }),
   ];

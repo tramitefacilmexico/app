@@ -130,7 +130,7 @@ function misNombres(ajustes) {
 const tocaA = (resp, nombres) => nombres.some((n) => esMio(resp, n));
 function resumirCaso(c) { c.pasoActual = c.estado === 'Abierto' ? pasoDe(c).que : c.estado; c.responsable = c.estado === 'Abierto' ? pasoDe(c).resp : ''; c.limite = limiteDe(c) || ''; return c; }
 function pildoraLimite(c) {
-  if (c.estado !== 'Abierto') return etiqueta(c.estado === 'Terminado' ? 'Ganado' : 'Perdido').replace(/>(Ganado|Perdido)</, `>${c.estado}<`);
+  if (c.estado !== 'Abierto') return etiqueta(c.estado === 'Terminado' ? 'Ganado' : 'Perdido').replace(/>(Cliente|Perdido)</, `>${c.estado}<`);
   const l = limiteDe(c);
   if (!l) return enEspera(c) ? '<span class="pildora">En espera de respuesta</span>' : '<span class="pildora">Sin fecha de cita</span>';
   const d = new Date(l); const ahora = new Date();
@@ -253,7 +253,7 @@ async function vistaCaso(id, ajustes) {
     const textoSig = sig === -1 ? 'Terminar caso' : sig === c.paso ? 'Hecho por hoy (sigue en seguimiento)' : 'Hecho · siguiente paso';
     main().innerHTML = `
       <div class="pagina-cab">
-        <div><h1>${h(c.cliente)} ${c.estado === 'Abierto' ? '' : etiqueta(c.estado === 'Terminado' ? 'Ganado' : 'Perdido').replace(/>(Ganado|Perdido)</, `>${c.estado}<`)}</h1>
+        <div><h1>${h(c.cliente)} ${c.estado === 'Abierto' ? '' : etiqueta(c.estado === 'Terminado' ? 'Ganado' : 'Perdido').replace(/>(Cliente|Perdido)</, `>${c.estado}<`)}</h1>
           <p>${h(c.id)} · ${h(c.tramite)}${esUSA(c) ? ` · ${tipoCaso(c)}` : ''} · <a href="#cotizacion/${h(c.cotizacionId)}">${h(c.folio)}</a> · <a href="#persona/${h(c.personaId)}">ficha del prospecto</a>${Datos.operacionGuardada ? ` · <a href="${h(hrefPersona(String(c.cliente).replace(/\s*\(persona.*\)$/, '')))}">ficha del cliente</a>` : ''}</p></div>
         <div class="acciones"><a class="boton fantasma" href="#casos">${ic('atras')} Casos</a>
           ${c.whatsapp ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(c.whatsapp)}">${ic('chat')} WhatsApp</a>` : ''}</div>
