@@ -1,11 +1,11 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfm-app-42';
+const VERSION_APP = 'tfm-app-43';
 // Prototipo TFM, etapa 0: CRM y cotizador. Pantallas; los datos van por Datos (datos.js).
 
 // Las mismas etapas del CRM de Odoo; «Perdido» allá es una marca aparte, aquí es una etapa más.
 const ESTADOS_CRM = ['Prospecto', 'Trámite pagado', 'En trámite', 'Trámite finalizado', 'Perdido'];
 const CERRADOS_CRM = ['Trámite finalizado', 'Perdido']; // ya no cuentan como activos
-const ESTADOS_COT = ['Borrador', 'Enviada', 'Aceptada', 'Pagada', 'Vencida'];
+const ESTADOS_COT = ['Borrador', 'Enviada', 'Aceptada', 'Por verificar', 'Pagada', 'Vencida'];
 const ORIGENES = ['Chatbot', 'WhatsApp', 'Sitio (pedido)', 'Recomendación', 'Redes sociales', 'Odoo', 'Otro'];
 const MONEDAS = ['MXN', 'USD', 'CAD'];
 const COLOR_ESTADO = { Prospecto: '#6b5bd2', 'Trámite pagado': '#d39a1c', 'En trámite': '#2F5D8A', 'Trámite finalizado': '#7EC64E', Perdido: '#d0574d' };
@@ -111,6 +111,18 @@ function confirmar({ titulo, texto, boton = 'Aceptar', peligro = false }) {
     <div class="dialogo-cab"><h2>${h(titulo)}</h2>${texto ? `<p>${h(texto)}</p>` : ''}</div>
     <div class="dialogo-pie"><button class="boton fantasma" data-cerrar>Cancelar</button><button class="boton ${peligro ? 'peligro lleno' : 'primario'}" id="dlg-ok">${h(boton)}</button></div>`,
   (d, cerrar) => { const b = $('#dlg-ok', d); b.focus(); b.addEventListener('click', () => cerrar(true)); }).then(Boolean);
+}
+function pedirPago(total) {
+  return abrirDialogo(`
+    <form class="dialogo-forma" method="dialog">
+      <div class="dialogo-cab"><h2>Pago por verificar</h2><p>Anota lo que dice la transferencia. Roxana o Iván la confirman.</p></div>
+      <div class="dialogo-cuerpo rejilla">
+        <label class="campo"><span>Monto recibido (MXN)</span><input id="pg-monto" type="number" min="1" step="0.01" value="${+total || ''}" required></label>
+        <label class="campo"><span>Referencia o clave de rastreo</span><input id="pg-ref" required maxlength="120"></label>
+      </div>
+      <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Enviar a verificar</button></div>
+    </form>`,
+  (d, cerrar) => { $('#pg-ref', d).focus(); $('form', d).addEventListener('submit', (e) => { e.preventDefault(); const m = +$('#pg-monto', d).value, r = $('#pg-ref', d).value.trim(); if (m > 0 && r) cerrar({ monto: m, referencia: r }); }); });
 }
 function pedirTexto({ titulo, etiqueta: et, boton = 'Guardar' }) {
   return abrirDialogo(`
@@ -333,6 +345,7 @@ async function vistaInicio(_, ajustes) {
   const sinRespuesta = enviadas.filter((c) => ultimoToque(c) <= sumarDias(hoy, -DIAS_SIN_RESPUESTA)).sort((a, b) => ultimoToque(a).localeCompare(ultimoToque(b)));
   const porVencer = cots.filter((c) => !sinRespuesta.includes(c) && (estadoEfectivo(c) === 'Vencida' || (estadoEfectivo(c) === 'Enviada' && sumarDias(c.fecha, c.vigenciaDias) <= sumarDias(hoy, 2))));
   const aceptadas = cots.filter((c) => estadoEfectivo(c) === 'Aceptada');
+  const porVerificar = cots.filter((c) => c.estado === 'Por verificar');
   const pagadasMes = cots.filter((c) => c.estado === 'Pagada' && (c.pagadaEl || c.fecha).slice(0, 7) === hoy.slice(0, 7));
   const persona = (id) => personas.find((p) => p.id === id);
   const hora = new Date().getHours();
@@ -352,6 +365,13 @@ async function vistaInicio(_, ajustes) {
     </div>
     <div class="columnas">
       <div class="pila">
+        ${esAdmin(ajustes.rol) && porVerificar.length ? `<section class="tarjeta">
+          <div class="tarjeta-cab"><h2>Pagos por verificar</h2><span class="sub">${porVerificar.length} esperando tu confirmación</span></div>
+          <ul class="filas">${porVerificar.map((c) => { const p = persona(c.personaId), r = c.pagoReporte || {}; return `
+            <a class="fila" href="#cotizacion/${c.id}">${avatar(p?.nombre)}
+              <div class="fila-texto"><b>${h(p?.nombre || c.folio)} · ${h(c.folio)}</b><small>${dinero(+r.monto || 0)} · ref. ${h(r.referencia || '—')} · ${h(r.por || '')}</small></div>
+              ${etiqueta('Por verificar')}</a>`; }).join('')}</ul>
+        </section>` : ''}
         <section class="tarjeta">
           <div class="tarjeta-cab"><h2>Casos: te tocan o van atrasados</h2><a class="sub" href="#casos">Ver todos</a></div>
           ${misCasos.length ? `<ul class="filas">${misCasos.map((c) => `
@@ -746,7 +766,7 @@ async function vistaCotizaciones(_, ajustes) {
   titulo(['Cotizaciones']);
   const [cots, personas] = await Promise.all([Datos.listar('cotizaciones'), Datos.listar('personas'), cargaContactos()]);
   const persona = (id) => personas.find((p) => p.id === id);
-  const abiertas = cots.filter((c) => ['Borrador', 'Enviada', 'Aceptada'].includes(estadoEfectivo(c)));
+  const abiertas = cots.filter((c) => ['Borrador', 'Enviada', 'Aceptada', 'Por verificar'].includes(estadoEfectivo(c)));
   const conteo = (e) => (e === 'Todas' ? cots.length : e === 'Abiertas' ? abiertas.length : cots.filter((c) => estadoEfectivo(c) === e).length);
   main().innerHTML = `
     <div class="pagina-cab">
@@ -761,7 +781,7 @@ async function vistaCotizaciones(_, ajustes) {
   const pinta = () => {
     $$('#filtro button').forEach((b) => b.classList.toggle('activo', b.dataset.e === ui.cotEstado));
     const t = normal(ui.cotTexto);
-    const lista = cots.filter((c) => { const e = estadoEfectivo(c); return ui.cotEstado === 'Todas' || (ui.cotEstado === 'Abiertas' ? ['Borrador', 'Enviada', 'Aceptada'].includes(e) : e === ui.cotEstado); })
+    const lista = cots.filter((c) => { const e = estadoEfectivo(c); return ui.cotEstado === 'Todas' || (ui.cotEstado === 'Abiertas' ? ['Borrador', 'Enviada', 'Aceptada', 'Por verificar'].includes(e) : e === ui.cotEstado); })
       .filter((c) => !t || normal([c.folio, persona(c.personaId)?.nombre, textoBuscaContacto(persona(c.personaId)?.nombre), ...c.renglones.map((r) => r.nombre)].join(' ')).includes(t))
       .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.folio.localeCompare(a.folio));
     $('#tabla-cot').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Folio</th><th>Persona</th><th>Trámites</th><th class="num">Honorarios</th><th>Estado</th><th>Vigencia</th>${puedeBorrar ? '<th></th>' : ''}</tr></thead><tbody>
@@ -845,7 +865,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
   const dis = editable ? '' : 'disabled';
 
   const pasos = (ef) => {
-    const orden = ['Borrador', 'Enviada', 'Aceptada', 'Pagada'];
+    const orden = ['Borrador', 'Enviada', 'Aceptada', 'Por verificar', 'Pagada'];
     const i = ef === 'Vencida' ? 1 : orden.indexOf(ef);
     return `<div class="pasos">${orden.map((o, k) => `<div class="paso ${k < i || ef === 'Pagada' ? 'hecho' : ''} ${k === i && ef !== 'Pagada' ? (ef === 'Vencida' ? 'actual vencida' : 'actual') : ''}"><i>${k < i || ef === 'Pagada' ? ic('check') : ''}</i>${ef === 'Vencida' && k === 1 ? 'Vencida' : o}</div>`).join('')}</div>`;
   };
@@ -854,7 +874,14 @@ async function vistaCotizacion(idCrudo, ajustes) {
     if (editable) b.push(`<button id="guardar" class="boton ${c.id ? '' : 'primario'} bloque">${ic('check')} ${c.id ? 'Guardar borrador' : 'Crear cotización'}</button>`);
     if (c.id && ef === 'Borrador') b.push(`<button class="boton primario bloque" data-estado="Enviada">${ic('enviar')} Marcar como enviada</button>`);
     if (ef === 'Enviada') b.push(`<button class="boton primario bloque" data-estado="Aceptada">${ic('check')} El cliente aceptó</button>`, `<button class="boton fantasma bloque" data-estado="Borrador">Volver a borrador</button>`);
-    if (ef === 'Aceptada') b.push(`<button class="boton exito bloque" data-estado="Pagada">${ic('dinero')} Registrar pago</button>`);
+    if (ef === 'Aceptada') b.push(puedePrecios
+      ? `<button class="boton exito bloque" data-estado="Pagada">${ic('dinero')} Registrar pago</button>`
+      : `<button class="boton exito bloque" data-estado="Por verificar">${ic('dinero')} Pago por verificar</button>`);
+    if (ef === 'Por verificar') {
+      const r = c.pagoReporte || {};
+      b.push(`<div class="aviso-linea tono-ambar">${ic('info')}<div>${h(r.por || 'Alguien')} reportó ${dinero(+r.monto || 0)} · ref. ${h(r.referencia || '—')}. ${puedePrecios ? 'Revisa la transferencia y confírmala.' : 'Esperando que Roxana o Iván lo confirmen.'}</div></div>`);
+      if (puedePrecios) b.push(`<button class="boton exito bloque" data-estado="Pagada">${ic('dinero')} Confirmar pago</button>`, `<button class="boton fantasma bloque" data-estado="Aceptada">No llegó: volver a Aceptada</button>`);
+    }
     if (ef === 'Vencida') b.push(`<button id="renovar" class="boton primario bloque">${ic('renovar')} Renovar con precios de hoy</button>`);
     if (editable && c.id) b.push(`<button id="precios-hoy" class="boton fantasma bloque">${ic('renovar')} Actualizar a precios de hoy</button>`);
     return b.join('');
@@ -1024,6 +1051,11 @@ async function vistaCotizacion(idCrudo, ajustes) {
     $$('[data-estado]', main()).forEach((b) => b.addEventListener('click', async () => {
       const estado = b.dataset.estado;
       if (editable && (await guardar()) === null) return;
+      if (estado === 'Por verificar') { // Lisette y Amelia: reportan monto y referencia; Roxana o Iván confirman
+        const datos = await pedirPago(totales(c).total);
+        if (!datos) return;
+        c.pagoReporte = { ...datos, por: ajustes.usuario?.nombre || '', fecha: hoyISO() };
+      }
       c.estado = estado; if (estado === 'Pagada') c.pagadaEl = hoyISO(); if (estado === 'Enviada') c.enviadaEl = hoyISO();
       c = await Datos.guardar('cotizaciones', c, `${c.folio} → ${estado}`);
       await moverPersona(estado); toast(`${c.folio}: ${estado.toLowerCase()}`); render();

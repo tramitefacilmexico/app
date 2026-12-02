@@ -158,6 +158,7 @@ a.fila:hover, .fila.clic:hover { background: var(--superficie-2); }
 .etq-tramite-pagado { background: var(--ambar-bg); color: var(--ambar); border-color: transparent; }
 .etq-tramite-finalizado, .etq-pagada { background: var(--exito-bg); color: var(--exito); border-color: transparent; }
 .etq-tramite-finalizado::before, .etq-pagada::before { content: "✓"; width: auto; height: auto; background: none; font-size: .75rem; }
+.etq-por-verificar { background: var(--ambar-bg); color: var(--ambar); border: 1px dashed var(--ambar); }
 .etq-perdido, .etq-vencida { background: var(--rojo-bg); color: var(--rojo); border-color: transparent; }
 .menu-mas { position: relative; display: inline-block; }
 .menu-mas > summary { list-style: none; cursor: pointer; }
