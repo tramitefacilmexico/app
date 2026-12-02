@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfm-app-38';
+const VERSION_APP = 'tfm-app-39';
 // Prototipo TFM, etapa 0: CRM y cotizador. Pantallas; los datos van por Datos (datos.js).
 
 // Las mismas etapas del CRM de Odoo; «Perdido» allá es una marca aparte, aquí es una etapa más.
@@ -200,7 +200,8 @@ function renglonDesdeTramite(t, personas = 1) {
 function mensajeWhatsApp(c, persona) {
   const t = totales(c);
   const nombre = (persona?.nombre || '').split(' ')[0];
-  const l = [`Hola ${nombre}, te compartimos tu cotización de Trámite Fácil México.`, `Folio: ${c.folio}`, ''];
+  const ct = persona && contactoDe(persona.nombre);
+  const l = [ct ? `Hola ${String(ct.contacto).split(' ')[0]}, te compartimos la cotización de ${nombre} de Trámite Fácil México.` : `Hola ${nombre}, te compartimos tu cotización de Trámite Fácil México.`, `Folio: ${c.folio}`, ''];
   for (const r of c.renglones) {
     l.push(`• ${r.nombre} × ${r.personas} ${r.personas === 1 ? 'persona' : 'personas'}: ${dinero(r.honorarios * r.personas)}`);
     for (const e of r.extras) l.push(`   + ${e.nombre}${e.cantidad > 1 ? ` (${e.cantidad})` : ''}: ${dinero(e.monto * e.cantidad * r.personas)}`);
@@ -219,7 +220,8 @@ const ultimoToque = (c) => (c.seguimientos || []).slice(-1)[0] || c.enviadaEl ||
 function mensajeSeguimiento(c, persona) {
   const nombre = (persona?.nombre || '').split(' ')[0];
   const que = c.renglones.map((r) => r.nombre).join(', ');
-  return [`Hola${nombre ? ' ' + nombre : ''}, ¿cómo estás? Te escribo de Trámite Fácil México por la cotización ${c.folio}${que ? ` (${que})` : ''}.`,
+  const ct = persona && contactoDe(persona.nombre);
+  return [`Hola${ct ? ' ' + String(ct.contacto).split(' ')[0] : nombre ? ' ' + nombre : ''}, ¿cómo estás? Te escribo de Trámite Fácil México por la cotización ${c.folio}${ct && nombre ? ` de ${nombre}` : ''}${que ? ` (${que})` : ''}.`,
     `¿Tienes alguna duda o te ayudo a continuar? La cotización sigue vigente hasta el ${fechaLarga(sumarDias(c.fecha, c.vigenciaDias))}.`].join(' ');
 }
 /** Contactos de solicitantes: quien nos escribe cuando no es la persona del trámite (lo guarda el servidor por el nombre del solicitante). */
@@ -234,6 +236,8 @@ const contactoDe = (nombre) => CONTACTOS.get(claveContacto(nombre)) || null;
 /** Los solicitantes de quienes esta persona es el contacto. */
 const solicitantesDe = (nombre) => [...CONTACTOS.values()].filter((c) => claveContacto(c.contacto) === claveContacto(nombre)).map((c) => c.solicitante);
 /** «(contacto: Pedro Gustavo Cerdio Garza, hijo)»: acepta el contacto del servidor ({ nombre }) o el guardado ({ contacto }). */
+/** El WhatsApp al que se escribe a esta persona: el de su contacto si lo tiene; si no, el suyo. */
+const telDePersona = (p) => { const ct = p && contactoDe(p.nombre); return (ct && ct.whatsapp) || (p && p.whatsapp) || ''; };
 const textoContacto = (c) => (c && (c.nombre || c.contacto) ? `contacto: ${c.nombre || c.contacto}${c.parentesco ? ', ' + c.parentesco : ''}` : '');
 const linkWhatsApp = (tel, texto) => `https://wa.me/52${String(tel || '').replace(/\D/g, '').slice(-10)}${texto ? '?text=' + encodeURIComponent(texto) : ''}`;
 
@@ -311,7 +315,7 @@ window.addEventListener('tfm-datos', () => {
 // ---------- Inicio ----------
 async function vistaInicio(_, ajustes) {
   titulo(['Inicio']);
-  const [personas, cots, hist, casos] = await Promise.all([Datos.listar('personas'), Datos.listar('cotizaciones'), Datos.historial(), Datos.listar('casos')]);
+  const [personas, cots, hist, casos] = await Promise.all([Datos.listar('personas'), Datos.listar('cotizaciones'), Datos.historial(), Datos.listar('casos'), cargaContactos()]);
   const yo = quienSoy(ajustes);
   const misCasos = casos.filter((c) => c.estado === 'Abierto' && (atrasado(c) || tocaA(pasoDe(c).resp, misNombres(ajustes)))).sort((a, b) => (limiteDe(a) || '9999').localeCompare(limiteDe(b) || '9999')).slice(0, 8);
   const hoy = hoyISO();
@@ -355,7 +359,7 @@ async function vistaInicio(_, ajustes) {
               <div class="fila-texto"><b>${h(p.nombre)}</b><small>${h(p.motivo || 'Sin motivo')} · ${h(p.origen)}</small></div>
               ${pildoraSeguimiento(p)} ${etiqueta(p.estado)}
               <div class="acciones">
-                ${p.whatsapp ? `<a class="boton icono chico" title="Abrir WhatsApp" target="_blank" rel="noopener" href="${linkWhatsApp(p.whatsapp)}">${ic('chat')}</a>` : ''}
+                ${telDePersona(p) ? `<a class="boton icono chico" title="Abrir WhatsApp${contactoDe(p.nombre) ? ' del contacto' : ''}" target="_blank" rel="noopener" href="${linkWhatsApp(telDePersona(p))}">${ic('chat')}</a>` : ''}
                 <button class="boton chico" data-posponer="${p.id}" title="Pasar a mañana">${ic('posponer')} Mañana</button>
               </div></li>`).join('')}</ul>`
             : `<div class="vacio">${ic('check')}<div>Sin pendientes. Buen trabajo.</div></div>`}
@@ -367,7 +371,7 @@ async function vistaInicio(_, ajustes) {
               <div class="fila-texto"><b>${h(c.folio)} · ${h(p?.nombre || '—')}</b><small>${c.enviadaEl ? `Enviada el ${fechaCorta(c.enviadaEl)}` : h(c.renglones.map((r) => r.nombre).join(', '))}${n ? ` · ${n} seguimiento${n > 1 ? 's' : ''}, el último ${fechaCorta(ultimoToque(c))}` : ''}${n >= 2 ? ' · ¿marcarlo como Perdido?' : ''}</small></div>
               <div class="fila-dato"><b>${dinero(totales(c).total)}</b><small>vence ${fechaCorta(sumarDias(c.fecha, c.vigenciaDias))}</small></div>
               <div class="acciones">
-                ${p?.whatsapp ? `<a class="boton chico primario" data-seguir="${c.id}" target="_blank" rel="noopener" href="${linkWhatsApp(p.whatsapp, msg)}" title="Abre WhatsApp con el mensaje escrito y lo anota como seguimiento">${ic('chat')} Escribir</a>`
+                ${telDePersona(p) ? `<a class="boton chico primario" data-seguir="${c.id}" target="_blank" rel="noopener" href="${linkWhatsApp(telDePersona(p), msg)}" title="Abre WhatsApp con el mensaje escrito y lo anota como seguimiento">${ic('chat')} Escribir</a>`
                   : `<button class="boton chico primario" data-seguir="${c.id}" data-copiar="${h(msg)}" title="Copia el mensaje y lo anota como seguimiento">${ic('copiar')} Copiar mensaje</button>`}
                 <button class="boton chico" data-seguir="${c.id}" data-solo="1" title="Ya le di seguimiento por otro medio">${ic('check')} Ya</button>
               </div></li>`; }).join('')}</ul>
@@ -515,6 +519,7 @@ async function vistaPersona(id, ajustes) {
   titulo(['Prospectos', '#prospectos'], [nuevo ? 'Nuevo' : p.nombre]);
   const cots = nuevo ? [] : (await Datos.listar('cotizaciones')).filter((c) => c.personaId === id);
   const casosP = nuevo ? [] : (await Datos.listar('casos')).filter((k) => k.personaId === id);
+  if (!nuevo) await cargaContactos();
 
   const formulario = `
     <form id="f-persona" class="tarjeta">
@@ -546,7 +551,7 @@ async function vistaPersona(id, ajustes) {
       <div class="pagina-cab">
         <div class="acciones"><a class="boton fantasma" href="#prospectos">${ic('atras')} Prospectos</a></div>
         <div class="acciones">
-          ${p.whatsapp ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(p.whatsapp)}">${ic('chat')} WhatsApp</a>` : ''}
+          ${telDePersona(p) ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(telDePersona(p))}">${ic('chat')} WhatsApp${contactoDe(p.nombre) ? ' del contacto' : ''}</a>` : ''}
           <a class="boton primario" href="#cotizacion/nueva?persona=${p.id}">${ic('mas')} Nueva cotización</a>
           ${esAdmin(ajustes.rol) ? `<button id="borrar" class="boton icono peligro" title="Borrar">${ic('basura')}</button>` : ''}
         </div>
@@ -562,6 +567,7 @@ async function vistaPersona(id, ajustes) {
                   <span class="pildora">${ic('origen')}${h(p.origen)}</span>
                   <span class="pildora">${ic('calendario')}Desde ${fechaCorta(p.creado)}</span>
                 </div></div></div>
+            <div id="p-ct" style="margin-top:.7rem"></div>
             <div class="etapas">${ESTADOS_CRM.map((e, i) => `<button data-etapa="${e}" class="${e === p.estado ? 'actual' : ''} ${i < idx && p.estado !== 'Perdido' && e !== 'Perdido' ? 'pasada' : ''} ${e === 'Perdido' ? 'perdido' : ''}">${e}</button>`).join('')}</div>
           </section>
           ${formulario}
@@ -588,10 +594,16 @@ async function vistaPersona(id, ajustes) {
     }
     if (d.estado !== 'Prospecto') { d.siguiente = ''; d.motivo = ''; }
     const g = await Datos.guardar('personas', { ...p, ...d }, `${nuevo ? 'Creó' : 'Editó'} prospecto ${d.nombre}`);
+    const ctv = nuevo ? null : contactoDe(p.nombre);
+    if (ctv && claveContacto(d.nombre) !== claveContacto(p.nombre)) { // el contacto se reconoce por el nombre: si cambia, se lleva con él
+      try { await Datos.contactoGuardar({ solicitante: d.nombre, contacto: ctv.contacto, whatsapp: ctv.whatsapp, parentesco: ctv.parentesco }); await Datos.contactoGuardar({ solicitante: p.nombre, contacto: '' }); }
+      catch (err) { toast('Se guardó el prospecto, pero no se pudo pasar su contacto al nombre nuevo: ' + err.message, 'error'); }
+    }
     toast(nuevo ? 'Prospecto creado' : 'Cambios guardados');
     if (nuevo) location.hash = '#persona/' + g.id; else render();
   });
   if (nuevo) return;
+  pintaContacto($('#p-ct'), p.nombre);
   $$('[data-etapa]').forEach((b) => b.addEventListener('click', async () => {
     const estado = b.dataset.etapa; if (estado === p.estado) return;
     p.estado = estado; if (estado !== 'Prospecto') { p.siguiente = ''; p.motivo = ''; }
@@ -810,7 +822,7 @@ function htmlPdf(c, persona, t, datosPago) {
 async function vistaCotizacion(idCrudo, ajustes) {
   const [id, query] = String(idCrudo).split('?');
   const puedePrecios = esAdmin(ajustes.rol);
-  const [personas, tramites, extras, todosCasos] = await Promise.all([Datos.listar('personas'), Datos.listar('tramites'), Datos.listar('extras'), Datos.listar('casos')]);
+  const [personas, tramites, extras, todosCasos] = await Promise.all([Datos.listar('personas'), Datos.listar('tramites'), Datos.listar('extras'), Datos.listar('casos'), cargaContactos()]);
   let c;
   if (id === 'nueva') {
     const pid = new URLSearchParams(query || '').get('persona') || '';
@@ -906,7 +918,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
               <div class="chat-fondo"><div class="burbuja-chat" id="msg">${h(mensajeWhatsApp(c, persona))}</div></div>
               <div class="acciones" style="margin-top:.8rem">
                 <button id="copiar" class="boton primario">${ic('copiar')} Copiar</button>
-                ${persona?.whatsapp ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(persona.whatsapp, mensajeWhatsApp(c, persona))}">${ic('chat')} Abrir en WhatsApp</a>` : ''}
+                ${telDePersona(persona) ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(telDePersona(persona), mensajeWhatsApp(c, persona))}">${ic('chat')} Abrir en WhatsApp</a>` : ''}
               </div>
               <p class="tenue chico" style="margin:.6rem 0 0">Abrir WhatsApp no envía nada: el texto solo queda escrito.</p>
             </div></section>` : ''}
