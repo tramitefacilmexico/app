@@ -44,20 +44,22 @@ async function leerOp(fn, args, pintar) {
   return g.data;
 }
 // Lo que se precarga detrás al abrir la app (los mismos datos con que abre cada pantalla), para que se vean al momento.
-// Dos lotes a la vez: lo rápido llega antes; Trámites (la más lenta) va con lo de administración.
+// Lotes a la vez: lo rápido llega antes; Trámites (la más lenta) va aparte.
 function precargasOp(rol) {
   const rapido = [['opLogin'], ['opEnlaces'], ['opSeguimiento'], ['opPorRevisar'], ['opClientes', ''], ['opPanel', 'panelCasos', []]];
   const lento = [['opTramites', { q: '', pais: '', estatus: '', pagina: 1 }]];
   if (esAdmin(rol)) lento.push(['opCarpetasPendientes', { q: '', ver: 'pendientes', pagina: 1 }], ['opAusencias'], ['opCorte'], ['opResumen'], ['opTarifas'], ['opPaginaVieja']);
-  return [rapido, lento];
+  // Trámites (la más lenta) va sola: lo demás no espera a que termine.
+  return esAdmin(rol) ? [rapido, lento.slice(1), lento.slice(0, 1)] : [rapido, lento];
 }
 async function precargarOp() {
   if (Datos.modo !== 'google' || !Datos.conectado || !Datos.precargar) return;
   try { const a = await Datos.ajustes(); await Promise.all(precargasOp(a.rol).map((l) => Datos.precargar(l))); } catch (e) { /* solo es para ganar tiempo */ }
 }
-window.addEventListener('load', () => setTimeout(precargarOp, 1200));
+window.addEventListener('load', () => setTimeout(precargarOp, 150));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') precargarOp(); }); // al volver a la app, lo guardado se renueva (lo reciente de <30 s no se pide)
 let precargaTrasCambio = 0; // después de guardar algo, lo demás se vuelve a precargar detrás (sin estorbar a la pantalla)
-window.addEventListener('tfm-op-cambio', () => { clearTimeout(precargaTrasCambio); precargaTrasCambio = setTimeout(precargarOp, 2500); });
+window.addEventListener('tfm-op-cambio', () => { clearTimeout(precargaTrasCambio); precargaTrasCambio = setTimeout(precargarOp, 600); });
 setInterval(() => { if (document.visibilityState === 'visible') precargarOp(); }, 240000); // cada 4 min mientras la app esté a la vista
 
 /** Confirmación con lista de lo que va a pasar (texto con saltos de línea). */
