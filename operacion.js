@@ -274,6 +274,7 @@ async function vistaTramites(buscar, ajustes) {
       <div class="campo-busqueda">${ic('buscar')}<input id="t-buscar" type="search" placeholder="Nombre, país, grupo o ID" value="${h(uiOp.tramQ)}"></div>
       <select id="t-pais" style="width:auto"><option value="">Todos los países</option></select>
       <select id="t-estatus" style="width:auto"><option value="">Todos los estatus</option></select>
+      <div class="segmentos" id="t-vista" role="group" aria-label="Tipo de vista"><button data-v="tabla" title="Tabla">${ic('lista')} Tabla</button><button data-v="tarjetas" title="Tarjetas">${ic('tablero')} Tarjetas</button></div>
     </div>
     <div id="t-lote"></div>
     <section class="tarjeta" id="tabla-tram"><div class="vacio">Cargando Trámites de Operación…</div></section>`;
@@ -283,6 +284,8 @@ async function vistaTramites(buscar, ajustes) {
   const cargar = async () => {
     try { await leerOp('opTramites', [{ q: uiOp.tramQ, pais: uiOp.tramPais, estatus: uiOp.tramEstatus, pagina: uiOp.tramPagina }], (d) => { r = d; pintaTodo(); }); } catch (e) { $('#tabla-tram').innerHTML = `<div class="vacio">${h(e.message)}</div>`; }
   };
+  $$('#t-vista [data-v]').forEach((b) => b.addEventListener('click', () => { uiOp.tramVista = b.dataset.v; try { localStorage.setItem('tfm-tram-vista', b.dataset.v); } catch (e) { /* sin almacenamiento */ } if (r) pinta(); }));
+  if (!uiOp.tramVista) { try { uiOp.tramVista = localStorage.getItem('tfm-tram-vista') || 'tabla'; } catch (e) { uiOp.tramVista = 'tabla'; } }
   const pintaTodo = () => {
     const opciones = (lista, sel, todos) => `<option value="">${todos}</option>` + lista.map((x) => `<option value="${h(x.v)}" ${x.v === sel ? 'selected' : ''}>${h(x.v)} (${x.n})</option>`).join('');
     $('#t-pais').innerHTML = opciones(r.paises || [], uiOp.tramPais, 'Todos los países');
@@ -291,18 +294,24 @@ async function vistaTramites(buscar, ajustes) {
   };
   const pinta = () => {
     const filas = r.filas || [];
-    $('#tabla-tram').innerHTML = filas.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Persona</th><th>Estatus</th><th>ID / correo</th><th>Notas</th><th>Caso</th></tr></thead><tbody>
-      ${filas.map((t, i) => { const k = t.caso && casoDe(t.caso.id); return `<tr>
-        <td><label style="display:inline-flex;gap:.4rem;align-items:center;cursor:pointer"><input type="checkbox" data-marca="${i}" ${marcadas.has(llaveT(t)) ? 'checked' : ''} style="width:auto"><b>${h(t.nombre)}</b></label><br><small class="tenue">${h(t.pais)}${t.grupo ? ' · grupo ' + h(t.grupo) : ''}</small>
+    const pieza = (t, i) => { const k = t.caso && casoDe(t.caso.id); return {
+      persona: `<label style="display:inline-flex;gap:.4rem;align-items:center;cursor:pointer"><input type="checkbox" data-marca="${i}" ${marcadas.has(llaveT(t)) ? 'checked' : ''} style="width:auto"><b class="tr-nombre">${h(t.nombre)}</b></label><br><span class="pildora tr-pais">${h(t.pais)}</span>${t.grupo ? ' <span class="pildora">grupo ' + h(t.grupo) + '</span>' : ''}
           <div class="acciones" style="margin-top:.3rem;flex-wrap:wrap"><a class="boton chico" href="${h(hrefPersona(t.nombre))}">${ic('info')} Ficha</a>${t.token ? `<a class="boton chico fantasma" href="#ficha/${h(t.token)}">Respuestas</a>` : ''}${r.admin ? `<button class="boton chico peligro" data-borra="${i}" title="Borrar de Trámites">${ic('basura')}</button>` : ''}${t.carpeta ? `<a class="boton chico fantasma" href="${h(urlSegura(t.carpeta))}" target="_blank" rel="noopener">Carpeta</a>` : ''}${r.admin && t.carpeta ? `<button class="boton chico fantasma" data-revc="${i}" title="Quita las carpetas que ya no existen">Revisar carpetas</button>` : ''}${t.gl ? `<button class="boton chico fantasma" data-gl="${i}">Link del grupo</button>` : ''}</div>
-          ${r.admin && (t.pago || t.monto) ? `<small class="tenue">Pago: ${h(t.pago || '')} ${t.monto ? '$' + h(t.monto) : ''}</small>` : ''}${t.aut ? `<br><small class="tenue">${h(t.aut)}</small>` : ''}</td>
-        <td><select data-est="${i}" style="width:auto">${ESTATUS_OP.concat(ESTATUS_OP.includes(t.estatus) ? [] : [t.estatus]).map((e) => `<option ${e === t.estatus ? 'selected' : ''}>${h(e)}</option>`).join('')}</select></td>
-        <td class="ancha"><input type="text" data-idc="${i}" value="${h(t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo" autocomplete="off" style="min-width:11rem"></td>
-        <td class="ancha"><textarea data-notas="${i}" rows="2" style="min-width:14rem">${h(t.notas || '')}</textarea></td>
-        <td>${k ? `<a href="#caso/${h(k.id)}">${h(k.id)}</a><br><small class="tenue">${h(k.estado === 'Abierto' ? pasoDe(k).que : k.estado)}</small>` : t.caso ? `<small class="tenue">${h(t.caso.id)} (Operación)</small>` : ''}</td></tr>`; }).join('')}
-      </tbody></table></div>
-      ${r.paginas > 1 ? `<div class="acciones" style="padding:.8rem;justify-content:center"><button class="boton chico" id="t-ant" ${r.pagina <= 1 ? 'disabled' : ''}>Anterior</button><span class="tenue chico">Página ${r.pagina} de ${r.paginas} · ${r.total} personas</span><button class="boton chico" id="t-sig" ${r.pagina >= r.paginas ? 'disabled' : ''}>Siguiente</button></div>` : ''}`
-      : `<div class="vacio">${ic('check')}<div>Nadie con este filtro.</div></div>`;
+          ${r.admin && (t.pago || t.monto) ? `<small class="tenue">Pago: ${h(t.pago || '')} ${t.monto ? '$' + h(t.monto) : ''}</small>` : ''}${t.aut ? `<br><small class="tenue">${h(t.aut)}</small>` : ''}`,
+      est: `<select data-est="${i}" style="width:auto">${ESTATUS_OP.concat(ESTATUS_OP.includes(t.estatus) ? [] : [t.estatus]).map((e) => `<option ${e === t.estatus ? 'selected' : ''}>${h(e)}</option>`).join('')}</select>`,
+      id: `<input type="text" data-idc="${i}" value="${h(t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo" autocomplete="off" style="min-width:11rem">`,
+      notas: `<textarea data-notas="${i}" rows="2" style="min-width:14rem">${h(t.notas || '')}</textarea>`,
+      caso: `${k ? `<a href="#caso/${h(k.id)}">${h(k.id)}</a><br><small class="tenue">${h(k.estado === 'Abierto' ? pasoDe(k).que : k.estado)}</small>` : t.caso ? `<small class="tenue">${h(t.caso.id)} (Operación)</small>` : ''}` }; };
+    const vista = uiOp.tramVista === 'tarjetas' ? 'tarjetas' : 'tabla';
+    $$('#t-vista [data-v]').forEach((b) => b.classList.toggle('activo', b.dataset.v === vista));
+    $('#tabla-tram').innerHTML = (filas.length ? (vista === 'tarjetas'
+      ? `<div class="tram-tarjetas">${filas.map((t, i) => { const p = pieza(t, i); return `<article class="tram-tarjeta"><div class="tram-t-cab">${p.persona}</div>
+          <div class="tram-t-campos"><label>Estatus${p.est}</label><label>ID / correo${p.id}</label><label class="ancho">Notas${p.notas}</label></div>
+          ${p.caso ? `<div class="tram-t-caso tenue chico">Caso: ${p.caso}</div>` : ''}</article>`; }).join('')}</div>`
+      : `<div class="tabla-envoltura"><table class="tabla-movil tabla-tram"><thead><tr><th>Persona</th><th>Estatus</th><th>ID / correo</th><th>Notas</th><th>Caso</th></tr></thead><tbody>
+      ${filas.map((t, i) => { const p = pieza(t, i); return `<tr><td>${p.persona}</td><td>${p.est}</td><td class="ancha">${p.id}</td><td class="ancha">${p.notas}</td><td>${p.caso}</td></tr>`; }).join('')}
+      </tbody></table></div>`) : '')
+      + (filas.length ? `${r.paginas > 1 ? `<div class="acciones" style="padding:.8rem;justify-content:center"><button class="boton chico" id="t-ant" ${r.pagina <= 1 ? 'disabled' : ''}>Anterior</button><span class="tenue chico">Página ${r.pagina} de ${r.paginas} · ${r.total} personas</span><button class="boton chico" id="t-sig" ${r.pagina >= r.paginas ? 'disabled' : ''}>Siguiente</button></div>` : ''}` : `<div class="vacio">${ic('check')}<div>Nadie con este filtro.</div></div>`);
     const guardar = async (t, campo, valor, el) => {
       const antes = t[campo] || '';
       if (valor === antes) return;
