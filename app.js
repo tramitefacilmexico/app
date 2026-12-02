@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfm-app-39';
+const VERSION_APP = 'tfm-app-40';
 // Prototipo TFM, etapa 0: CRM y cotizador. Pantallas; los datos van por Datos (datos.js).
 
 // Las mismas etapas del CRM de Odoo; «Perdido» allá es una marca aparte, aquí es una etapa más.
@@ -951,6 +951,15 @@ async function vistaCotizacion(idCrudo, ajustes) {
   }
   async function moverPersona(estado) {
     const p = personas.find((x) => x.id === c.personaId); if (!p) return;
+    // al enviar o aceptar, el siguiente contacto se programa solo (si no hay uno ya más cercano)
+    if ((estado === 'Enviada' || estado === 'Aceptada') && p.estado === 'Prospecto') {
+      const fecha = sumarDias(hoyISO(), estado === 'Enviada' ? 2 : 1);
+      if (!p.siguiente || p.siguiente > fecha) {
+        p.siguiente = fecha; p.motivo = estado === 'Enviada' ? 'Dar seguimiento a la cotización' : 'Confirmar el pago';
+        await Datos.guardar('personas', p, `${p.nombre}: seguimiento ${fecha} (por ${c.folio})`);
+      }
+      return;
+    }
     // el pago deja a la persona en «Trámite pagado»; de ahí la mueven sus casos (servidor)
     if (estado !== 'Pagada' || p.estado === 'En trámite' || p.estado === 'Trámite pagado') return;
     p.estado = 'Trámite pagado'; p.siguiente = ''; p.motivo = '';

@@ -2,10 +2,10 @@
 :root {
   --marino: #1F3555; --marino-2: #2a4670; --azul: #2F5D8A; --verde: #7EC64E; --verde-osc: #3f7d1f;
   --fondo: #F2F5F9; --superficie: #ffffff; --superficie-2: #f7f9fc; --hover: #eef2f8;
-  --texto: #172338; --texto-2: #4b5a72; --tenue: #7a879b; --linea: #e3e8f0; --linea-2: #d3dae5;
+  --texto: #172338; --texto-2: #4b5a72; --tenue: #5f6c80; --linea: #e3e8f0; --linea-2: #d3dae5;
   --primario: var(--marino); --primario-hover: var(--marino-2); --foco: rgba(47, 93, 138, .35);
   --rojo: #c2362b; --rojo-bg: #fdeeec; --ambar: #9a6400; --ambar-bg: #fff5de; --exito: #2f7d32; --exito-bg: #e8f5e4;
-  --info: #2F5D8A; --info-bg: #e7eff8; --lila: #5b4bb7; --lila-bg: #efedfb;
+  --info: #2F5D8A; --info-bg: #e7eff8; --lila: #5b4bb7; --lila-bg: #efedfb; --teal: #0f766e; --teal-bg: #e0f3f1;
   --radio: 14px; --radio-ch: 9px;
   --sombra-1: 0 1px 2px rgba(16, 30, 54, .06), 0 1px 3px rgba(16, 30, 54, .05);
   --sombra-2: 0 10px 30px -10px rgba(16, 30, 54, .25), 0 4px 10px -4px rgba(16, 30, 54, .08);
@@ -19,7 +19,7 @@
   --texto: #e7ecf4; --texto-2: #b3bfd1; --tenue: #8391a8; --linea: #243149; --linea-2: #2e3d58;
   --primario: #3d72a8; --primario-hover: #4a82bb; --foco: rgba(110, 160, 215, .45);
   --rojo: #ff8a80; --rojo-bg: #3a1d1d; --ambar: #f3c46b; --ambar-bg: #382c12; --exito: #8fd88a; --exito-bg: #1b3320;
-  --info: #8cb6e3; --info-bg: #1a2c44; --lila: #b7aaf5; --lila-bg: #272247;
+  --info: #8cb6e3; --info-bg: #1a2c44; --lila: #b7aaf5; --lila-bg: #272247; --teal: #6fd3c9; --teal-bg: #12302e;
   --sombra-1: 0 1px 2px rgba(0, 0, 0, .3); --sombra-2: 0 16px 40px -12px rgba(0, 0, 0, .6);
   color-scheme: dark;
 }
@@ -146,14 +146,23 @@ a.fila:hover, .fila.clic:hover { background: var(--superficie-2); }
 .avatar.grande { width: 60px; height: 60px; font-size: 1.15rem; }
 
 /* Etiquetas de estado */
-.etq { display: inline-flex; align-items: center; gap: .35rem; font-size: .74rem; font-weight: 600; padding: .16rem .6rem; border-radius: 999px; white-space: nowrap; }
+.etq { display: inline-flex; align-items: center; gap: .35rem; font-size: .78rem; font-weight: 600; padding: .16rem .6rem; border-radius: 999px; white-space: nowrap; background: var(--superficie-2); color: var(--texto-2); border: 1px solid var(--linea-2); }
 .etq::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.etq-prospecto, .etq-borrador { background: var(--lila-bg); color: var(--lila); }
-.etq-en-tramite, .etq-enviada { background: var(--info-bg); color: var(--info); }
-.etq-tramite-pagado, .etq-aceptada { background: var(--ambar-bg); color: var(--ambar); }
-.etq-tramite-finalizado, .etq-pagada { background: var(--exito-bg); color: var(--exito); }
-.etq-perdido, .etq-vencida { background: var(--rojo-bg); color: var(--rojo); }
-.pildora { display: inline-flex; align-items: center; gap: .3rem; font-size: .74rem; padding: .12rem .5rem; border-radius: 6px; background: var(--superficie-2); color: var(--texto-2); border: 1px solid var(--linea); white-space: nowrap; }
+/* Un estado = un tono. Cotización: Borrador gris · Enviada verde azulado · Aceptada lila · Pagada verde con ✓ · Vencida rojo.
+   Prospecto/caso: Prospecto gris · Trámite pagado ámbar · En trámite azul · Finalizado verde con ✓ · Perdido rojo. Un estado sin regla se ve gris. */
+.etq-prospecto, .etq-borrador, .etq-neutro { background: var(--superficie-2); color: var(--texto-2); }
+.etq-enviada { background: var(--teal-bg); color: var(--teal); border-color: transparent; }
+.etq-aceptada { background: var(--lila-bg); color: var(--lila); border-color: transparent; }
+.etq-en-tramite { background: var(--info-bg); color: var(--info); border-color: transparent; }
+.etq-tramite-pagado { background: var(--ambar-bg); color: var(--ambar); border-color: transparent; }
+.etq-tramite-finalizado, .etq-pagada { background: var(--exito-bg); color: var(--exito); border-color: transparent; }
+.etq-tramite-finalizado::before, .etq-pagada::before { content: "✓"; width: auto; height: auto; background: none; font-size: .75rem; }
+.etq-perdido, .etq-vencida { background: var(--rojo-bg); color: var(--rojo); border-color: transparent; }
+.menu-mas { position: relative; display: inline-block; }
+.menu-mas > summary { list-style: none; cursor: pointer; }
+.menu-mas > summary::-webkit-details-marker { display: none; }
+.menu-mas-lista { position: absolute; z-index: 5; right: 0; top: 100%; margin-top: 4px; background: var(--superficie); border: 1px solid var(--linea-2); border-radius: var(--radio-ch); box-shadow: var(--sombra-2); padding: .3rem; min-width: 11rem; }
+.pildora { display: inline-flex; align-items: center; gap: .3rem; font-size: .78rem; padding: .12rem .5rem; border-radius: 6px; background: var(--superficie-2); color: var(--texto-2); border: 1px solid var(--linea); white-space: nowrap; }
 .pildora.rojo { background: var(--rojo-bg); color: var(--rojo); border-color: transparent; }
 .pildora.ambar { background: var(--ambar-bg); color: var(--ambar); border-color: transparent; }
 .pildora svg { width: 13px; height: 13px; }
