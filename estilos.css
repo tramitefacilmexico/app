@@ -46,6 +46,7 @@ h3 { font-size: .8rem; margin: 0 0 .6rem; color: var(--tenue); text-transform: u
 .marca-texto small { color: #93a6c2; font-size: .74rem; }
 .menu { display: flex; flex-direction: column; gap: 2px; }
 .menu a { display: flex; align-items: center; gap: .75rem; padding: .58rem .75rem; border-radius: 10px; color: #c3cfe0; font-weight: 500; transition: background .15s, color .15s; position: relative; }
+.menu-grupo { margin: .9rem .75rem .25rem; font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #8ea2c0; }
 .menu a:hover { background: rgba(255,255,255,.07); color: #fff; }
 .menu a.activo { background: rgba(255,255,255,.12); color: #fff; }
 .menu a.activo::before { content: ""; position: absolute; left: -.8rem; top: 22%; bottom: 22%; width: 3px; border-radius: 0 3px 3px 0; background: var(--verde); }
