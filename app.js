@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfm-app-40';
+const VERSION_APP = 'tfm-app-41';
 // Prototipo TFM, etapa 0: CRM y cotizador. Pantallas; los datos van por Datos (datos.js).
 
 // Las mismas etapas del CRM de Odoo; «Perdido» allá es una marca aparte, aquí es una etapa más.
@@ -1151,7 +1151,7 @@ async function vistaAjustes(_, ajustes) {
       <form id="f-clave" class="tarjeta-cuerpo rejilla">
         <label class="campo"><span>Contraseña actual</span><input type="password" name="actual" autocomplete="current-password" required></label>
         <label class="campo"><span>Nueva (mínimo 8)</span><input type="password" name="nueva" autocomplete="new-password" minlength="8" required></label>
-        <div class="ancho acciones" style="justify-content:space-between"><button type="button" id="salir2" class="boton fantasma">${ic('salir')} Cerrar sesión</button><button class="boton">${ic('llave')} Cambiar contraseña</button></div>
+        <div class="ancho acciones" style="justify-content:space-between"><span class="acciones"><button type="button" id="salir2" class="boton fantasma">${ic('salir')} Cerrar sesión</button>${Datos.modo === 'google' ? `<button type="button" id="salir-todos" class="boton fantasma" title="Cierra tu sesión en el celular, la laptop y cualquier otro aparato">Cerrar en todos los aparatos</button>` : ''}</span><button class="boton">${ic('llave')} Cambiar contraseña</button></div>
       </form>
     </section>` : '';
 
@@ -1231,6 +1231,7 @@ async function vistaAjustes(_, ajustes) {
 
   if (!google) return;
   $('#salir2').addEventListener('click', async () => { await Datos.salir(); toast('Sesión cerrada'); render(); });
+  $('#salir-todos')?.addEventListener('click', async () => { try { await Datos.cerrarSesiones(); toast('Sesión cerrada en todos los aparatos'); render(); } catch (e) { toast(e.message, 'error'); } });
   $('#f-clave').addEventListener('submit', async (e) => {
     e.preventDefault(); const f = e.target;
     await Datos.cambiarClave(f.actual.value, f.nueva.value); f.reset(); toast('Contraseña cambiada');

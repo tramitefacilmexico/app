@@ -192,6 +192,7 @@ const DatosGoogle = (() => {
     async instalar(d) { const j = await api('instalar', d); guardarToken(j.token); cache = null; return j.usuario; },
     async entrar(correo, clave) { const j = await api('entrar', { correo, clave }); guardarToken(j.token); cache = null; return j.usuario; },
     async activar(correo, codigo, clave) { const j = await api('activar', { correo, codigo, clave }); guardarToken(j.token); cache = null; return j.usuario; },
+    async cerrarSesiones() { await api('cerrarSesiones'); token = ''; localStorage.removeItem('tfm-token'); olvidarTodo(); },
     async salir() { try { await api('salir'); } catch (e) { /* igual se cierra aquí */ } token = ''; localStorage.removeItem('tfm-token'); olvidarTodo(); },
     async sesion() { const c = await asegurar(); return { usuario: c.usuario }; },
     async refrescar() { await asegurar(true); },
