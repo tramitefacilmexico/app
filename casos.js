@@ -195,7 +195,7 @@ async function vistaCasos(_, ajustes) {
     $$('#filtro button').forEach((b) => b.classList.toggle('activo', b.dataset.e === ui.casoFiltro));
     const q = normal(ui.casoTexto);
     const lista = casos.filter(filtros[ui.casoFiltro]).filter((c) => !ui.casoTramite || c.tramite === ui.casoTramite)
-      .filter((c) => !q || normal([c.cliente, c.id, c.folio, (contactoDe(c.cliente) || {}).contacto].join(' ')).includes(q))
+      .filter((c) => !q || normal([c.cliente, c.id, c.folio, (contactoDe(c.cliente) || {}).contacto, (contactoDe(c.cliente) || {}).whatsapp].join(' ')).includes(q))
       .sort((a, b) => (limiteDe(a) || '9999').localeCompare(limiteDe(b) || '9999'));
     $('#tabla-casos').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Caso</th><th>Cliente</th><th>Paso actual</th><th>Responsable</th><th>Límite</th></tr></thead><tbody>
       ${lista.map((c) => `<tr class="clic" data-ir="#caso/${c.id}">

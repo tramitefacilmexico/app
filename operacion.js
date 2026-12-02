@@ -419,7 +419,7 @@ async function vistaSeguimiento(sub, ajustes) {
 }
 
 /** Buscador simple sobre una lista ya cargada (por nombre y país). */
-function filtraSeg(lista, q) { const n = normal(q || ''); return n ? lista.filter((x) => normal(`${x.nombre || x.cliente || ''} ${x.pais || ''} ${(x.contacto && x.contacto.nombre) || ''}`).includes(n)) : lista; }
+function filtraSeg(lista, q) { const n = normal(q || ''); return n ? lista.filter((x) => normal(`${x.nombre || x.cliente || ''} ${x.pais || ''} ${(x.contacto && x.contacto.nombre) || ''} ${(x.contacto && x.contacto.whatsapp) || ''}`).includes(n)) : lista; }
 
 async function segRecordatorios(cuerpo) { return leerOp('opSeguimiento', [], (r) => segRecordatoriosPinta(cuerpo, r)); }
 function segRecordatoriosPinta(cuerpo, r) {

@@ -158,12 +158,12 @@ function elegirPersona(personas) {
     <div class="dialogo-pie"><button class="boton fantasma" data-cerrar>Cerrar</button></div>`,
   (d, cerrar) => {
     const input = $('#dlg-buscar', d); const lista = $('#dlg-lista', d); let vis = []; let sel = 0;
-    const indice = personas.map((p) => ({ p, t: normal(`${p.nombre} ${p.whatsapp || ''} ${p.correo || ''}`) })).sort((a, b) => String(b.p.creado || '').localeCompare(String(a.p.creado || '')));
+    const indice = personas.map((p) => ({ p, t: normal(`${p.nombre} ${p.whatsapp || ''} ${p.correo || ''} ${textoBuscaContacto(p.nombre)}`) })).sort((a, b) => String(b.p.creado || '').localeCompare(String(a.p.creado || '')));
     const pinta = () => {
       const palabras = normal(input.value).split(/\s+/).filter(Boolean);
       const todas = indice.filter((x) => palabras.every((w) => x.t.includes(w)));
       vis = todas.slice(0, 30).map((x) => x.p); sel = Math.min(sel, Math.max(0, vis.length - 1));
-      lista.innerHTML = vis.map((p, i) => `<li data-i="${i}" class="${i === sel ? 'sel' : ''}"><span><b>${h(p.nombre)}</b><small>${h([p.whatsapp, p.estado].filter(Boolean).join(' · '))}</small></span></li>`).join('')
+      lista.innerHTML = vis.map((p, i) => `<li data-i="${i}" class="${i === sel ? 'sel' : ''}"><span><b>${h(p.nombre)}</b><small>${h([p.whatsapp, p.estado, motivoContacto(p.nombre, `${p.nombre} ${p.whatsapp || ''} ${p.correo || ''}`, normal(input.value.trim()))].filter(Boolean).join(' · '))}</small></span></li>`).join('')
         + (todas.length > 30 ? `<li style="pointer-events:none"><span><small>Hay ${todas.length}; escribe más para afinar.</small></span></li>` : todas.length ? '' : '<li style="pointer-events:none"><span><small>Nadie coincide. Usa «Persona nueva».</small></span></li>');
     };
     input.addEventListener('input', () => { sel = 0; pinta(); });
@@ -238,6 +238,10 @@ const solicitantesDe = (nombre) => [...CONTACTOS.values()].filter((c) => claveCo
 /** «(contacto: Pedro Gustavo Cerdio Garza, hijo)»: acepta el contacto del servidor ({ nombre }) o el guardado ({ contacto }). */
 /** El WhatsApp al que se escribe a esta persona: el de su contacto si lo tiene; si no, el suyo. */
 const telDePersona = (p) => { const ct = p && contactoDe(p.nombre); return (ct && ct.whatsapp) || (p && p.whatsapp) || ''; };
+/** Contacto de una persona como texto de búsqueda (su nombre y su WhatsApp). */
+const textoBuscaContacto = (nombre) => { const c = contactoDe(nombre); return c ? `${c.contacto || ''} ${c.whatsapp || ''}` : ''; };
+/** Si lo buscado (ya normalizado) coincide por el contacto y no por la persona, dice por qué: «contacto: Pedro, hijo». */
+const motivoContacto = (nombre, propio, t) => (t && !normal(propio).includes(t) && normal(textoBuscaContacto(nombre)).includes(t) ? textoContacto(contactoDe(nombre)) : '');
 const textoContacto = (c) => (c && (c.nombre || c.contacto) ? `contacto: ${c.nombre || c.contacto}${c.parentesco ? ', ' + c.parentesco : ''}` : '');
 const linkWhatsApp = (tel, texto) => `https://wa.me/52${String(tel || '').replace(/\D/g, '').slice(-10)}${texto ? '?text=' + encodeURIComponent(texto) : ''}`;
 
@@ -448,8 +452,9 @@ async function vistaProspectos() {
 
   const filtrados = () => {
     const t = normal(ui.crmTexto);
-    return personas.filter((p) => !t || normal([p.nombre, p.whatsapp, p.correo].join(' ')).includes(t));
+    return personas.filter((p) => !t || normal([p.nombre, p.whatsapp, p.correo, textoBuscaContacto(p.nombre)].join(' ')).includes(t));
   };
+  const motivoCrm = (p) => motivoContacto(p.nombre, [p.nombre, p.whatsapp, p.correo].join(' '), normal(ui.crmTexto));
   const topes = {}; // cuántas se muestran por columna (o en la lista); «Ver más» suma
   const tope = (k, base) => topes[k] || base;
   const orden = (a, b) => (a.siguiente || '9999').localeCompare(b.siguiente || '9999') || String(b.creado || '').localeCompare(String(a.creado || ''));
@@ -463,7 +468,7 @@ async function vistaProspectos() {
       $('#contenido-crm').innerHTML = `<div class="tablero">${ESTADOS_CRM.map((e) => { const col = base.filter((p) => p.estado === e).sort(orden);
         return `<div class="columna" data-estado="${e}"><div class="columna-cab">${etiqueta(e)}<small>${col.length}</small></div>
           ${col.slice(0, tope(e, 40)).map((p) => { const v = valorAbierto(p.id); return `<a class="ficha" draggable="true" data-id="${p.id}" href="#persona/${p.id}">
-            <div class="ficha-cab">${avatar(p.nombre, 'chico')}<b>${h(p.nombre)}</b></div>
+            <div class="ficha-cab">${avatar(p.nombre, 'chico')}<b>${h(p.nombre)}</b></div>${motivoCrm(p) ? `<small class="tenue">${h(motivoCrm(p))}</small>` : ''}
             <div class="ficha-pie">${CERRADOS_CRM.includes(p.estado) ? '' : pildoraSeguimiento(p)}<span class="pildora">${h(p.origen)}</span>${v ? `<span class="pildora">${dinero(v)}</span>` : ''}</div></a>`; }).join('')}
           ${botonMas(e, 40, col.length)}
         </div>`; }).join('')}</div>
@@ -475,7 +480,7 @@ async function vistaProspectos() {
       $('#contenido-crm').innerHTML = `<section class="tarjeta">${lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil">
         <thead><tr><th>Persona</th><th>WhatsApp</th><th>Origen</th><th>Estado</th><th>Seguimiento</th></tr></thead><tbody>
         ${lista.slice(0, tope('lista', 100)).map((p) => `<tr class="clic" data-ir="#persona/${p.id}">
-          <td><div class="persona-celda">${avatar(p.nombre)}<div><b>${h(p.nombre)}</b><small>${h(p.correo || 'Sin correo')}</small></div></div></td>
+          <td><div class="persona-celda">${avatar(p.nombre)}<div><b>${h(p.nombre)}</b><small>${h([p.correo || 'Sin correo', motivoCrm(p)].filter(Boolean).join(' · '))}</small></div></div></td>
           <td class="ocultar-movil">${h(p.whatsapp)}</td><td class="ocultar-movil">${h(p.origen)}</td><td>${etiqueta(p.estado)}</td>
           <td class="ocultar-movil">${pildoraSeguimiento(p)} <span class="tenue chico">${h(p.motivo || '')}</span></td></tr>`).join('')}
         </tbody></table></div>` : `<div class="vacio">${ic('buscar')}<div>No hay prospectos con ese filtro.</div></div>`}</section>
@@ -735,7 +740,7 @@ async function borrarCotizacion(c, persona, casos) {
 async function vistaCotizaciones(_, ajustes) {
   const puedeBorrar = esAdmin(ajustes.rol);
   titulo(['Cotizaciones']);
-  const [cots, personas] = await Promise.all([Datos.listar('cotizaciones'), Datos.listar('personas')]);
+  const [cots, personas] = await Promise.all([Datos.listar('cotizaciones'), Datos.listar('personas'), cargaContactos()]);
   const persona = (id) => personas.find((p) => p.id === id);
   const abiertas = cots.filter((c) => ['Borrador', 'Enviada', 'Aceptada'].includes(estadoEfectivo(c)));
   const conteo = (e) => (e === 'Todas' ? cots.length : e === 'Abiertas' ? abiertas.length : cots.filter((c) => estadoEfectivo(c) === e).length);
@@ -753,13 +758,13 @@ async function vistaCotizaciones(_, ajustes) {
     $$('#filtro button').forEach((b) => b.classList.toggle('activo', b.dataset.e === ui.cotEstado));
     const t = normal(ui.cotTexto);
     const lista = cots.filter((c) => { const e = estadoEfectivo(c); return ui.cotEstado === 'Todas' || (ui.cotEstado === 'Abiertas' ? ['Borrador', 'Enviada', 'Aceptada'].includes(e) : e === ui.cotEstado); })
-      .filter((c) => !t || normal([c.folio, persona(c.personaId)?.nombre, ...c.renglones.map((r) => r.nombre)].join(' ')).includes(t))
+      .filter((c) => !t || normal([c.folio, persona(c.personaId)?.nombre, textoBuscaContacto(persona(c.personaId)?.nombre), ...c.renglones.map((r) => r.nombre)].join(' ')).includes(t))
       .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.folio.localeCompare(a.folio));
     $('#tabla-cot').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Folio</th><th>Persona</th><th>Trámites</th><th class="num">Honorarios</th><th>Estado</th><th>Vigencia</th>${puedeBorrar ? '<th></th>' : ''}</tr></thead><tbody>
       ${lista.map((c) => { const p = persona(c.personaId); const ef = estadoEfectivo(c); const vence = sumarDias(c.fecha, c.vigenciaDias);
         return `<tr class="clic" data-ir="#cotizacion/${c.id}">
           <td><b>${h(c.folio)}</b><br><small class="tenue">${fechaLarga(c.fecha)}</small></td>
-          <td><div class="persona-celda">${avatar(p?.nombre, 'chico')}<span>${h(p?.nombre || '—')}</span></div></td>
+          <td><div class="persona-celda">${avatar(p?.nombre, 'chico')}<span>${h(p?.nombre || '—')}${p ? (() => { const m = motivoContacto(p.nombre, [c.folio, p.nombre, ...c.renglones.map((r) => r.nombre)].join(' '), t); return m ? `<br><small class="tenue">${h(m)}</small>` : ''; })() : ''}</span></div></td>
           <td class="ocultar-movil">${h(c.renglones.map((r) => `${r.nombre}${r.personas > 1 ? ` ×${r.personas}` : ''}`).join(', '))}</td>
           <td class="num"><b>${dinero(totales(c).total)}</b></td><td>${etiqueta(ef)}</td>
           <td class="ocultar-movil">${['Borrador', 'Enviada'].includes(ef) ? `<span class="pildora ${difDias(vence) <= 2 ? 'ambar' : ''}">${ic('reloj')}${relativo(vence)}</span>` : ef === 'Vencida' ? `<span class="pildora rojo">${ic('reloj')}Venció ${fechaCorta(vence)}</span>` : '<span class="tenue chico">—</span>'}</td>${puedeBorrar ? `<td><button type="button" class="boton icono chico peligro" data-borrar="${c.id}" title="Eliminar ${h(c.folio)}" aria-label="Eliminar ${h(c.folio)}">${ic('basura')}</button></td>` : ''}</tr>`; }).join('')}
@@ -1399,16 +1404,16 @@ window.addEventListener('unhandledrejection', (e) => { e.preventDefault(); toast
 const paleta = { items: [], sel: 0 };
 async function abrirPaleta() {
   const fondo = $('#paleta'); if (!fondo.hidden) return;
-  const [personas, cots] = await Promise.all([Datos.listar('personas'), Datos.listar('cotizaciones')]);
+  const [personas, cots] = await Promise.all([Datos.listar('personas'), Datos.listar('cotizaciones'), cargaContactos()]);
   const acciones = [
     { g: 'Acciones', t: 'Nueva cotización', i: 'mas', ir: '#cotizacion/nueva' },
     { g: 'Acciones', t: 'Nuevo prospecto', i: 'mas', ir: '#persona/nuevo' },
     ...MENU.map(([r, t, i]) => ({ g: 'Ir a', t, i, ir: '#' + r })),
   ];
   const datos = [
-    ...personas.map((p) => ({ g: 'Prospectos', t: p.nombre, sub: p.estado, av: p.nombre, ir: '#persona/' + p.id, busca: [p.nombre, p.whatsapp, p.correo].join(' ') })),
-    ...(await Datos.listar('casos')).map((k) => ({ g: 'Casos', t: `${k.id} · ${k.cliente}`, sub: k.estado === 'Abierto' ? `${k.tramite} · paso ${k.paso + 1}` : k.estado, i: 'maletin', ir: '#caso/' + k.id, busca: [k.id, k.cliente, k.tramite, k.folio].join(' ') })),
-    ...cots.map((c) => { const p = personas.find((x) => x.id === c.personaId); return { g: 'Cotizaciones', t: `${c.folio} · ${p?.nombre || ''}`, sub: estadoEfectivo(c), i: 'cotizacion', ir: '#cotizacion/' + c.id, busca: [c.folio, p?.nombre, ...c.renglones.map((r) => r.nombre)].join(' ') }; }),
+    ...personas.map((p) => ({ g: 'Prospectos', t: p.nombre, sub: p.estado, av: p.nombre, ir: '#persona/' + p.id, busca: [p.nombre, p.whatsapp, p.correo, textoBuscaContacto(p.nombre)].join(' '), prop: [p.nombre, p.whatsapp, p.correo].join(' '), ct: p.nombre })),
+    ...(await Datos.listar('casos')).map((k) => ({ g: 'Casos', t: `${k.id} · ${k.cliente}`, sub: k.estado === 'Abierto' ? `${k.tramite} · paso ${k.paso + 1}` : k.estado, i: 'maletin', ir: '#caso/' + k.id, busca: [k.id, k.cliente, k.tramite, k.folio, textoBuscaContacto(k.cliente)].join(' '), prop: [k.id, k.cliente, k.tramite, k.folio].join(' '), ct: k.cliente })),
+    ...cots.map((c) => { const p = personas.find((x) => x.id === c.personaId); return { g: 'Cotizaciones', t: `${c.folio} · ${p?.nombre || ''}`, sub: estadoEfectivo(c), i: 'cotizacion', ir: '#cotizacion/' + c.id, busca: [c.folio, p?.nombre, textoBuscaContacto(p?.nombre), ...c.renglones.map((r) => r.nombre)].join(' '), prop: [c.folio, p?.nombre, ...c.renglones.map((r) => r.nombre)].join(' '), ct: p?.nombre }; }),
   ];
   const input = $('#paleta-input'); input.value = ''; fondo.hidden = false; input.focus();
   const pinta = () => {
@@ -1421,7 +1426,7 @@ async function abrirPaleta() {
     let grupo = '';
     $('#paleta-lista').innerHTML = paleta.items.map((it, k) => {
       const cab = it.g !== grupo ? `<li class="paleta-grupo">${(grupo = it.g)}</li>` : '';
-      return `${cab}<li class="paleta-item ${k === paleta.sel ? 'sel' : ''}" data-k="${k}">${it.av ? avatar(it.av, 'chico') : `<span class="ic">${ic(it.i)}</span>`}<span>${h(it.t)}</span>${it.sub ? `<small>${h(it.sub)}</small>` : ''}</li>`;
+      return `${cab}<li class="paleta-item ${k === paleta.sel ? 'sel' : ''}" data-k="${k}">${it.av ? avatar(it.av, 'chico') : `<span class="ic">${ic(it.i)}</span>`}<span>${h(it.t)}</span>${(() => { const sub = [it.sub, it.ct ? motivoContacto(it.ct, it.prop, q) : ''].filter(Boolean).join(' · '); return sub ? `<small>${h(sub)}</small>` : ''; })()}</li>`;
     }).join('') || '<li class="vacio">Sin resultados</li>';
     $('.paleta-item.sel')?.scrollIntoView({ block: 'nearest' });
   };
