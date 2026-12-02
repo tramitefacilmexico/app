@@ -433,15 +433,46 @@ function segRecordatoriosPinta(cuerpo, r) {
     $('#sg-lista').innerHTML = ver.length ? ver.map((x) => { const i = lista.indexOf(x); return `<section class="tarjeta" style="padding:.8rem 1rem">
       <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><div><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a> <small class="tenue">${h(x.dias)} días${x.grupo ? ' · grupo ' + h(x.grupo) : ''}</small></div><span class="pildora">${h(x.situacion)}</span></div>
       ${x.msg ? `<p class="chico" style="white-space:pre-wrap;margin:.45rem 0;max-height:6.5em;overflow:auto">${h(x.msg)}</p>` : ''}
-      <div class="acciones" style="flex-wrap:wrap">${x.msg ? `<button class="boton chico" data-m="${i}">${ic('copiar')} Copiar mensaje</button>` : ''}${x.link ? `<button class="boton chico fantasma" data-k="${i}">${ic('copiar')} Copiar link</button>` : ''}${x.gl ? `<button class="boton chico fantasma" data-g="${i}">Link del grupo</button>` : ''}${x.celular ? `<small class="tenue">${h(x.celular)}</small>` : ''}</div>
+      <div class="acciones" style="flex-wrap:wrap">${x.msg ? `<button class="boton chico" data-m="${i}">${ic('copiar')} Copiar mensaje</button>` : ''}${x.link ? `<button class="boton chico fantasma" data-k="${i}">${ic('copiar')} Copiar link</button>` : ''}${x.gl ? `<button class="boton chico fantasma" data-g="${i}">Link del grupo</button>` : ''}${(x.docs || []).length ? `<button class="boton chico" data-ov="${i}" title="El documento llegó por WhatsApp, correo o en persona: deja de contar como faltante">${ic('check')} Recibido por otra vía</button>` : ''}${x.celular ? `<small class="tenue">${h(x.celular)}</small>` : ''}</div>
       ${x.aut ? `<small class="tenue">${h(x.aut)}</small>` : ''}</section>`; }).join('')
       : `<section class="tarjeta"><div class="vacio">${ic('check')}<div>${lista.length ? 'Nadie con este nombre.' : 'No hay nadie pendiente.'}</div></div></section>`;
     $$('#sg-lista [data-m]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.m].msg, 'Mensaje copiado')));
     $$('#sg-lista [data-k]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.k].link, 'Link copiado')));
     $$('#sg-lista [data-g]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.g].gl, 'Link del grupo copiado')));
+    $$('#sg-lista [data-ov]').forEach((b) => b.addEventListener('click', () => docRecibidoOtraVia(lista, lista[b.dataset.ov], () => segRecordatorios(cuerpo))));
   };
   $('#sg-q').addEventListener('input', (e) => { uiOp.segQ = e.target.value; pinta(); });
   pinta();
+}
+
+/** «Recibido por otra vía» (opDocRecibido): el documento llegó por WhatsApp, correo o en persona. Una persona o todo su grupo. */
+async function docRecibidoOtraVia(lista, x, despues) {
+  const grupo = x.grupo ? lista.filter((y) => y.grupo === x.grupo && y.token && (y.docs || []).length) : [];
+  const docsDe = (ps) => [...new Set(ps.flatMap((y) => y.docs || []))];
+  await abrirDialogo(`
+    <form id="ov"><div class="dialogo-cab"><h2>Recibido por otra vía</h2><p>${h(x.nombre)}: marca lo que ya llegó por WhatsApp, correo o en persona. Deja de contar como faltante y queda anotado en su Historial.</p></div>
+    <div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.6rem">
+      ${grupo.length > 1 ? `<label class="campo"><span>¿A quién?</span><select name="quien"><option value="uno">Solo a ${h(x.nombre)}</option><option value="grupo">A las ${grupo.length} personas del grupo ${h(x.grupo)} (solo donde les falte)</option></select></label>` : ''}
+      <div class="campo"><span>Documentos</span><div id="ov-docs" class="pila" style="gap:.3rem"></div></div>
+      <label class="campo"><span>Nota (opcional, p. ej. «lo mandó por WhatsApp el 1 de dic»)</span><input name="nota" maxlength="160"></label>
+    </div>
+    <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Marcar como recibido</button></div></form>`,
+  (d, cerrar) => {
+    const f = $('#ov', d), personas = () => (f.quien && f.quien.value === 'grupo' ? grupo : [x]);
+    const pintaDocs = () => { $('#ov-docs', d).innerHTML = docsDe(personas()).map((n) => `<label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" name="doc" value="${h(n)}" checked> ${h(n)}</label>`).join(''); };
+    pintaDocs(); if (f.quien) f.quien.addEventListener('change', pintaDocs);
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const docs = $$('[name=doc]:checked', d).map((i) => i.value), b = $('.dialogo-pie .primario', d);
+      if (!docs.length) return toast('Marca al menos un documento', 'error');
+      b.disabled = true;
+      try {
+        const r = await Datos.operacion('opDocRecibido', personas().map((y) => y.token), docs, f.nota.value);
+        toast(r.personas ? `Listo: ${docs.join(', ')} · ${r.personas} persona${r.personas > 1 ? 's' : ''}` : 'Nada que cambiar: ya no les faltaba');
+        cerrar(); despues();
+      } catch (er) { toast(er.message, 'error'); b.disabled = false; }
+    });
+  });
 }
 
 /** «Agregar personas» sin formulario (opAgregar de Operación): solo fila en Trámites y carpeta en Drive. */
