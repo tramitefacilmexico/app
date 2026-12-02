@@ -1086,11 +1086,29 @@ async function vistaFicha(token, ajustes) {
     <div class="pagina-cab"><div><h1>${h(f.nombre || '(sin nombre)')}</h1><p>${porNombre ? 'Todo lo de esta persona' : h(f.pais) + (f.tipo ? ' · ' + h(f.tipo) : '')}</p></div>
       <div class="acciones">${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button>` : ''}</div></div>
     <div class="herramientas"><div class="segmentos" id="fi-tabs">${porNombre ? '' : '<button data-t="resp">Respuestas</button>'}<button data-t="todo">Todo de la persona</button><button data-t="arch">Archivos</button><button data-t="hist">Historial</button></div></div>
+    <div id="fi-id"></div>
     <div id="fi-c"></div>`;
   $('#fi-link')?.addEventListener('click', () => copiarTexto(f.formulario, 'Link copiado'));
   let perfil = null;
-  const lPerfil = async () => perfil || (perfil = await Datos.operacion('opPerfil', f.nombre));
+  const lPerfil = () => perfil || (perfil = Datos.operacion('opPerfil', f.nombre).catch((e) => { perfil = null; throw e; }));
   const c = $('#fi-c');
+  /** «ID / correo» siempre a la vista: mismo dato y misma ruta de guardado (opTramitesGuardaLote) que en Trámites. */
+  const pintaId = async () => {
+    const bar = $('#fi-id');
+    try {
+      const p = await lPerfil();
+      if (!p.tramites.length) { bar.innerHTML = ''; return; }
+      bar.innerHTML = `<section class="tarjeta" style="padding:.6rem 1rem;margin-bottom:.7rem">${p.tramites.map((t, i) => `<label style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.2rem 0"><b class="chico" style="min-width:9rem">ID / correo${p.tramites.length > 1 ? ' · ' + h(t.pais || 'Sin país') : ''}</b><input type="text" data-fh="${i}" value="${h(t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo" autocomplete="off" style="flex:1;min-width:11rem"></label>`).join('')}</section>`;
+      $$('[data-fh]', bar).forEach((el) => el.addEventListener('blur', async () => {
+        const t = p.tramites[el.dataset.fh]; const valor = el.value.trim(); const antes = t.id || '';
+        if (valor === antes) return;
+        el.disabled = true;
+        try { await guardaTramite({ fila: t.fila, nombre: f.nombre, pais: t.pais, antes }, 'id', valor); t.id = valor; toast('Guardado'); }
+        catch (e) { errorOp(e); if ('actual' in e) t.id = e.actual; el.value = t.id || ''; }
+        finally { el.disabled = false; }
+      }));
+    } catch (e) { bar.innerHTML = ''; }
+  };
   const tabs = {
     resp: async () => {
       c.innerHTML = f.secciones.map((s, i) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem">
@@ -1149,6 +1167,7 @@ async function vistaFicha(token, ajustes) {
   };
   const abre = async (t) => {
     $$('#fi-tabs [data-t]').forEach((b) => b.classList.toggle('activo', b.dataset.t === t));
+    pintaId();
     try { await tabs[t](); } catch (e) { c.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; }
   };
   $$('#fi-tabs [data-t]').forEach((b) => b.addEventListener('click', () => abre(b.dataset.t)));
