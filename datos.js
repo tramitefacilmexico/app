@@ -42,6 +42,7 @@ const DatosLocal = (() => {
     modo: 'local',
     async operacion() { throw new Error('Las pantallas de Operación solo funcionan conectado a Google (Ajustes → Conexión).'); },
     async casoNuevo() { throw new Error('Crear un caso a mano solo funciona conectado a Google (Ajustes → Conexión).'); },
+    async contactoGuardar() { throw new Error('El contacto solo se guarda conectado a Google (Ajustes → Conexión).'); },
     async importarOdoo() { throw new Error('Importar de Odoo solo funciona conectado a Google (Ajustes → Conexión).'); },
     async correosFormularios() { throw new Error('Traer correos solo funciona conectado a Google (Ajustes → Conexión).'); },
     async etapasOdoo() { throw new Error('Cambiar las etapas solo funciona conectado a Google (Ajustes → Conexión).'); },
@@ -157,7 +158,7 @@ const DatosGoogle = (() => {
     generacionOp++; enVuelo.clear();
     try {
       const j = await api(accion, datos);
-      if (cache) ['personas', 'casos'].forEach((k) => { if (j[k]) cache[k] = j[k]; });
+      if (cache) ['personas', 'casos', 'contactos'].forEach((k) => { if (j[k]) cache[k] = j[k]; });
       return j;
     } finally { generacionOp++; olvidarAfectadas(accion); }
   }
@@ -168,7 +169,7 @@ const DatosGoogle = (() => {
     if (refrescando) return refrescando;
     refrescando = api('todo', {}, { reintentar: true, silencioso }).then((j) => {
       const antes = cache ? JSON.stringify(cache) : '';
-      cache = { personas: j.personas, cotizaciones: j.cotizaciones, tramites: j.tramites, extras: j.extras, flujos: j.flujos || [], casos: j.casos || [], ajustes: j.ajustes, usuario: j.usuario, historial: j.historial || [] };
+      cache = { personas: j.personas, cotizaciones: j.cotizaciones, tramites: j.tramites, extras: j.extras, flujos: j.flujos || [], casos: j.casos || [], contactos: j.contactos || [], ajustes: j.ajustes, usuario: j.usuario, historial: j.historial || [] };
       cargadoEn = Date.now();
       escribirLS(LLAVE_TODO, { en: cargadoEn, c: cache });
       if (antes && antes !== JSON.stringify(cache)) window.dispatchEvent(new Event('tfm-datos')); // la pantalla puede repintarse
@@ -215,6 +216,8 @@ const DatosGoogle = (() => {
     },
     async casoNuevo(datos) { return accionCaso('casoNuevo', datos); },
     async casoLink(id) { return accionCaso('casoLink', { id }); },
+    /** Pone o quita el contacto de un solicitante: { solicitante, contacto, whatsapp, parentesco } (sin «contacto» lo quita). */
+    async contactoGuardar(d) { return accionCaso('contactoGuardar', d); },
     async ajustes() { const c = await asegurar(); return { ...c.ajustes, rol: c.usuario.rol, usuario: c.usuario }; },
     async guardarAjustes(a) { const j = await api('guardarAjustes', { ajustes: a }); cache.ajustes = j.ajustes; },
     async historial(completo) { if (completo) return (await api('historial', { limite: 100 }, { reintentar: true, silencioso: true })).historial; return copiaProfunda((await asegurar()).historial); },

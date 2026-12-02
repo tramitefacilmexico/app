@@ -116,8 +116,15 @@ function llenarMensaje(c) {
   const valores = { nombre: String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').split(' ')[0], cita: f.cita ? fechaLarga(f.cita) : '', biometricos: f.biometricos ? fechaLarga(f.biometricos) : '',
     horaBio: f.horaBio, sedeBio: f.sedeBio, horaCita: f.horaCita, sedeCita: f.sedeCita, faltante: f.faltante, link: urlSegura(f.formLink) };
   const etiquetas = { cita: 'fecha de la cita', biometricos: 'fecha de biométricos', horaBio: 'hora', sedeBio: 'sede', horaCita: 'hora', sedeCita: 'sede', faltante: 'lo que falta', link: 'link del formulario' };
-  return msg.replace(/\{(\w+)\}/g, (_, k) => (valores[k] ? valores[k] : `[${etiquetas[k] || k}]`));
+  const texto = msg.replace(/\{(\w+)\}/g, (_, k) => (valores[k] ? valores[k] : `[${etiquetas[k] || k}]`));
+  const ct = contactoDe(c.cliente);
+  if (!ct) return texto;
+  // Si quien nos escribe es otra persona, el mensaje va dirigido a ella y dice de quién es el trámite.
+  const sinSaludo = texto.replace(/^\s*Hola\s+[^,\n.!]*[,.!]?\s*/i, '');
+  return `Hola ${String(ct.contacto).split(' ')[0]}, te escribimos por el trámite de ${valores.nombre}.\n\n${sinSaludo.charAt(0).toUpperCase()}${sinSaludo.slice(1)}`;
 }
+/** El WhatsApp al que se escribe por este caso: el del contacto si lo hay; si no, el del caso. */
+const telDeCaso = (c) => { const ct = contactoDe(c.cliente); return (ct && ct.whatsapp) || c.whatsapp || ''; };
 function quienSoy(ajustes) {
   return NOMBRE_ROL[ajustes.rol] || (ajustes.usuario && ajustes.usuario.nombre) || ajustes.rol; // las tareas se reparten por rol, como en Operación
 }
@@ -158,6 +165,7 @@ ui.casoFiltro = 'Míos'; ui.casoTexto = ''; ui.casoTramite = '';
 async function vistaCasos(_, ajustes) {
   titulo(['Casos']);
   const casos = await Datos.listar('casos');
+  await cargaContactos();
   const yo = quienSoy(ajustes);
   const yos = misNombres(ajustes);
   // si todavía no se sabe a quién cubre, se pregunta detrás y se repinta
@@ -187,12 +195,12 @@ async function vistaCasos(_, ajustes) {
     $$('#filtro button').forEach((b) => b.classList.toggle('activo', b.dataset.e === ui.casoFiltro));
     const q = normal(ui.casoTexto);
     const lista = casos.filter(filtros[ui.casoFiltro]).filter((c) => !ui.casoTramite || c.tramite === ui.casoTramite)
-      .filter((c) => !q || normal([c.cliente, c.id, c.folio].join(' ')).includes(q))
+      .filter((c) => !q || normal([c.cliente, c.id, c.folio, (contactoDe(c.cliente) || {}).contacto].join(' ')).includes(q))
       .sort((a, b) => (limiteDe(a) || '9999').localeCompare(limiteDe(b) || '9999'));
     $('#tabla-casos').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Caso</th><th>Cliente</th><th>Paso actual</th><th>Responsable</th><th>Límite</th></tr></thead><tbody>
       ${lista.map((c) => `<tr class="clic" data-ir="#caso/${c.id}">
         <td><b>${h(c.id)}</b><br><small class="tenue">${h(c.tramite)}</small></td>
-        <td><div class="persona-celda">${avatar(c.cliente, 'chico')}<div><b>${h(c.cliente)}</b><small>${h(c.folio || '')}</small></div></div></td>
+        <td><div class="persona-celda">${avatar(c.cliente, 'chico')}<div><b>${h(c.cliente)}</b><small>${h([c.folio, textoContacto(contactoDe(c.cliente))].filter(Boolean).join(' · '))}</small></div></div></td>
         <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="paso-num">${c.paso + 1}/${c.pasos.length}</span> ${h(pasoDe(c).que)}` : `<span class="tenue">${h(c.estado)}</span>`}</td>
         <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="pildora ${tocaA(pasoDe(c).resp, yos) ? 'mio' : ''}">${h(pasoDe(c).resp)}</span>` : ''}</td>
         <td>${pildoraLimite(c)}</td></tr>`).join('')}
@@ -237,6 +245,7 @@ const SIN_FORMULARIO_PROPIO = ['visa-china-i', 'adelanto-cita']; // no tienen li
 // ---------- Un caso ----------
 async function vistaCaso(id, ajustes) {
   let c = await Datos.obtener('casos', id);
+  await cargaContactos();
   if (!c) { titulo(['Casos', '#casos'], ['No encontrado']); main().innerHTML = `<div class="tarjeta vacio">${ic('cotizacion')}<div>Ese caso no existe.</div></div>`; return; }
   titulo(['Casos', '#casos'], [`${c.id} · ${c.cliente}`]);
   const yo = quienSoy(ajustes);
@@ -254,10 +263,10 @@ async function vistaCaso(id, ajustes) {
     const textoSig = sig === -1 ? 'Terminar caso' : sig === c.paso ? 'Hecho por hoy (sigue en seguimiento)' : 'Hecho · siguiente paso';
     main().innerHTML = `
       <div class="pagina-cab">
-        <div><h1>${h(c.cliente)} ${c.estado === 'Abierto' ? '' : pildoraCierre(c.estado)}</h1>
+        <div><h1>${h(c.cliente)} ${c.estado === 'Abierto' ? '' : pildoraCierre(c.estado)}</h1>${contactoDe(c.cliente) ? `<p style="margin:0 0 .2rem"><b>${h(textoContacto(contactoDe(c.cliente)))}</b> · <a href="${h(hrefPersona(c.cliente))}">ver o cambiar</a></p>` : ''}
           <p>${h(c.id)} · ${h(c.tramite)}${esUSA(c) ? ` · ${tipoCaso(c)}` : ''}${c.cotizacionId ? ` · <a href="#cotizacion/${h(c.cotizacionId)}">${h(c.folio)}</a>` : c.folio ? ` · ${h(c.folio)} (borrada)` : ''} · <a href="#persona/${h(c.personaId)}">ficha del prospecto</a>${Datos.operacionGuardada ? ` · <a href="${h(hrefPersona(String(c.cliente).replace(/\s*\(persona.*\)$/, '')))}">ficha del cliente</a>` : ''}</p></div>
         <div class="acciones"><a class="boton fantasma" href="#casos">${ic('atras')} Casos</a>
-          ${c.whatsapp ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(c.whatsapp)}">${ic('chat')} WhatsApp</a>` : ''}</div>
+          ${telDeCaso(c) ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(telDeCaso(c))}">${ic('chat')} WhatsApp${contactoDe(c.cliente) ? ' del contacto' : ''}</a>` : ''}</div>
       </div>
       <div class="columnas">
         <div class="pila">
@@ -268,7 +277,7 @@ async function vistaCaso(id, ajustes) {
               <div class="contactos"><span class="pildora ${tocaA(p.resp, misNombres(ajustes)) ? 'mio' : ''}">${ic('personas')}${h(p.resp)}</span><span class="pildora">${ic('reloj')}${h(describirPlazo(p.plazo))}</span></div>
               ${msg ? `<div><div class="chat-fondo"><div class="burbuja-chat" id="msg">${h(msg)}</div></div>
                 <div class="acciones" style="margin-top:.6rem"><button class="boton" id="copiar">${ic('copiar')} Copiar mensaje</button>
-                ${c.whatsapp ? `<a class="boton fantasma" target="_blank" rel="noopener" href="${linkWhatsApp(c.whatsapp, msg)}">${ic('chat')} Abrir en WhatsApp</a>` : ''}</div>
+                ${telDeCaso(c) ? `<a class="boton fantasma" target="_blank" rel="noopener" href="${linkWhatsApp(telDeCaso(c), msg)}">${ic('chat')} Abrir en WhatsApp</a>` : ''}</div>
                 ${/\[[^\]]+\]/.test(msg) ? '<p class="tenue chico" style="margin:.4rem 0 0">Lo que está entre corchetes falta en los datos del caso.</p>' : ''}</div>` : ''}
               ${falta ? `<div class="aviso-linea tono-ambar">${ic('info')}<span>${h(falta[1])}</span></div>` : ''}
               ${nombrePaso(p.clave) === 'revisa' && av.exigidos > av.listos ? `<div class="aviso-linea tono-info">${ic('cotizacion')}<span>Faltan ${av.exigidos - av.listos} de ${av.exigidos} documentos obligatorios por marcar como recibidos (abajo).</span></div>` : ''}

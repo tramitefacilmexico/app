@@ -273,7 +273,7 @@ async function vistaTramites(buscar, ajustes) {
     <div class="pagina-cab"><div><h1>Trámites</h1><p>Cada persona con su estatus, notas y carpeta, como en la pestaña «Trámites» de Operación.</p></div>
       ${esAdmin(ajustes.rol) ? `<div class="acciones"><button class="boton" id="t-exporta">${ic('bajar')} Exportar</button><button class="boton" id="ver-borrados">${ic('renovar')} Borrados</button></div>` : ''}</div>
     <div class="herramientas">
-      <div class="campo-busqueda">${ic('buscar')}<input id="t-buscar" type="search" placeholder="Nombre, país, grupo o ID" value="${h(uiOp.tramQ)}"></div>
+      <div class="campo-busqueda">${ic('buscar')}<input id="t-buscar" type="search" placeholder="Nombre, contacto, país, grupo o ID" value="${h(uiOp.tramQ)}"></div>
       <select id="t-pais" style="width:auto"><option value="">Todos los países</option></select>
       <select id="t-estatus" style="width:auto"><option value="">Todos los estatus</option></select>
       <div class="segmentos" id="t-vista" role="group" aria-label="Tipo de vista"><button data-v="tabla" title="Tabla">${ic('lista')} Tabla</button><button data-v="tarjetas" title="Tarjetas">${ic('tablero')} Tarjetas</button></div>
@@ -297,7 +297,7 @@ async function vistaTramites(buscar, ajustes) {
   const pinta = () => {
     const filas = r.filas || [];
     const pieza = (t, i) => { const k = t.caso && casoDe(t.caso.id); return {
-      persona: `<label style="display:inline-flex;gap:.4rem;align-items:center;cursor:pointer"><input type="checkbox" data-marca="${i}" ${marcadas.has(llaveT(t)) ? 'checked' : ''} style="width:auto"><b class="tr-nombre">${h(t.nombre)}</b></label><br><span class="pildora tr-pais">${h(t.pais)}</span>${t.grupo ? ' <span class="pildora">grupo ' + h(t.grupo) + '</span>' : ''}
+      persona: `<label style="display:inline-flex;gap:.4rem;align-items:center;cursor:pointer"><input type="checkbox" data-marca="${i}" ${marcadas.has(llaveT(t)) ? 'checked' : ''} style="width:auto"><b class="tr-nombre">${h(t.nombre)}</b></label>${t.contacto ? ` <small class="tenue">(${h(textoContacto(t.contacto))})</small>` : ''}${(t.contactoDe || []).length ? `<br><small class="tenue">Es contacto de ${h(t.contactoDe.join(', '))}</small>` : ''}<br><span class="pildora tr-pais">${h(t.pais)}</span>${t.grupo ? ' <span class="pildora">grupo ' + h(t.grupo) + '</span>' : ''}
           <div class="acciones" style="margin-top:.3rem;flex-wrap:wrap"><a class="boton chico" href="${h(hrefPersona(t.nombre))}">${ic('info')} Ficha</a>${t.token ? `<a class="boton chico fantasma" href="#ficha/${h(t.token)}">Respuestas</a>` : ''}${r.admin ? `<button class="boton chico peligro" data-borra="${i}" title="Borrar de Trámites">${ic('basura')}</button>` : ''}${t.carpeta ? `<a class="boton chico fantasma" href="${h(urlSegura(t.carpeta))}" target="_blank" rel="noopener">Carpeta</a>` : ''}${r.admin && t.carpeta ? `<button class="boton chico fantasma" data-revc="${i}" title="Quita las carpetas que ya no existen">Revisar carpetas</button>` : ''}${t.gl ? `<button class="boton chico fantasma" data-gl="${i}">Link del grupo</button>` : ''}</div>
           ${r.admin && (t.pago || t.monto) ? `<small class="tenue">Pago: ${h(t.pago || '')} ${t.monto ? '$' + h(t.monto) : ''}</small>` : ''}${t.aut ? `<br><small class="tenue">${h(t.aut)}</small>` : ''}`,
       est: `<select data-est="${i}" style="width:auto">${ESTATUS_OP.concat(ESTATUS_OP.includes(t.estatus) ? [] : [t.estatus]).map((e) => `<option ${e === t.estatus ? 'selected' : ''}>${h(e)}</option>`).join('')}</select>`,
@@ -419,7 +419,7 @@ async function vistaSeguimiento(sub, ajustes) {
 }
 
 /** Buscador simple sobre una lista ya cargada (por nombre y país). */
-function filtraSeg(lista, q) { const n = normal(q || ''); return n ? lista.filter((x) => normal(`${x.nombre || x.cliente || ''} ${x.pais || ''}`).includes(n)) : lista; }
+function filtraSeg(lista, q) { const n = normal(q || ''); return n ? lista.filter((x) => normal(`${x.nombre || x.cliente || ''} ${x.pais || ''} ${(x.contacto && x.contacto.nombre) || ''}`).includes(n)) : lista; }
 
 async function segRecordatorios(cuerpo) { return leerOp('opSeguimiento', [], (r) => segRecordatoriosPinta(cuerpo, r)); }
 function segRecordatoriosPinta(cuerpo, r) {
@@ -431,9 +431,9 @@ function segRecordatoriosPinta(cuerpo, r) {
   const pinta = () => {
     const ver = filtraSeg(lista, uiOp.segQ);
     $('#sg-lista').innerHTML = ver.length ? ver.map((x) => { const i = lista.indexOf(x); return `<section class="tarjeta" style="padding:.8rem 1rem">
-      <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><div><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a> <small class="tenue">${h(x.dias)} días${x.grupo ? ' · grupo ' + h(x.grupo) : ''}</small></div><span class="pildora">${h(x.situacion)}</span></div>
+      <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><div><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a>${x.contacto ? ` <small class="tenue">(${h(textoContacto(x.contacto))})</small>` : ''} <small class="tenue">${h(x.dias)} días${x.grupo ? ' · grupo ' + h(x.grupo) : ''}</small></div><span class="pildora">${h(x.situacion)}</span></div>
       ${x.msg ? `<p class="chico" style="white-space:pre-wrap;margin:.45rem 0;max-height:6.5em;overflow:auto">${h(x.msg)}</p>` : ''}
-      <div class="acciones" style="flex-wrap:wrap">${x.msg ? `<button class="boton chico" data-m="${i}">${ic('copiar')} Copiar mensaje</button>` : ''}${x.link ? `<button class="boton chico fantasma" data-k="${i}">${ic('copiar')} Copiar link</button>` : ''}${x.gl ? `<button class="boton chico fantasma" data-g="${i}">Link del grupo</button>` : ''}${(x.docs || []).length ? `<button class="boton chico" data-ov="${i}" title="El documento llegó por WhatsApp, correo o en persona: deja de contar como faltante">${ic('check')} Recibido por otra vía</button>` : ''}${x.celular ? `<small class="tenue">${h(x.celular)}</small>` : ''}</div>
+      <div class="acciones" style="flex-wrap:wrap">${x.msg ? `<button class="boton chico" data-m="${i}">${ic('copiar')} Copiar mensaje</button>` : ''}${x.link ? `<button class="boton chico fantasma" data-k="${i}">${ic('copiar')} Copiar link</button>` : ''}${x.gl ? `<button class="boton chico fantasma" data-g="${i}">Link del grupo</button>` : ''}${(x.docs || []).length ? `<button class="boton chico" data-ov="${i}" title="El documento llegó por WhatsApp, correo o en persona: deja de contar como faltante">${ic('check')} Recibido por otra vía</button>` : ''}${x.celular ? (x.contacto ? `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(x.celular)}" title="WhatsApp del contacto: ${h(x.contacto.nombre)}">${ic('chat')} ${h(x.celular)}</a>` : `<small class="tenue">${h(x.celular)}</small>`) : ''}</div>
       ${x.aut ? `<small class="tenue">${h(x.aut)}</small>` : ''}</section>`; }).join('')
       : `<section class="tarjeta"><div class="vacio">${ic('check')}<div>${lista.length ? 'Nadie con este nombre.' : 'No hay nadie pendiente.'}</div></div></section>`;
     $$('#sg-lista [data-m]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.m].msg, 'Mensaje copiado')));
@@ -1096,12 +1096,45 @@ async function vistaFichas() {
     try { await leerOp('opClientes', [uiOp.fichaQ], pintaL); } catch (e) { $('#fi-l').innerHTML = `<div class="vacio">${h(e.message)}</div>`; }
   };
   const pintaL = (l) => {
-    $('#fi-l').innerHTML = l.length ? tablaAdm(['Persona', 'Trámite', 'Link'], l.map((x) => `<tr><td><a href="#ficha/${h(x.token)}"><b>${h(x.nombre || '(sin nombre)')}</b></a>${x.grupo ? `<br><small class="tenue">grupo ${h(x.grupo)}</small>` : ''}${x.aut ? `<br><small class="tenue">${h(x.aut)}</small>` : ''}</td><td>${h(x.pais)}${x.tipo ? ' · ' + h(x.tipo) : ''}</td><td>${pildoraEstadoLink(x.estado || '—')}</td></tr>`))
+    $('#fi-l').innerHTML = l.length ? tablaAdm(['Persona', 'Trámite', 'Link'], l.map((x) => `<tr><td><a href="#ficha/${h(x.token)}"><b>${h(x.nombre || '(sin nombre)')}</b></a>${x.contacto ? ` <small class="tenue">(${h(textoContacto(x.contacto))})</small>` : ''}${x.grupo ? `<br><small class="tenue">grupo ${h(x.grupo)}</small>` : ''}${x.aut ? `<br><small class="tenue">${h(x.aut)}</small>` : ''}</td><td>${h(x.pais)}${x.tipo ? ' · ' + h(x.tipo) : ''}</td><td>${pildoraEstadoLink(x.estado || '—')}</td></tr>`))
       : `<div class="vacio">${uiOp.fichaQ ? 'Nadie con esa búsqueda.' : 'Todavía nadie ha enviado su formulario.'}</div>`;
   };
   let espera;
   $('#fi-q').addEventListener('input', (e) => { uiOp.fichaQ = e.target.value; clearTimeout(espera); espera = setTimeout(cargar, 400); });
   cargar();
+}
+
+/** Contacto de un solicitante: quién nos escribe cuando no es la persona del trámite. Se edita aquí y lo ven Trámites, Seguimiento y Casos. */
+async function pintaContacto(caja, nombre) {
+  await cargaContactos();
+  const c = contactoDe(nombre), otros = solicitantesDe(nombre);
+  caja.innerHTML = `<section class="tarjeta" style="padding:.6rem 1rem;margin-bottom:.7rem">
+    <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;justify-content:space-between">
+      <div class="chico"><b>Contacto</b> ${c ? `<a href="${h(hrefPersona(c.contacto))}">${h(c.contacto)}</a>${c.parentesco ? ' · ' + h(c.parentesco) : ''}${c.origen === 'Formulario' ? ' <small class="tenue">(lo puso el cliente en el formulario)</small>' : ''}` : '<span class="tenue">Es quien nos escribe (sin otro contacto)</span>'}</div>
+      <div class="acciones">${c && c.whatsapp ? `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(c.whatsapp)}">${ic('chat')} ${h(c.whatsapp)}</a>` : ''}<button class="boton chico fantasma" id="ct-edita">${c ? 'Cambiar contacto' : 'Agregar contacto'}</button></div></div>
+    ${otros.length ? `<div class="chico" style="margin-top:.4rem"><b>Es el contacto de:</b> ${otros.map((o) => `<a href="${h(hrefPersona(o))}">${h(o)}</a>`).join(' · ')}</div>` : ''}</section>`;
+  $('#ct-edita', caja).addEventListener('click', async () => {
+    const d = await abrirDialogo(`
+      <form id="f-ct"><div class="dialogo-cab"><h2>Contacto de ${h(nombre)}</h2><p>Quien nos escribe cuando no es la misma persona a la que se le hace el trámite (hijo, mamá o papá, un grupo…). Los recordatorios y mensajes van a su WhatsApp.</p></div>
+      <div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.6rem">
+        <label class="campo"><span>Nombre del contacto</span><input name="contacto" maxlength="160" autocomplete="off" value="${h(c ? c.contacto : '')}"></label>
+        <label class="campo"><span>WhatsApp del contacto</span><input name="whatsapp" type="tel" inputmode="tel" maxlength="40" value="${h(c ? c.whatsapp : '')}" placeholder="10 dígitos"></label>
+        <label class="campo"><span>Parentesco</span><input name="parentesco" maxlength="60" value="${h(c ? c.parentesco : '')}" placeholder="hijo, madre, padre, esposa, amigo…"></label>
+        <p class="tenue chico" style="margin:0">Si el contacto también es solicitante, escribe su nombre completo igual que en Trámites: así se ven juntos.</p>
+      </div>
+      <div class="dialogo-pie">${c ? '<button type="button" class="boton fantasma" data-quitar>Quitar contacto</button>' : ''}<button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Guardar</button></div></form>`,
+    (dlg, cerrar) => {
+      const f = $('#f-ct', dlg);
+      const guarda = async (vacio) => {
+        const b = $('.dialogo-pie .primario', dlg); b.disabled = true;
+        try { await Datos.contactoGuardar({ solicitante: nombre, contacto: vacio ? '' : f.contacto.value, whatsapp: f.whatsapp.value, parentesco: f.parentesco.value }); toast(vacio ? 'Contacto quitado' : 'Contacto guardado'); cerrar(true); }
+        catch (e) { errorOp(e); b.disabled = false; }
+      };
+      f.addEventListener('submit', (e) => { e.preventDefault(); if (!f.contacto.value.trim()) return toast('Escribe el nombre del contacto', 'error'); guarda(false); });
+      $('[data-quitar]', dlg)?.addEventListener('click', () => guarda(true));
+    });
+    if (d) pintaContacto(caja, nombre);
+  });
 }
 
 async function vistaFicha(token, ajustes) {
@@ -1117,8 +1150,10 @@ async function vistaFicha(token, ajustes) {
     <div class="pagina-cab"><div><h1>${h(f.nombre || '(sin nombre)')}</h1><p>${porNombre ? 'Todo lo de esta persona' : h(f.pais) + (f.tipo ? ' · ' + h(f.tipo) : '')}</p></div>
       <div class="acciones">${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button>` : ''}</div></div>
     <div class="herramientas"><div class="segmentos" id="fi-tabs">${porNombre ? '' : '<button data-t="resp">Respuestas</button>'}<button data-t="todo">Todo de la persona</button><button data-t="arch">Archivos</button><button data-t="hist">Historial</button></div></div>
+    <div id="fi-ct"></div>
     <div id="fi-id"></div>
     <div id="fi-c"></div>`;
+  pintaContacto($('#fi-ct'), f.nombre);
   $('#fi-link')?.addEventListener('click', () => copiarTexto(f.formulario, 'Link copiado'));
   let perfil = null;
   const lPerfil = () => perfil || (perfil = Datos.operacion('opPerfil', f.nombre).catch((e) => { perfil = null; throw e; }));
@@ -1155,7 +1190,8 @@ async function vistaFicha(token, ajustes) {
       try { const x = Datos.operacionGuardada('opEnlaces'); enlaces = x ? x.data : await Datos.operacion('opEnlaces'); } catch (e) { /* sin links: no salen los botones de copiar */ }
       const enlaceDe = (tk) => enlaces.find((x) => x.token === tk) || {};
       const suyos = (await Datos.listar('casos')).filter((k) => normal(String(k.cliente).replace(/\s*\(persona.*\)$/, '')) === normal(f.nombre));
-      const tels = [...new Set(suyos.map((k) => k.whatsapp).filter(Boolean))];
+      const ctF = contactoDe(f.nombre);
+      const tels = [...new Set((ctF && ctF.whatsapp ? [ctF.whatsapp] : []).concat(suyos.map((k) => k.whatsapp).filter(Boolean)))];
       const paises = [...new Set(p.tramites.map((t) => t.pais))];
       const admin = esAdmin(ajustes && ajustes.rol);
       const bloque = (t, html) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem"><b>${t}</b>${html}</section>`;
@@ -1164,7 +1200,7 @@ async function vistaFicha(token, ajustes) {
         <td class="ancha"><input type="text" data-fi="${i}" value="${h(t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo" autocomplete="off" style="width:100%;min-width:7rem"></td>
         <td class="ancha"><textarea data-fn="${i}" rows="2" maxlength="2000" aria-label="Notas" style="width:100%;min-width:8rem">${h(t.notas || '')}</textarea></td></tr>`;
       c.innerHTML = bloque('Trámites', p.tramites.length ? tablaAdm(['País', 'Estatus', 'ID / correo', 'Notas'], p.tramites.map(filaTram)) : '<p class="tenue chico">Esta persona no está en Trámites.</p>')
-        + bloque('WhatsApp / teléfono', tels.length ? `<div class="acciones" style="flex-wrap:wrap;margin-top:.4rem">${tels.map((t) => `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(t)}">${ic('chat')} ${h(t)}</a>`).join('')}</div>` : '<p class="tenue chico">Sin teléfono en sus casos.</p>')
+        + bloque('WhatsApp / teléfono', tels.length ? `<div class="acciones" style="flex-wrap:wrap;margin-top:.4rem">${tels.map((t, i) => `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(t)}">${ic('chat')} ${h(t)}${ctF && ctF.whatsapp && i === 0 ? ' · ' + h(ctF.contacto) : ''}</a>`).join('')}</div>` : '<p class="tenue chico">Sin teléfono en sus casos.</p>')
         + bloque('Casos', p.casos.length ? p.casos.map((k) => `<div style="padding:.4rem 0;border-bottom:1px solid var(--linea)"><b>${h(k.tablero)}</b> <small class="tenue">${k.app ? `<a href="#caso/${h(k.id)}">${h(k.id)}</a>` : h(k.id)}${k.tipo ? ' · ' + h(k.tipo) : ''}${k.creado ? ' · creado ' + h(k.creado) : ''}</small><div class="chico">${h(k.paso)}${k.resultado ? ' · ' + h(k.resultado) : ''}</div>${(k.citas || []).length ? `<div class="chico tenue">${k.citas.map(h).join(' · ')}</div>` : ''}${k.notas ? `<div class="chico tenue">${h(k.notas)}</div>` : ''}</div>`).join('') : '<p class="tenue chico">Sin casos.</p>')
         + bloque('Links', p.links.length ? tablaAdm(['Trámite', 'Creado', 'Estado', 'Formulario'], p.links.map((l) => { const e = enlaceDe(l.token); return `<tr><td>${h(l.pais)}${l.tipo ? ' · ' + h(l.tipo) : ''}${admin && e.aut ? `<br><small class="tenue">${h(e.aut)}</small>` : ''}</td><td>${h(l.creado)}</td><td>${pildoraEstadoLink(l.estado || '—')}</td><td><div class="acciones" style="flex-wrap:wrap">${l.formulario ? (l.token === token ? 'Esta ficha' : `<a class="boton chico fantasma" href="#ficha/${h(l.token)}">Ver respuestas</a>`) : '<small class="tenue">Sin enviar</small>'}${e.link ? `<button class="boton chico" data-cl="${h(e.link)}">${ic('copiar')} Link</button>` : ''}${e.gl ? `<button class="boton chico" data-cg="${h(e.gl)}">${ic('personas')} Link del grupo</button>` : ''}</div></td></tr>`; })) : '<p class="tenue chico">Sin links.</p>')
         + bloque('Carpetas de Drive', ((p.carpetas.length || p.posibles.length) ? `<div class="acciones" style="flex-wrap:wrap;margin-top:.4rem">${p.carpetas.map((k) => `<a class="boton chico" href="${h(urlSegura(k.url))}" target="_blank" rel="noopener">${h(k.etiqueta || 'Carpeta')}</a>`).join('')}${p.posibles.map((k) => `<a class="boton chico fantasma" href="${h(urlSegura(k.url))}" target="_blank" rel="noopener" title="Encontrada por nombre, sin vincular">Sin vincular · ${h(k.etiqueta)}</a>`).join('')}</div>` : '<p class="tenue chico">Sin carpetas.</p>')

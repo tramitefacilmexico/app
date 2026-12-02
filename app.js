@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfm-app-37';
+const VERSION_APP = 'tfm-app-38';
 // Prototipo TFM, etapa 0: CRM y cotizador. Pantallas; los datos van por Datos (datos.js).
 
 // Las mismas etapas del CRM de Odoo; «Perdido» allá es una marca aparte, aquí es una etapa más.
@@ -222,6 +222,19 @@ function mensajeSeguimiento(c, persona) {
   return [`Hola${nombre ? ' ' + nombre : ''}, ¿cómo estás? Te escribo de Trámite Fácil México por la cotización ${c.folio}${que ? ` (${que})` : ''}.`,
     `¿Tienes alguna duda o te ayudo a continuar? La cotización sigue vigente hasta el ${fechaLarga(sumarDias(c.fecha, c.vigenciaDias))}.`].join(' ');
 }
+/** Contactos de solicitantes: quien nos escribe cuando no es la persona del trámite (lo guarda el servidor por el nombre del solicitante). */
+let CONTACTOS = new Map();
+const claveContacto = (n) => normal(String(n || '').replace(/\s*\(persona.*\)$/, '')).replace(/\s+/g, ' ').trim();
+async function cargaContactos() {
+  try { CONTACTOS = new Map((await Datos.listar('contactos')).map((c) => [claveContacto(c.solicitante), c])); } catch (e) { /* servidor sin contactos: se ve como antes */ }
+  return CONTACTOS;
+}
+/** El contacto de esa persona ({ contacto, whatsapp, parentesco }) o null. */
+const contactoDe = (nombre) => CONTACTOS.get(claveContacto(nombre)) || null;
+/** Los solicitantes de quienes esta persona es el contacto. */
+const solicitantesDe = (nombre) => [...CONTACTOS.values()].filter((c) => claveContacto(c.contacto) === claveContacto(nombre)).map((c) => c.solicitante);
+/** «(contacto: Pedro Gustavo Cerdio Garza, hijo)»: acepta el contacto del servidor ({ nombre }) o el guardado ({ contacto }). */
+const textoContacto = (c) => (c && (c.nombre || c.contacto) ? `contacto: ${c.nombre || c.contacto}${c.parentesco ? ', ' + c.parentesco : ''}` : '');
 const linkWhatsApp = (tel, texto) => `https://wa.me/52${String(tel || '').replace(/\D/g, '').slice(-10)}${texto ? '?text=' + encodeURIComponent(texto) : ''}`;
 
 // ---------- Marco: menú, título, rol ----------
