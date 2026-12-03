@@ -1,6 +1,6 @@
 // Permite instalar el prototipo y abrirlo sin conexión. Cambia VERSION al modificar archivos.
-const VERSION = 'tfm-app-43'; // igual que VERSION_APP en app.js
-const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'semilla.js', 'datos.js', 'app.js', 'config.js', 'casos.js', 'documentos.js', 'operacion.js', 'odoo.js', 'manifest.webmanifest', 'logo.png', 'icono-192.png', 'icono-512.png', 'icono-maskable-512.png', 'apple-touch-icon.png'];
+const VERSION = 'tfm-app-44'; // igual que VERSION_APP en app.js
+const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'semilla.js', 'datos.js', 'app.js', 'config.js', 'casos.js', 'formulario-original.js', 'documentos.js', 'operacion.js', 'odoo.js', 'manifest.webmanifest', 'logo.png', 'icono-192.png', 'icono-512.png', 'icono-maskable-512.png', 'apple-touch-icon.png'];
 // Al instalar una versión nueva se baja todo sin la copia del navegador (GitHub Pages la guarda ~10 min).
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ARCHIVOS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));

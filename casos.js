@@ -296,6 +296,7 @@ async function vistaCaso(id, ajustes) {
                 <label class="campo"><span>Carpeta de Drive del cliente</span><span class="con-boton"><input data-campo="carpeta" type="url" inputmode="url" placeholder="https://drive.google.com/…" value="${h(c.datos.carpeta || '')}">${enlaceCarpeta ? `<a class="boton icono" target="_blank" rel="noopener" href="${h(enlaceCarpeta)}" title="Abrir la carpeta">${ic('posponer')}</a>` : ''}</span></label>
               </div>
               ${abierto && !c.datos.formLink && !SIN_FORMULARIO_PROPIO.includes(c.tramiteId) ? `<div><button type="button" class="boton primario" id="crear-link">${ic('enviar')} Crear link del formulario</button></div>` : ''}
+              ${abierto && FORM_ORIGINAL_TRAMITES.test(c.tramiteId) ? `<div><button type="button" class="boton" id="subir-original">${ic('subir')} Subir formulario original</button> <small class="tenue">Para cuando el cliente mandó el PDF y no se le dio link.</small></div>` : ''}
               <p class="tenue chico" style="margin:0">Al crear el link se hacen también su carpeta de Drive y su fila en Trámites. El link sale en los mensajes donde va {link}.${(c.datos.formLink && !enlaceForm) || (c.datos.carpeta && !enlaceCarpeta) ? ' <b class="rojo">Revisa: el link debe empezar con https://</b>' : ''}</p>
               ${av.docs.length ? `<ul class="docs">${av.docs.map((d, i) => { const e = av.est[d.doc] || 'Falta'; return `<li>
                 <div class="doc-texto"><b>${h(d.doc)}</b>${!d.obligatorio ? ' <span class="pildora">Opcional</span>' : ''}${d.depende ? ' <span class="pildora">Según sus respuestas</span>' : ''}${d.nota ? `<small>${h(d.nota)}</small>` : ''}</div>
@@ -364,6 +365,10 @@ async function vistaCaso(id, ajustes) {
         await Datos.casoLink(c.id); c = await Datos.obtener('casos', c.id);
         toast('Link creado'); pinta();
       } catch (err) { boton.disabled = false; toast(err.message, 'error'); }
+    });
+    $('#subir-original')?.addEventListener('click', async () => {
+      leerCampos(); if (sucio) await guardar(`Datos del caso ${c.id}`);
+      if (await subirFormularioOriginal({ lee: (campos) => Datos.formLee(c.id, campos), guarda: (d) => Datos.formGuarda({ id: c.id, ...d }) })) { c = await Datos.obtener('casos', c.id); pinta(); }
     });
     $('#guardar-datos').addEventListener('click', async () => { leerCampos(); await guardar(`Datos del caso ${c.id}`); toast('Datos guardados'); pinta(); });
     $('#copiar')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#msg').textContent); toast('Mensaje copiado'); } catch { toast('Selecciona el texto y cópialo', 'error'); } });

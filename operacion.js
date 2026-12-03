@@ -1000,6 +1000,13 @@ async function vistaChina(_, ajustes) {
           try { const r = await panel('panelCreaLink', x.pedido); Object.assign(x, r.caso); toast('Link creado'); pinta(); } catch (e) { errorOp(e); b.disabled = false; }
         });
         det.appendChild(lk);
+        const so = document.createElement('div'); so.style.margin = '.2rem 0 .6rem';
+        so.innerHTML = `<button class="boton chico">${ic('subir')} Subir formulario original</button> <small class="tenue">Si el cliente mandó el PDF y no se le dio link.</small>`;
+        $('button', so).addEventListener('click', async () => {
+          if (await subirFormularioOriginal({ lee: async (campos) => (await panel('panelFormLee', x.pedido, campos)).prop,
+            guarda: async (d) => { const r = await panel('panelFormGuarda', x.pedido, d.respuestas, d.extras, d.pdf); Object.assign(x, r.caso); } })) { uiOp.chAbierto = ''; pinta(); }
+        });
+        det.appendChild(so);
       }
       if (x.sig) det.insertAdjacentHTML('beforeend', `<p class="tenue chico" style="margin:0 0 .6rem">Después de este paso sigue: ${h(x.sig)}</p>`);
       const req = (D.porPaso[x.paso] || []).filter((k) => (k === 'mens' ? x.datos.entrega === 'Mensajería' : k === 'faltante' ? (x.paso === '3_revisa' && x.datos.docsOk === 'No') || (x.paso === '2_form' && !!x.datos.faltante) : true));

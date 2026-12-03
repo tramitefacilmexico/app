@@ -47,6 +47,8 @@ const DatosLocal = (() => {
     async correosFormularios() { throw new Error('Traer correos solo funciona conectado a Google (Ajustes → Conexión).'); },
     async etapasOdoo() { throw new Error('Cambiar las etapas solo funciona conectado a Google (Ajustes → Conexión).'); },
     async casoLink() { throw new Error('Crear el link solo funciona conectado a Google (Ajustes → Conexión).'); },
+    async formLee() { throw new Error('Subir el formulario original solo funciona conectado a Google (Ajustes → Conexión).'); },
+    async formGuarda() { throw new Error('Subir el formulario original solo funciona conectado a Google (Ajustes → Conexión).'); },
     async sesion() { return { usuario: { nombre: db.ajustes.rol, rol: db.ajustes.rol, simulado: true } }; },
     async listar(col) { return copiaProfunda(db[col] || []); },
     async obtener(col, id) { const x = (db[col] || []).find((o) => o.id === id); return x ? copiaProfunda(x) : null; },
@@ -217,6 +219,9 @@ const DatosGoogle = (() => {
     },
     async casoNuevo(datos) { return accionCaso('casoNuevo', datos); },
     async casoLink(id) { return accionCaso('casoLink', { id }); },
+    /** Formulario original subido a mano: formLee solo propone (no cambia nada); formGuarda escribe lo revisado. */
+    async formLee(id, campos) { await asegurar(); return api('formLee', { id, campos }); },
+    async formGuarda(d) { return accionCaso('formGuarda', d); },
     /** Pone o quita el contacto de un solicitante: { solicitante, contacto, whatsapp, parentesco } (sin «contacto» lo quita). */
     async contactoGuardar(d) { return accionCaso('contactoGuardar', d); },
     async ajustes() { const c = await asegurar(); return { ...c.ajustes, rol: c.usuario.rol, usuario: c.usuario }; },
