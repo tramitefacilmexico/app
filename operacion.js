@@ -1197,7 +1197,7 @@ async function vistaFicha(token, ajustes) {
       c.innerHTML = f.secciones.map((s, i) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem">
         <div style="display:flex;justify-content:space-between;gap:.6rem;align-items:center"><b>${h(s.titulo)}</b><button class="boton chico fantasma" data-sec="${i}">${ic('copiar')} Copiar sección</button></div>
         ${s.campos.map((k) => `<div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:baseline;padding:.35rem 0;border-bottom:1px solid var(--linea)"><span class="tenue chico" style="min-width:12rem;flex:1">${h(k.label)}</span>
-          <span style="flex:2;display:flex;gap:.3rem;flex-wrap:wrap">${(k.partes || k.valores).length ? (k.partes || k.valores).map((v) => `<button class="boton chico fantasma" data-v="${h(v)}" title="Copiar">${h(v)}</button>`).join('') : '<span class="tenue">—</span>'}</span></div>`).join('')}</section>`).join('') || '<section class="tarjeta"><div class="vacio">Sin respuestas.</div></section>';
+          <span style="flex:2;min-width:0;display:flex;gap:.3rem;flex-wrap:wrap">${(k.partes || k.valores).length ? (k.partes || k.valores).map((v) => `<button class="boton chico fantasma resp-v" data-v="${h(v)}" title="Copiar">${h(v)}</button>`).join('') : '<span class="tenue">—</span>'}</span></div>`).join('')}</section>`).join('') || '<section class="tarjeta"><div class="vacio">Sin respuestas.</div></section>';
       $$('[data-v]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.v)));
       $$('[data-sec]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(textoSec(f.secciones[b.dataset.sec]), 'Sección copiada')));
     },

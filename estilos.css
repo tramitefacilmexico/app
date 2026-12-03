@@ -545,8 +545,11 @@ body.sin-sesion .app, body.sin-sesion .tabbar { display: none; }
 .tram-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: .9rem; padding: .9rem; }
 .tram-tarjeta { background: var(--superficie); border: 1px solid var(--linea-2); border-left: 4px solid var(--primario); border-radius: 12px; padding: .9rem 1rem; box-shadow: var(--sombra-1); display: flex; flex-direction: column; gap: .7rem; transition: box-shadow .15s, background .15s; }
 .tram-tarjeta:hover { background: var(--hover); }
-.tram-t-campos { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.tram-t-campos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .6rem; }
 .tram-t-campos label { display: flex; flex-direction: column; gap: .2rem; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--tenue); font-weight: 650; }
+.tram-t-campos label { min-width: 0; }
 .tram-t-campos label.ancho { grid-column: 1 / -1; }
-.tram-t-campos select, .tram-t-campos input[type=text], .tram-t-campos textarea { width: 100%; min-width: 0; text-transform: none; letter-spacing: 0; font-weight: 400; }
+/* Respuestas largas en Fichas: hacen salto de línea en vez de salirse. */
+.boton.resp-v { white-space: normal; overflow-wrap: anywhere; text-align: left; justify-content: flex-start; max-width: 100%; }
+.tram-t-campos select, .tram-t-campos input[type=text], .tram-t-campos textarea { width: 100%; max-width: 100%; min-width: 0 !important; text-transform: none; letter-spacing: 0; font-weight: 400; }
 @media (max-width: 720px) { .tram-tarjetas { grid-template-columns: 1fr; padding: .6rem; } }
