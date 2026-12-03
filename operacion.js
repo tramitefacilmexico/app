@@ -1150,8 +1150,18 @@ async function vistaFicha(token, ajustes) {
   titulo(['Fichas', '#fichas'], ['Ficha']);
   main().innerHTML = `<section class="tarjeta"><div class="vacio">Cargando la ficha…</div></section>`;
   let f;
+  // El perfil (trámites, casos, links…) tarda varios segundos en el servidor: se pide al mismo tiempo que la ficha, no después.
+  // Si el nombre ya se conoce por lo guardado (Links o Fichas), arranca de inmediato; si no, arranca al llegar la ficha.
+  let perfil = null, perfilDe = '';
+  const pidePerfil = (nombre) => { const p = Datos.operacion('opPerfil', nombre); perfil = p; perfilDe = nombre; p.catch(() => { if (perfil === p) perfil = null; }); return p; };
   if (porNombre) f = { nombre: token.slice(2), pais: '', tipo: '', carpeta: '', formulario: '', secciones: [] };
-  else try { f = await Datos.operacion('opFicha', token); } catch (e) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}<div><a href="#fichas">Volver a Fichas</a></div></div></section>`; return; }
+  else try {
+    const g = Datos.operacionGuardada('opEnlaces');
+    const previo = g && (g.data.find((x) => x.token === token) || {}).nombre;
+    const fichaP = Datos.operacion('opFicha', token);
+    if (previo) pidePerfil(previo);
+    f = await fichaP;
+  } catch (e) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}<div><a href="#fichas">Volver a Fichas</a></div></div></section>`; return; }
   titulo(['Fichas', '#fichas'], [f.nombre || 'Ficha']);
   const textoSec = (s) => s.titulo + '\n' + s.campos.map((c) => `${c.label}: ${c.textos.join(' · ')}`).join('\n');
   main().innerHTML = `
@@ -1163,8 +1173,7 @@ async function vistaFicha(token, ajustes) {
     <div id="fi-c"></div>`;
   pintaContacto($('#fi-ct'), f.nombre);
   $('#fi-link')?.addEventListener('click', () => copiarTexto(f.formulario, 'Link copiado'));
-  let perfil = null;
-  const lPerfil = () => perfil || (perfil = Datos.operacion('opPerfil', f.nombre).catch((e) => { perfil = null; throw e; }));
+  const lPerfil = () => (perfil && perfilDe === f.nombre ? perfil : pidePerfil(f.nombre));
   const c = $('#fi-c');
   /** «ID / correo» siempre a la vista: mismo dato y misma ruta de guardado (opTramitesGuardaLote) que en Trámites. */
   const pintaId = async () => {

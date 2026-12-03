@@ -100,19 +100,23 @@ const DatosGoogle = (() => {
     if (!Conexion.url) throw new ErrorServidor('Falta la dirección del servidor (Ajustes → Conexión).', 'config');
     if (!silencioso) indicador(1);
     try {
-      let r;
+      let j;
       for (let intento = 0; ; intento++) {
+        let r;
         try {
           // Sin encabezados: el navegador lo manda como texto simple y no hace la consulta previa (CORS).
           r = await fetch(Conexion.url, { method: 'POST', body: JSON.stringify({ accion, token, ...datos }) });
-          break;
         } catch (e) {
           if (!reintentar || intento >= 1) throw new ErrorServidor('Sin conexión con el servidor. Revisa tu internet.', 'red');
           await new Promise((ok) => setTimeout(ok, 800));
+          continue;
+        }
+        try { j = await r.json(); break; } catch (e) {
+          // Google a veces contesta una página de error (saturado o sin tiempo) en vez de datos: una lectura se repite una vez.
+          if (reintentar && intento < 1) { await new Promise((ok) => setTimeout(ok, 1500)); continue; }
+          throw new ErrorServidor('Google tardó demasiado o estaba saturado y no respondió datos. Vuelve a intentarlo en unos segundos.', 'red');
         }
       }
-      let j;
-      try { j = await r.json(); } catch (e) { throw new ErrorServidor('El servidor respondió algo inesperado. ¿La dirección es la de la implementación web?', 'red'); }
       if (!j.ok) {
         if (j.codigo === 'sesion') { token = ''; localStorage.removeItem('tfm-token'); olvidarTodo(); window.dispatchEvent(new Event('tfm-sesion')); }
         throw new ErrorServidor(j.error || 'Error desconocido', j.codigo);
@@ -239,7 +243,7 @@ const DatosGoogle = (() => {
     async operacion(fn, ...args) {
       if (!token) throw new ErrorServidor('Inicia sesión.', 'sesion');
       const lectura = esLecturaOp(fn, args);
-      if (!lectura && NEUTRAS_OP.includes(fn)) return (await api('op', { op: fn, args })).data;
+      if (!lectura && NEUTRAS_OP.includes(fn)) return (await api('op', { op: fn, args }, { reintentar: true })).data; // solo leen: si Google contesta mal se repite una vez
       if (!lectura) {
         generacionOp++; enVuelo.clear();
         try { return (await api('op', { op: fn, args })).data; }
