@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfm-app-44';
+const VERSION_APP = 'tfm-app-45';
 // Prototipo TFM, etapa 0: CRM y cotizador. Pantallas; los datos van por Datos (datos.js).
 
 // Las mismas etapas del CRM de Odoo; «Perdido» allá es una marca aparte, aquí es una etapa más.
@@ -581,6 +581,7 @@ async function vistaPersona(id, ajustes) {
         <div class="acciones"><a class="boton fantasma" href="#prospectos">${ic('atras')} Prospectos</a></div>
         <div class="acciones">
           ${telDePersona(p) ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(telDePersona(p))}">${ic('chat')} WhatsApp${contactoDe(p.nombre) ? ' del contacto' : ''}</a>` : ''}
+          <button type="button" class="boton" id="caso-nuevo-p">${ic('mas')} Nuevo caso</button>
           <a class="boton primario" href="#cotizacion/nueva?persona=${p.id}">${ic('mas')} Nueva cotización</a>
           ${esAdmin(ajustes.rol) ? `<button id="borrar" class="boton icono peligro" title="Borrar">${ic('basura')}</button>` : ''}
         </div>
@@ -638,6 +639,7 @@ async function vistaPersona(id, ajustes) {
     p.estado = estado; if (estado !== 'Prospecto') { p.siguiente = ''; p.motivo = ''; }
     await Datos.guardar('personas', p, `${p.nombre} pasó a ${estado}`); toast(`Estado: ${estado}`); render();
   }));
+  $('#caso-nuevo-p')?.addEventListener('click', () => nuevoCaso({ cliente: p.nombre, whatsapp: p.whatsapp }));
   $('#borrar')?.addEventListener('click', async () => {
     if (cots.length) { toast('Tiene cotizaciones: márcalo como Perdido en lugar de borrarlo.', 'error'); return; }
     if (!(await confirmar({ titulo: `¿Borrar a ${p.nombre}?`, texto: 'Se quita del prototipo. Son datos ficticios.', boton: 'Borrar', peligro: true }))) return;

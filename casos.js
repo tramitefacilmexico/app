@@ -207,7 +207,7 @@ async function vistaCasos(_, ajustes) {
       </tbody></table></div>` : `<div class="vacio">${ic('check')}<div>${casos.length ? 'Nada con este filtro.' : 'Todavía no hay casos. Nacen al registrar el pago de una cotización, cuando un cliente envía su formulario o con «Nuevo caso».'}</div></div>`;
     $$('#tabla-casos tr[data-ir]').forEach((tr) => tr.addEventListener('click', () => (location.hash = tr.dataset.ir)));
   };
-  $('#caso-nuevo').addEventListener('click', nuevoCaso);
+  $('#caso-nuevo').addEventListener('click', () => nuevoCaso());
   $('#buscar').addEventListener('input', (e) => { ui.casoTexto = e.target.value; pinta(); });
   $('#f-tramite').addEventListener('change', (e) => { ui.casoTramite = e.target.value; pinta(); });
   $$('#filtro button').forEach((b) => b.addEventListener('click', () => { ui.casoFiltro = b.dataset.e; pinta(); }));
@@ -215,21 +215,34 @@ async function vistaCasos(_, ajustes) {
 }
 
 // ---------- Nuevo caso a mano ----------
-async function nuevoCaso() {
+/** pre = { cliente, whatsapp }: datos de la persona cuando se abre desde su ficha. */
+async function nuevoCaso(pre = {}) {
   const flujos = (await Datos.listar('flujos')).filter((x) => x.activo !== false && (x.pasos || []).length).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   const d = await abrirDialogo(`
     <form class="dialogo-forma" id="f-caso">
       <div class="dialogo-cab"><h2>Nuevo caso</h2><p>Para un cliente que no viene de una cotización.</p></div>
       <div class="dialogo-cuerpo pila" style="gap:.8rem">
         <label class="campo"><span>Trámite</span><select name="tramiteId" required><option value="">Elige…</option>${flujos.map((x) => `<option value="${h(x.id)}">${h(x.nombre)}</option>`).join('')}</select></label>
-        <label class="campo"><span>Nombre del cliente</span><input name="cliente" required maxlength="120" autocomplete="off"></label>
-        <label class="campo"><span>WhatsApp (opcional)</span><input name="whatsapp" type="tel" maxlength="40" autocomplete="off"></label>
+        <label class="campo" id="nc-pedido" style="display:none"><span>Pedido (como en Odoo, p. ej. S02693)</span><input name="pedido" maxlength="12" autocomplete="off" placeholder="S02693"></label>
+        <label class="campo"><span>Nombre del cliente</span><input name="cliente" required maxlength="120" autocomplete="off" value="${h(pre.cliente || '')}"></label>
+        <label class="campo"><span>WhatsApp (opcional)</span><input name="whatsapp" type="tel" maxlength="40" autocomplete="off" value="${h(pre.whatsapp || '')}"></label>
         <label class="casilla"><input type="checkbox" name="yaEnvio"> El cliente ya envió su formulario (empieza en la revisión)</label>
       </div>
       <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button type="submit" class="boton primario">Crear caso</button></div>
     </form>`,
-  (dlg, cerrar) => { $('#f-caso', dlg).addEventListener('submit', (e) => { e.preventDefault(); const x = e.target.elements; cerrar({ tramiteId: x.tramiteId.value, cliente: x.cliente.value.trim(), whatsapp: x.whatsapp.value.trim(), yaEnvio: x.yaEnvio.checked }); }); });
+  (dlg, cerrar) => {
+    const integral = (x) => x.tramiteId.value === 'visa-china-i'; // China integral vive en su propia pantalla (hoja de logística) y pide el pedido
+    $('#f-caso', dlg).elements.tramiteId.addEventListener('change', (e) => { const x = e.target.form.elements; $('#nc-pedido', dlg).style.display = integral(x) ? '' : 'none'; x.pedido.required = integral(x); });
+    $('#f-caso', dlg).addEventListener('submit', (e) => { e.preventDefault(); const x = e.target.elements; cerrar({ pedido: x.pedido.value.trim(), tramiteId: x.tramiteId.value, cliente: x.cliente.value.trim(), whatsapp: x.whatsapp.value.trim(), yaEnvio: x.yaEnvio.checked }); }); });
   if (!d || !d.cliente) return;
+  if (d.tramiteId === 'visa-china-i') { // China integral: el caso se crea en su pantalla; ahí se crea el link o se sube el formulario original
+    try {
+      toast('Creando el caso de China integral…');
+      await panel('panelNuevo', d.pedido, d.cliente, d.whatsapp);
+      toast('Caso creado'); uiOp.chF = 'todos'; uiOp.chAbierto = d.pedido.toUpperCase(); location.hash = '#china';
+    } catch (e) { toast(e.message, 'error'); }
+    return;
+  }
   try {
     toast('Creando el caso…');
     let r = await Datos.casoNuevo(d);
