@@ -98,7 +98,9 @@ const DatosGoogle = (() => {
   // reintentar: solo lecturas (no cambian nada): Google a veces corta una llamada sin respuesta («Failed to fetch»).
   async function api(accion, datos = {}, { reintentar = false, silencioso = false } = {}) {
     if (!Conexion.url) throw new ErrorServidor('Falta la dirección del servidor (Ajustes → Conexión).', 'config');
-    if (!silencioso) indicador(1);
+    // La línea verde solo acompaña lo que se espera en pantalla: si Google no contesta en 25 s se apaga (la llamada sigue).
+    let visible = !silencioso, tope = 0;
+    if (visible) { indicador(1); tope = setTimeout(() => { if (visible) { visible = false; indicador(-1); } }, 25000); }
     try {
       let j;
       for (let intento = 0; ; intento++) {
@@ -122,7 +124,7 @@ const DatosGoogle = (() => {
         throw new ErrorServidor(j.error || 'Error desconocido', j.codigo);
       }
       return j;
-    } finally { if (!silencioso) indicador(-1); }
+    } finally { clearTimeout(tope); if (visible) { visible = false; indicador(-1); } }
   }
   function guardarToken(t) { token = t; localStorage.setItem('tfm-token', t); olvidarTodo(); }
 
@@ -158,6 +160,23 @@ const DatosGoogle = (() => {
     guardarCopiasOp();
   }
 
+  async function operacionCon(silencioso, fn, args) {
+      if (!token) throw new ErrorServidor('Inicia sesión.', 'sesion');
+      const lectura = esLecturaOp(fn, args);
+      if (!lectura && NEUTRAS_OP.includes(fn)) return (await api('op', { op: fn, args }, { reintentar: true, silencioso })).data; // solo leen: si Google contesta mal se repite una vez
+      if (!lectura) {
+        generacionOp++; enVuelo.clear();
+        try { return (await api('op', { op: fn, args }, { silencioso })).data; }
+        finally { generacionOp++; olvidarAfectadas(fn); window.dispatchEvent(new Event('tfm-op-cambio')); }
+      }
+      const llave = llaveOp(fn, args);
+      if (enVuelo.has(llave)) return enVuelo.get(llave);
+      const gen = generacionOp;
+      const p = api('op', { op: fn, args }, { reintentar: true, silencioso }).then((j) => { if (gen === generacionOp) { copiasOp()[llave] = { en: Date.now(), data: j.data }; guardarCopiasOp(); } return j.data; })
+        .finally(() => enVuelo.delete(llave));
+      enVuelo.set(llave, p);
+      return p;
+  }
   /** «Nuevo caso» y «Crear link»: el servidor cambia casos, Links y Trámites y devuelve todo al día. */
   async function accionCaso(accion, datos) {
     await asegurar();
@@ -240,23 +259,9 @@ const DatosGoogle = (() => {
     /** Llama una función de Operación (las mismas de su página): la app y Operación son el mismo servidor (App.gs). */
     // Ya no espera a «todo»: solo hace falta la sesión. Las lecturas se guardan (ver operacionGuardada) y se reintentan una vez;
     // cualquier otra función cambia algo en Operación, así que después se olvidan las lecturas guardadas.
-    async operacion(fn, ...args) {
-      if (!token) throw new ErrorServidor('Inicia sesión.', 'sesion');
-      const lectura = esLecturaOp(fn, args);
-      if (!lectura && NEUTRAS_OP.includes(fn)) return (await api('op', { op: fn, args }, { reintentar: true })).data; // solo leen: si Google contesta mal se repite una vez
-      if (!lectura) {
-        generacionOp++; enVuelo.clear();
-        try { return (await api('op', { op: fn, args })).data; }
-        finally { generacionOp++; olvidarAfectadas(fn); window.dispatchEvent(new Event('tfm-op-cambio')); }
-      }
-      const llave = llaveOp(fn, args);
-      if (enVuelo.has(llave)) return enVuelo.get(llave);
-      const gen = generacionOp;
-      const p = api('op', { op: fn, args }, { reintentar: true }).then((j) => { if (gen === generacionOp) { copiasOp()[llave] = { en: Date.now(), data: j.data }; guardarCopiasOp(); } return j.data; })
-        .finally(() => enVuelo.delete(llave));
-      enVuelo.set(llave, p);
-      return p;
-    },
+    async operacion(fn, ...args) { return operacionCon(false, fn, args); },
+    /** Igual que operacion, pero sin la línea verde: para renovar detrás lo que ya se ve en pantalla. */
+    async operacionDetras(fn, ...args) { return operacionCon(true, fn, args); },
     /** Lo último que se leyó de esa función con esos datos (o undefined), y hace cuánto (ms). */
     /** Sube con cada cambio hecho en Operación: una lectura que empezó antes ya no debe pintarse encima. */
     get generacionOp() { return generacionOp; },

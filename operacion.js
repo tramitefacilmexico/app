@@ -33,7 +33,7 @@ function pedirValor({ titulo, texto = '', etiqueta, valor = '', opciones = null,
 async function leerOp(fn, args, pintar) {
   await null; // primero termina la pantalla que la llamó (sus variables ya existen cuando se pinta)
   const n = vistaN, gen = Datos.generacionOp, g = Datos.operacionGuardada ? Datos.operacionGuardada(fn, ...args) : undefined;
-  const fresco = Datos.operacion(fn, ...args);
+  const fresco = g && Datos.operacionDetras ? Datos.operacionDetras(fn, ...args) : Datos.operacion(fn, ...args); // con lo guardado ya en pantalla, se renueva sin línea verde
   if (!g) { const d = await fresco; if (n === vistaN) await pintar(d, false); return d; }
   if (n === vistaN) await pintar(g.data, true);
   fresco.then((d) => {
