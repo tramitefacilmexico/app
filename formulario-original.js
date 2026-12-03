@@ -31,11 +31,16 @@ function cargarPdfLib() {
     document.head.appendChild(s);
   }));
 }
+/** Espera una promesa como máximo `ms`; si no responde, falla con un mensaje claro (así la pantalla nunca se queda callada). */
+const conLimite = (promesa, ms, mensaje) => Promise.race([promesa, new Promise((_, mal) => setTimeout(() => mal(new Error(mensaje)), ms))]);
 const aBase64 = (bytes) => { let b = ''; for (let i = 0; i < bytes.length; i += 0x8000) b += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(b); };
 
 /** io = { lee(campos) → propuesta, guarda({ respuestas, extras, pdf }) }: casos de la app o panel de China integral.
  * «Subir formulario original»: elige el PDF, la app lo lee, se revisa y solo al confirmar se guarda. Devuelve true si se guardó. */
 async function subirFormularioOriginal(io) {
+  try { return await subirFormularioOriginal_(io); } catch (err) { console.error('[formulario original]', err); toast('Falló en la pantalla: ' + (err && err.message ? err.message : err), 'error'); return false; }
+}
+async function subirFormularioOriginal_(io) {
   const lee = await abrirDialogo(`
     <div class="dialogo-cab"><h2>Subir formulario original</h2><p>Elige el PDF que llenó el cliente (el formato de TFM). La app lo lee aquí mismo, sin costo, y te lo muestra para revisar antes de guardar nada.</p></div>
     <div class="dialogo-cuerpo pila"><label class="campo"><span>Archivo PDF</span><input type="file" id="fo-archivo" accept="application/pdf,.pdf"></label><p class="tenue chico" id="fo-estado" style="margin:0"></p></div>
@@ -43,19 +48,24 @@ async function subirFormularioOriginal(io) {
   (dlg, cerrar) => {
     $('#fo-archivo', dlg).addEventListener('change', async (e) => {
       const f = e.target.files[0]; if (!f) return;
-      const est = $('#fo-estado', dlg); est.textContent = 'Leyendo el PDF…';
+      const est = $('#fo-estado', dlg), t0 = Date.now();
+      const paso = (t) => { est.textContent = t; console.log('[formulario original]', t, ((Date.now() - t0) / 1000).toFixed(1) + ' s'); };
+      e.target.disabled = true;
       try {
+        paso('1/3 Abriendo el PDF…');
         const bytes = new Uint8Array(await f.arrayBuffer());
-        const campos = (await leerCamposPdf(await cargarPdfLib(), bytes));
+        const lib = await conLimite(cargarPdfLib(), 30000, 'No pude cargar el lector de PDF en 30 segundos. Revisa tu internet y vuelve a intentar.');
+        const campos = await conLimite(leerCamposPdf(lib, bytes), 30000, 'El PDF tardó demasiado en leerse.');
         if (!campos.some((x) => String(x.v).trim())) throw new Error('Ese PDF no trae datos escritos en sus casillas (¿es una foto o un escaneo?). Por ahora solo leo el formulario llenado en la computadora; si es un escaneo, captura las respuestas a mano.');
-        est.textContent = 'Buscando cada respuesta…';
-        cerrar({ bytes, campos });
-      } catch (err) { est.textContent = ''; toast(err.message, 'error'); }
+        paso('2/3 Buscando cada respuesta en el servidor (puede tardar hasta un minuto)…');
+        const prop = await conLimite(io.lee(campos), 120000, 'El servidor no respondió en 2 minutos. No se guardó nada.');
+        paso('3/3 Listo.');
+        cerrar({ bytes, campos, prop });
+      } catch (err) { console.error('[formulario original]', err); est.textContent = 'No se pudo: ' + (err && err.message ? err.message : err); est.style.color = 'var(--rojo)'; e.target.disabled = false; e.target.value = ''; }
     });
   });
   if (!lee) return false;
-  let prop;
-  try { prop = await io.lee(lee.campos); } catch (err) { toast(err.message, 'error'); return false; }
+  const prop = lee.prop;
   const dudosas = prop.items.filter((x) => x.dudoso).length;
   const campo = (x, i) => {
     const marca = x.dudoso ? ' style="background:var(--ambar-bg);border-radius:var(--radio-ch);padding:.35rem .5rem"' : '';
@@ -91,10 +101,10 @@ async function subirFormularioOriginal(io) {
   });
   if (!sale) return false;
   try {
-    toast('Guardando el formulario…');
-    await io.guarda({ respuestas: sale.respuestas, extras: prop.extras, pdf: { base64: aBase64(lee.bytes) } });
+    toast('Guardando el formulario… puede tardar uno o dos minutos; no cierres la app.');
+    await conLimite(io.guarda({ respuestas: sale.respuestas, extras: prop.extras, pdf: { base64: aBase64(lee.bytes) } }), 240000, 'El servidor no respondió en 4 minutos. Revisa el caso antes de repetir: puede que sí se haya guardado.');
     toast('Formulario guardado: el caso pasó a revisión');
     return true;
-  } catch (err) { toast(err.message, 'error'); return false; }
+  } catch (err) { console.error('[formulario original]', err); toast(err.message, 'error'); return false; }
 }
 if (typeof module !== 'undefined') module.exports = { leerCamposPdf };
