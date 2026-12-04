@@ -100,6 +100,10 @@ async function guardaTramite(persona, campo, valor) {
   if (x.error) throw new Error(x.error);
   if (x.conflicto) { const e = new Error(`${x.quien || 'Alguien más'} ya lo había cambiado${x.actual ? ` a «${x.actual}»` : ''}. No se guardó.`); e.actual = x.actual || ''; throw e; }
 }
+/** Grupo visible y consistente en todas las pantallas: «👥 Grupo M1234», con el mismo color para el mismo grupo. */
+const chipGrupo = (cod) => { if (!cod) return ''; const c = String(cod); let n = 0; for (let i = 0; i < c.length; i++) n = (n * 31 + c.charCodeAt(i)) % 360; return `<span class="chip-grupo" style="--gh:${n}" title="Grupo ${h(c)}: las personas con este código van juntas">👥 ${/^[MS]\d{3,8}$/i.test(c) ? 'Grupo ' : ''}${h(c)}</span>`; };
+/** Las personas del mismo grupo quedan una junto a otra (donde aparece la primera). */
+const juntaPorGrupo = (lista) => { const vistos = new Set(), sal = []; lista.forEach((x) => { if (!x.grupo) { sal.push(x); return; } if (vistos.has(x.grupo)) return; vistos.add(x.grupo); lista.filter((y) => y.grupo === x.grupo).forEach((y) => sal.push(y)); }); return sal; };
 const pildoraEstadoLink = (e) => `<span class="pildora ${e === 'Activo' ? 'mio' : e === 'Cancelado' || e === 'Vencido' ? 'rojo' : ''}">${h(e)}</span>`;
 
 // ---------- Links ----------
@@ -195,11 +199,11 @@ async function vistaLinks(_, ajustes) {
     const q = normal(uiOp.linkTexto);
     const todas = links.filter((l) => q || uiOp.linkEstado === 'Todos' || (uiOp.linkEstado === 'Usados' ? l.estado === 'Usado' : l.estado === 'Activo')).filter((l) => !q || normal(`${l.nombre} ${l.pais} ${l.grupo}`).includes(q));
     const POR = 25, paginas = Math.max(1, Math.ceil(todas.length / POR)); if (uiOp.linkPagina > paginas) uiOp.linkPagina = paginas;
-    const lista = todas.slice((uiOp.linkPagina - 1) * POR, uiOp.linkPagina * POR);
+    const lista = juntaPorGrupo(todas).slice((uiOp.linkPagina - 1) * POR, uiOp.linkPagina * POR);
     $('#lista-links').innerHTML = (admin ? `<div class="acciones" style="margin-bottom:.5rem"><button class="boton chico" id="juntar" disabled>${ic('personas')} Juntar en un grupo <small id="n-marcados"></small></button><span class="tenue chico">Marca 2 o más personas del mismo trámite.</span></div>` : '') +
       (lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil tabla-links"><thead><tr><th>Persona</th><th>Estado</th><th></th></tr></thead><tbody>
       ${lista.map((l, i) => `<tr>
-        <td>${admin && l.estado !== 'Cancelado' ? `<input type="checkbox" class="marca-link" data-t="${h(l.token)}" ${marcados.has(l.token) ? 'checked' : ''} style="width:auto;margin-right:.4rem">` : ''}${l.nombre ? `<a href="${h(hrefPersona(l.nombre))}"><b>${h(l.nombre)}</b></a>` : '<b>sin nombre</b>'}<br><small class="tenue">${h(l.pais)}${l.tipo && l.tipo !== 'Nuevo' ? ' · ' + h(l.tipo) : ''}${l.grupo ? ' · grupo ' + h(l.grupo) : ''}${l.vence ? ' · vence ' + h(l.vence) : ''}</small>
+        <td>${admin && l.estado !== 'Cancelado' ? `<input type="checkbox" class="marca-link" data-t="${h(l.token)}" ${marcados.has(l.token) ? 'checked' : ''} style="width:auto;margin-right:.4rem">` : ''}${l.nombre ? `<a href="${h(hrefPersona(l.nombre))}"><b>${h(l.nombre)}</b></a>` : '<b>sin nombre</b>'}<br><small class="tenue">${h(l.pais)}${l.tipo && l.tipo !== 'Nuevo' ? ' · ' + h(l.tipo) : ''}${l.vence ? ' · vence ' + h(l.vence) : ''}</small>${l.grupo ? ' ' + chipGrupo(l.grupo) : ''}
           ${l.dup && l.dup.length ? `<br><small class="pildora ambar">Tiene otro link del mismo trámite (…${h(l.dup.map((o) => o.ult).join(', …'))})</small>` : ''}${l.avance ? `<br><small class="pildora ambar">Avance de ${h(l.avance.nombre)}</small>` : ''}${l.aut ? `<br><small class="tenue">${h(l.aut)}</small>` : ''}</td>
         <td>${pildoraEstadoLink(l.estado)}</td>
         <td class="ancha"><div class="acciones" style="justify-content:flex-end">
@@ -312,7 +316,7 @@ async function vistaTramites(buscar, ajustes) {
   const pinta = () => {
     const filas = r.filas || [];
     const pieza = (t, i) => { const k = t.caso && casoDe(t.caso.id); return {
-      persona: `<label style="display:inline-flex;gap:.4rem;align-items:center;cursor:pointer"><input type="checkbox" data-marca="${i}" ${marcadas.has(llaveT(t)) ? 'checked' : ''} style="width:auto"><b class="tr-nombre">${h(t.nombre)}</b></label>${t.contacto ? ` <small class="tenue">(${h(textoContacto(t.contacto))})</small>` : ''}${(t.contactoDe || []).length ? `<br><small class="tenue">Es contacto de ${h(t.contactoDe.join(', '))}</small>` : ''}<br><span class="pildora tr-pais">${h(t.pais)}</span>${t.grupo ? ' <span class="pildora">grupo ' + h(t.grupo) + '</span>' : ''}
+      persona: `<label style="display:inline-flex;gap:.4rem;align-items:center;cursor:pointer"><input type="checkbox" data-marca="${i}" ${marcadas.has(llaveT(t)) ? 'checked' : ''} style="width:auto"><b class="tr-nombre">${h(t.nombre)}</b></label>${t.contacto ? ` <small class="tenue">(${h(textoContacto(t.contacto))})</small>` : ''}${(t.contactoDe || []).length ? `<br><small class="tenue">Es contacto de ${h(t.contactoDe.join(', '))}</small>` : ''}<br><span class="pildora tr-pais">${h(t.pais)}</span>${t.grupo ? ' ' + chipGrupo(t.grupo) : ''}
           <div class="acciones" style="margin-top:.3rem;flex-wrap:wrap"><a class="boton chico" href="${h(hrefPersona(t.nombre))}">${ic('info')} Ficha</a>${t.token ? `<a class="boton chico fantasma" href="#ficha/${h(t.token)}">Respuestas</a>` : ''}${r.admin ? `<details class="menu-mas"><summary class="boton chico fantasma" title="Más acciones" aria-label="Más acciones">⋯</summary><div class="menu-mas-lista"><button class="boton chico peligro" data-borra="${i}">${ic('basura')} Borrar de Trámites</button></div></details>` : ''}${t.carpeta ? `<a class="boton chico fantasma" href="${h(urlSegura(t.carpeta))}" target="_blank" rel="noopener">Carpeta</a>` : ''}${r.admin && t.carpeta ? `<button class="boton chico fantasma" data-revc="${i}" title="Quita las carpetas que ya no existen">Revisar carpetas</button>` : ''}${t.gl ? `<button class="boton chico fantasma" data-gl="${i}">Link del grupo</button>` : ''}</div>
           ${r.admin && (t.pago || t.monto) ? `<small class="tenue">Pago: ${h(t.pago || '')} ${t.monto ? '$' + h(t.monto) : ''}</small>` : ''}${t.aut ? `<br><small class="tenue">${h(t.aut)}</small>` : ''}`,
       est: t.caso ? `${etiquetaEstatusOp(t.estatus)}<br><small class="tenue">Lo lleva el caso${k ? ` <a href="#caso/${h(k.id)}">${h(k.id)}</a>` : ` ${h(t.caso.id)} (Operación)`}: avánzalo ahí.</small>` : `<select data-est="${i}" style="width:auto">${ESTATUS_OP.concat(ESTATUS_OP.includes(t.estatus) ? [] : [t.estatus]).map((e) => `<option ${e === t.estatus ? 'selected' : ''}>${h(e)}</option>`).join('')}</select>`,
@@ -444,9 +448,9 @@ function segRecordatoriosPinta(cuerpo, r) {
     <div class="herramientas"><div class="campo-busqueda">${ic('buscar')}<input id="sg-q" type="search" placeholder="Nombre" value="${h(uiOp.segQ)}"></div></div>
     <div id="sg-lista" class="pila" style="gap:.6rem"></div>`;
   const pinta = () => {
-    const ver = filtraSeg(lista, uiOp.segQ);
+    const ver = juntaPorGrupo(filtraSeg(lista, uiOp.segQ));
     $('#sg-lista').innerHTML = ver.length ? ver.map((x) => { const i = lista.indexOf(x); return `<section class="tarjeta" style="padding:.8rem 1rem">
-      <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><div><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a>${x.contacto ? ` <small class="tenue">(${h(textoContacto(x.contacto))})</small>` : ''} <small class="tenue">${h(x.dias)} días${x.grupo ? ' · grupo ' + h(x.grupo) : ''}</small></div><span class="pildora">${h(x.situacion)}</span></div>
+      <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><div><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a>${x.contacto ? ` <small class="tenue">(${h(textoContacto(x.contacto))})</small>` : ''} <small class="tenue">${h(x.dias)} días</small>${x.grupo ? ' ' + chipGrupo(x.grupo) : ''}</div><span class="pildora">${h(x.situacion)}</span></div>
       ${x.msg ? `<p class="chico" style="white-space:pre-wrap;margin:.45rem 0;max-height:6.5em;overflow:auto">${h(x.msg)}</p>` : ''}
       <div class="acciones" style="flex-wrap:wrap">${x.msg ? `<button class="boton chico" data-m="${i}">${ic('copiar')} Copiar mensaje</button>` : ''}${x.link ? `<button class="boton chico fantasma" data-k="${i}">${ic('copiar')} Copiar link</button><button class="boton chico fantasma" data-ka="${i}" title="Link alterno, si el principal no le abre">Link alterno</button>` : ''}${x.gl ? `<button class="boton chico fantasma" data-g="${i}">Link del grupo</button>` : ''}${(x.docs || []).length ? `<button class="boton chico" data-ov="${i}" title="El documento llegó por WhatsApp, correo o en persona: deja de contar como faltante">${ic('check')} Recibido por otra vía</button>` : ''}${x.celular ? (x.contacto ? `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(x.celular)}" title="WhatsApp del contacto: ${h(x.contacto.nombre)}">${ic('chat')} ${h(x.celular)}</a>` : `<small class="tenue">${h(x.celular)}</small>`) : ''}</div>
       ${x.aut ? `<small class="tenue">${h(x.aut)}</small>` : ''}</section>`; }).join('')
@@ -1120,7 +1124,7 @@ async function vistaFichas() {
     try { await leerOp('opClientes', [uiOp.fichaQ], pintaL); } catch (e) { $('#fi-l').innerHTML = `<div class="vacio">${h(e.message)}</div>`; }
   };
   const pintaL = (l) => {
-    $('#fi-l').innerHTML = l.length ? tablaAdm(['Persona', 'Trámite', 'Link'], l.map((x) => `<tr><td><a href="#ficha/${h(x.token)}"><b>${h(x.nombre || '(sin nombre)')}</b></a>${x.contacto ? ` <small class="tenue">(${h(textoContacto(x.contacto))})</small>` : ''}${x.grupo ? `<br><small class="tenue">grupo ${h(x.grupo)}</small>` : ''}${x.aut ? `<br><small class="tenue">${h(x.aut)}</small>` : ''}</td><td>${h(x.pais)}${x.tipo ? ' · ' + h(x.tipo) : ''}</td><td>${pildoraEstadoLink(x.estado || '—')}</td></tr>`))
+    $('#fi-l').innerHTML = l.length ? tablaAdm(['Persona', 'Trámite', 'Link'], l.map((x) => `<tr><td><a href="#ficha/${h(x.token)}"><b>${h(x.nombre || '(sin nombre)')}</b></a>${x.contacto ? ` <small class="tenue">(${h(textoContacto(x.contacto))})</small>` : ''}${x.grupo ? `<br>${chipGrupo(x.grupo)}` : ''}${x.aut ? `<br><small class="tenue">${h(x.aut)}</small>` : ''}</td><td>${h(x.pais)}${x.tipo ? ' · ' + h(x.tipo) : ''}</td><td>${pildoraEstadoLink(x.estado || '—')}</td></tr>`))
       : `<div class="vacio">${uiOp.fichaQ ? 'Nadie con esa búsqueda.' : 'Todavía nadie ha enviado su formulario.'}</div>`;
   };
   let espera;
@@ -1238,7 +1242,7 @@ async function vistaFicha(token, ajustes) {
       const paises = [...new Set(p.tramites.map((t) => t.pais))];
       const admin = esAdmin(ajustes && ajustes.rol);
       const bloque = (t, html) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem"><b>${t}</b>${html}</section>`;
-      const filaTram = (t, i) => `<tr><td>${h(t.pais || 'Sin país')}${t.grupo ? `<br><a class="boton chico fantasma" href="#tramites/${h(encodeURIComponent(t.grupo))}">Ver grupo ${h(t.grupo)}</a>` : ''}</td>
+      const filaTram = (t, i) => `<tr><td>${h(t.pais || 'Sin país')}${t.grupo ? `<br>${chipGrupo(t.grupo)} <a class="boton chico fantasma" href="#tramites/${h(encodeURIComponent(t.grupo))}">Ver grupo</a>` : ''}</td>
         <td><select data-fe="${i}" aria-label="Estatus" style="width:auto">${ESTATUS_OP.concat(ESTATUS_OP.includes(t.estatus) ? [] : [t.estatus]).map((e) => `<option ${e === t.estatus ? 'selected' : ''}>${h(e)}</option>`).join('')}</select></td>
         <td class="ancha"><input type="text" data-fi="${i}" value="${h(t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo" autocomplete="off" style="width:100%;min-width:7rem"></td>
         <td class="ancha"><textarea data-fn="${i}" rows="2" maxlength="2000" aria-label="Notas" style="width:100%;min-width:8rem">${h(t.notas || '')}</textarea></td></tr>`;

@@ -553,3 +553,7 @@ body.sin-sesion .app, body.sin-sesion .tabbar { display: none; }
 .boton.resp-v { white-space: normal; overflow-wrap: anywhere; text-align: left; justify-content: flex-start; max-width: 100%; }
 .tram-t-campos select, .tram-t-campos input[type=text], .tram-t-campos textarea { width: 100%; max-width: 100%; min-width: 0 !important; text-transform: none; letter-spacing: 0; font-weight: 400; }
 @media (max-width: 720px) { .tram-tarjetas { grid-template-columns: 1fr; padding: .6rem; } }
+
+/* Grupo: mismo color para el mismo código en todas las pantallas */
+.chip-grupo { display: inline-flex; align-items: center; gap: .25rem; font-size: .76rem; font-weight: 650; padding: .1rem .5rem; border-radius: 999px; white-space: nowrap; background: hsl(var(--gh) 70% 92%); color: hsl(var(--gh) 60% 28%); border: 1px solid hsl(var(--gh) 55% 75%); }
+[data-tema="oscuro"] .chip-grupo { background: hsl(var(--gh) 35% 22%); color: hsl(var(--gh) 70% 82%); border-color: hsl(var(--gh) 35% 38%); }
