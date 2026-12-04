@@ -3,7 +3,7 @@
 // (Datos.operacion). Así los permisos por rol, los mensajes, las carpetas de Drive y la hoja son exactamente los de Operación.
 
 MENU.splice(MENU.findIndex((m) => m[0] === 'casos') + 1, 0, ['links', 'Links', 'enviar'], ['tramites', 'Trámites', 'lista']);
-const uiOp = { linkTexto: '', linkEstado: 'Todos', tramQ: '', tramPais: '', tramEstatus: '', tramPagina: 1, tramitesLink: null };
+const uiOp = { linkTexto: '', linkEstado: 'Todos', tramQ: '', tramPais: '', tramEstatus: '', tramPagina: 1, linkPagina: 1, tramitesLink: null };
 const ESTATUS_OP = ['Nuevo', 'Falta información', 'En revisión', 'Listo para capturar', 'En captura', 'Pago y cita', 'Cita agendada', 'Envío de documentos', 'En espera del gobierno', 'Aprobado', 'Por entregar', 'Terminado', 'Negada', 'Cancelada'];
 
 async function copiarTexto(texto, aviso = 'Copiado') {
@@ -193,11 +193,13 @@ async function vistaLinks(_, ajustes) {
   const pinta = () => {
     $$('#l-estado button').forEach((b) => b.classList.toggle('activo', b.dataset.e === uiOp.linkEstado));
     const q = normal(uiOp.linkTexto);
-    const lista = links.filter((l) => q || uiOp.linkEstado === 'Todos' || (uiOp.linkEstado === 'Usados' ? l.estado === 'Usado' : l.estado === 'Activo')).filter((l) => !q || normal(`${l.nombre} ${l.pais} ${l.grupo}`).includes(q));
+    const todas = links.filter((l) => q || uiOp.linkEstado === 'Todos' || (uiOp.linkEstado === 'Usados' ? l.estado === 'Usado' : l.estado === 'Activo')).filter((l) => !q || normal(`${l.nombre} ${l.pais} ${l.grupo}`).includes(q));
+    const POR = 25, paginas = Math.max(1, Math.ceil(todas.length / POR)); if (uiOp.linkPagina > paginas) uiOp.linkPagina = paginas;
+    const lista = todas.slice((uiOp.linkPagina - 1) * POR, uiOp.linkPagina * POR);
     $('#lista-links').innerHTML = (admin ? `<div class="acciones" style="margin-bottom:.5rem"><button class="boton chico" id="juntar" disabled>${ic('personas')} Juntar en un grupo <small id="n-marcados"></small></button><span class="tenue chico">Marca 2 o más personas del mismo trámite.</span></div>` : '') +
       (lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil tabla-links"><thead><tr><th>Persona</th><th>Estado</th><th></th></tr></thead><tbody>
       ${lista.map((l, i) => `<tr>
-        <td>${admin && l.estado === 'Activo' ? `<input type="checkbox" class="marca-link" data-t="${h(l.token)}" ${marcados.has(l.token) ? 'checked' : ''} style="width:auto;margin-right:.4rem">` : ''}${l.nombre ? `<a href="${h(hrefPersona(l.nombre))}"><b>${h(l.nombre)}</b></a>` : '<b>sin nombre</b>'}<br><small class="tenue">${h(l.pais)}${l.tipo && l.tipo !== 'Nuevo' ? ' · ' + h(l.tipo) : ''}${l.grupo ? ' · grupo ' + h(l.grupo) : ''}${l.vence ? ' · vence ' + h(l.vence) : ''}</small>
+        <td>${admin && l.estado !== 'Cancelado' ? `<input type="checkbox" class="marca-link" data-t="${h(l.token)}" ${marcados.has(l.token) ? 'checked' : ''} style="width:auto;margin-right:.4rem">` : ''}${l.nombre ? `<a href="${h(hrefPersona(l.nombre))}"><b>${h(l.nombre)}</b></a>` : '<b>sin nombre</b>'}<br><small class="tenue">${h(l.pais)}${l.tipo && l.tipo !== 'Nuevo' ? ' · ' + h(l.tipo) : ''}${l.grupo ? ' · grupo ' + h(l.grupo) : ''}${l.vence ? ' · vence ' + h(l.vence) : ''}</small>
           ${l.dup && l.dup.length ? `<br><small class="pildora ambar">Tiene otro link del mismo trámite (…${h(l.dup.map((o) => o.ult).join(', …'))})</small>` : ''}${l.avance ? `<br><small class="pildora ambar">Avance de ${h(l.avance.nombre)}</small>` : ''}${l.aut ? `<br><small class="tenue">${h(l.aut)}</small>` : ''}</td>
         <td>${pildoraEstadoLink(l.estado)}</td>
         <td class="ancha"><div class="acciones" style="justify-content:flex-end">
@@ -208,10 +210,12 @@ async function vistaLinks(_, ajustes) {
           ${l.estado === 'Cancelado' ? `<button class="boton chico" data-acc="reactivar" data-i="${i}">Reactivar</button>` : ''}
           ${l.borrable ? `<button class="boton chico peligro" data-acc="eliminar" data-i="${i}" title="Eliminar link">${ic('basura')}</button>` : ''}
           <button class="boton chico fantasma" data-mas="${i}" title="Más acciones">Más</button>
-        </div></td></tr>`).join('')}</tbody></table></div>` : `<div class="vacio">${ic('check')}<div>${links.length ? 'Nada con este filtro.' : 'No hay links.'}</div></div>`);
+        </div></td></tr>`).join('')}</tbody></table></div>${paginas > 1 ? `<div class="acciones" style="padding:.8rem;justify-content:center"><button class="boton chico" id="l-ant" ${uiOp.linkPagina <= 1 ? 'disabled' : ''}>Anterior</button><span class="tenue chico">Página ${uiOp.linkPagina} de ${paginas} · ${todas.length} links</span><button class="boton chico" id="l-sig" ${uiOp.linkPagina >= paginas ? 'disabled' : ''}>Siguiente</button></div>` : ''}` : `<div class="vacio">${ic('check')}<div>${links.length ? 'Nada con este filtro.' : 'No hay links.'}</div></div>`);
     const nMarcados = () => { const n = marcados.size; if ($('#juntar')) { $('#juntar').disabled = n < 2; $('#n-marcados').textContent = n ? `(${n})` : ''; } };
     $$('#lista-links .marca-link').forEach((c) => c.addEventListener('change', () => { c.checked ? marcados.add(c.dataset.t) : marcados.delete(c.dataset.t); nMarcados(); }));
     nMarcados();
+    $('#l-ant')?.addEventListener('click', () => { uiOp.linkPagina--; pinta(); });
+    $('#l-sig')?.addEventListener('click', () => { uiOp.linkPagina++; pinta(); });
     $('#juntar')?.addEventListener('click', async (e) => {
       const elegidos = links.filter((l) => marcados.has(l.token));
       if (!(await confirmarLista({ titulo: `¿Juntar a ${elegidos.length} personas en un grupo?`, lineas: elegidos.map((l) => `${l.nombre} · ${l.pais}`), nota: 'Quedan con un link de grupo para ver la lista y llenar cada quien su formulario.', boton: 'Juntar' }))) return;
@@ -237,8 +241,8 @@ async function vistaLinks(_, ajustes) {
   };
   $('#l-exporta')?.addEventListener('click', (e) => { e.preventDefault(); descargarCSV('Links creados', [['Nombre', 'Trámite', 'Estado', 'Vence', 'Grupo', 'Link'], ...links.map((x) => [x.nombre, x.pais, x.estado, x.vence, x.grupo, x.link])]); });
   const cargar = async () => { try { await leerOp('opEnlaces', [], (d) => { links = d; pinta(); }); } catch (e) { $('#lista-links').innerHTML = `<div class="vacio">${h(e.message)}</div>`; } };
-  $('#l-buscar').addEventListener('input', (e) => { uiOp.linkTexto = e.target.value; pinta(); });
-  $$('#l-estado button').forEach((b) => b.addEventListener('click', () => { uiOp.linkEstado = b.dataset.e; pinta(); }));
+  $('#l-buscar').addEventListener('input', (e) => { uiOp.linkTexto = e.target.value; uiOp.linkPagina = 1; pinta(); });
+  $$('#l-estado button').forEach((b) => b.addEventListener('click', () => { uiOp.linkEstado = b.dataset.e; uiOp.linkPagina = 1; pinta(); }));
   cargar();
 
   // Crear (con el mismo aviso de repetidos que Operación; el id evita crear dos veces si se reintenta)
