@@ -291,7 +291,10 @@ async function vistaTramites(buscar, ajustes) {
   const marcadas = uiOp.tramMarca || (uiOp.tramMarca = new Map()); // varias personas (aunque estén en otras páginas) para cambiarles el estatus juntas
   const llaveT = (t) => t.fila + '|' + t.nombre;
   const cargar = async () => {
-    try { await leerOp('opTramites', [{ q: uiOp.tramQ, pais: uiOp.tramPais, estatus: uiOp.tramEstatus, pagina: uiOp.tramPagina }], (d) => { r = d; pintaTodo(); }); } catch (e) { $('#tabla-tram').innerHTML = `<div class="vacio">${h(e.message)}</div>`; }
+    const f = { q: uiOp.tramQ, pais: uiOp.tramPais, estatus: uiOp.tramEstatus, pagina: uiOp.tramPagina };
+    // Una respuesta vieja (de antes de escribir o cambiar el filtro) no debe repintar: al soltar el foco borraba la búsqueda.
+    const vigente = () => f.q === uiOp.tramQ && f.pais === uiOp.tramPais && f.estatus === uiOp.tramEstatus && f.pagina === uiOp.tramPagina;
+    try { await leerOp('opTramites', [f], (d) => { if (!vigente()) return; r = d; pintaTodo(); }); } catch (e) { $('#tabla-tram').innerHTML = `<div class="vacio">${h(e.message)}</div>`; }
   };
   $$('#t-vista [data-v]').forEach((b) => b.addEventListener('click', () => { uiOp.tramVista = b.dataset.v; try { localStorage.setItem('tfm-tram-vista', b.dataset.v); } catch (e) { /* sin almacenamiento */ } if (r) pinta(); }));
   if (!uiOp.tramVista) { try { uiOp.tramVista = localStorage.getItem('tfm-tram-vista') || 'tabla'; } catch (e) { uiOp.tramVista = 'tabla'; } }
