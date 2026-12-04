@@ -9,6 +9,10 @@ const ESTATUS_OP = ['Nuevo', 'Falta información', 'En revisión', 'Listo para c
 async function copiarTexto(texto, aviso = 'Copiado') {
   try { await navigator.clipboard.writeText(texto); toast(aviso); } catch { toast('No se pudo copiar; selecciónalo a mano.', 'error'); }
 }
+// Link alterno del formulario (Cloudflare): para quien no puede abrir github.io. Mismos datos (?t= / ?o=&k=), otro dominio.
+const DOMINIO_ALTERNO = 'https://formulario.github-settling226.workers.dev/';
+const aAlterno = (t) => String(t || '').replace(/https:\/\/tramitefacilmexico\.github\.io\/formulario\//g, DOMINIO_ALTERNO);
+const copiarAlterno = (t, aviso = 'Link alterno copiado') => copiarTexto(aAlterno(t), aviso);
 /** Descarga una tabla como CSV (abre bien en Excel: BOM y comas). */
 function descargarCSV(nombre, filas) {
   const csv = '\ufeff' + filas.map((f) => f.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
@@ -198,6 +202,7 @@ async function vistaLinks(_, ajustes) {
         <td>${pildoraEstadoLink(l.estado)}</td>
         <td class="ancha"><div class="acciones" style="justify-content:flex-end">
           <button class="boton chico" data-copiar="${i}" title="Copiar link">${ic('copiar')}</button>
+          <button class="boton chico fantasma" data-alt="${i}" title="Copiar link alterno (si el principal no le abre)">Alterno</button>
           ${l.gl ? `<button class="boton chico" data-grupo="${i}" title="Copiar link del grupo">${ic('personas')}</button>` : ''}
           ${l.estado === 'Activo' ? `<button class="boton chico" data-acc="cancelar" data-i="${i}">Cancelar</button>` : ''}
           ${l.estado === 'Cancelado' ? `<button class="boton chico" data-acc="reactivar" data-i="${i}">Reactivar</button>` : ''}
@@ -220,6 +225,7 @@ async function vistaLinks(_, ajustes) {
     });
     $$('#lista-links [data-mas]').forEach((b) => b.addEventListener('click', () => masAcciones(lista[b.dataset.mas])));
     $$('#lista-links [data-copiar]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.copiar].link, 'Link copiado')));
+    $$('#lista-links [data-alt]').forEach((b) => b.addEventListener('click', () => copiarAlterno(lista[b.dataset.alt].link)));
     $$('#lista-links [data-grupo]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.grupo].gl, 'Link del grupo copiado')));
     $$('#lista-links [data-acc]').forEach((b) => b.addEventListener('click', async () => {
       const l = lista[b.dataset.i]; const acc = b.dataset.acc;
@@ -253,9 +259,10 @@ async function vistaLinks(_, ajustes) {
       const msgs = [...(r.grupo ? [{ nombre: `Grupo ${r.codigo} (${r.personas.length} personas)`, link: r.grupo.link, msg: r.grupo.msg }] : []), ...r.personas];
       $('#creados').innerHTML = `<div class="pila" style="gap:.5rem">${msgs.map((p, i) => `<div class="tarjeta" style="padding:.7rem .9rem">
           <b>${h(p.nombre)}</b><p class="chico" style="white-space:pre-wrap;margin:.3rem 0">${h(p.msg)}</p>
-          <div class="acciones"><button type="button" class="boton chico" data-m="${i}">${ic('copiar')} Copiar mensaje</button><button type="button" class="boton chico fantasma" data-l="${i}">Copiar link</button></div></div>`).join('')}
+          <div class="acciones"><button type="button" class="boton chico" data-m="${i}">${ic('copiar')} Copiar mensaje</button><button type="button" class="boton chico fantasma" data-l="${i}">Copiar link</button><button type="button" class="boton chico fantasma" data-la="${i}" title="Mensaje con el link alterno, si el principal no le abre">Mensaje con link alterno</button></div></div>`).join('')}
         ${r.sinCarpeta && r.sinCarpeta.length ? `<p class="pildora ambar">Sin carpeta de Drive: ${h(r.sinCarpeta.join(', '))}</p>` : ''}</div>`;
       $$('#creados [data-m]').forEach((b) => b.addEventListener('click', () => copiarTexto(msgs[b.dataset.m].msg, 'Mensaje copiado')));
+      $$('#creados [data-la]').forEach((b) => b.addEventListener('click', () => copiarAlterno(msgs[b.dataset.la].msg, 'Mensaje con link alterno copiado')));
       $$('#creados [data-l]').forEach((b) => b.addEventListener('click', () => copiarTexto(msgs[b.dataset.l].link, 'Link copiado')));
       toast(`${r.personas.length} link(s) creado(s)`);
       cargar();
@@ -434,10 +441,11 @@ function segRecordatoriosPinta(cuerpo, r) {
     $('#sg-lista').innerHTML = ver.length ? ver.map((x) => { const i = lista.indexOf(x); return `<section class="tarjeta" style="padding:.8rem 1rem">
       <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><div><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a>${x.contacto ? ` <small class="tenue">(${h(textoContacto(x.contacto))})</small>` : ''} <small class="tenue">${h(x.dias)} días${x.grupo ? ' · grupo ' + h(x.grupo) : ''}</small></div><span class="pildora">${h(x.situacion)}</span></div>
       ${x.msg ? `<p class="chico" style="white-space:pre-wrap;margin:.45rem 0;max-height:6.5em;overflow:auto">${h(x.msg)}</p>` : ''}
-      <div class="acciones" style="flex-wrap:wrap">${x.msg ? `<button class="boton chico" data-m="${i}">${ic('copiar')} Copiar mensaje</button>` : ''}${x.link ? `<button class="boton chico fantasma" data-k="${i}">${ic('copiar')} Copiar link</button>` : ''}${x.gl ? `<button class="boton chico fantasma" data-g="${i}">Link del grupo</button>` : ''}${(x.docs || []).length ? `<button class="boton chico" data-ov="${i}" title="El documento llegó por WhatsApp, correo o en persona: deja de contar como faltante">${ic('check')} Recibido por otra vía</button>` : ''}${x.celular ? (x.contacto ? `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(x.celular)}" title="WhatsApp del contacto: ${h(x.contacto.nombre)}">${ic('chat')} ${h(x.celular)}</a>` : `<small class="tenue">${h(x.celular)}</small>`) : ''}</div>
+      <div class="acciones" style="flex-wrap:wrap">${x.msg ? `<button class="boton chico" data-m="${i}">${ic('copiar')} Copiar mensaje</button>` : ''}${x.link ? `<button class="boton chico fantasma" data-k="${i}">${ic('copiar')} Copiar link</button><button class="boton chico fantasma" data-ka="${i}" title="Link alterno, si el principal no le abre">Link alterno</button>` : ''}${x.gl ? `<button class="boton chico fantasma" data-g="${i}">Link del grupo</button>` : ''}${(x.docs || []).length ? `<button class="boton chico" data-ov="${i}" title="El documento llegó por WhatsApp, correo o en persona: deja de contar como faltante">${ic('check')} Recibido por otra vía</button>` : ''}${x.celular ? (x.contacto ? `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(x.celular)}" title="WhatsApp del contacto: ${h(x.contacto.nombre)}">${ic('chat')} ${h(x.celular)}</a>` : `<small class="tenue">${h(x.celular)}</small>`) : ''}</div>
       ${x.aut ? `<small class="tenue">${h(x.aut)}</small>` : ''}</section>`; }).join('')
       : `<section class="tarjeta"><div class="vacio">${ic('check')}<div>${lista.length ? 'Nadie con este nombre.' : 'No hay nadie pendiente.'}</div></div></section>`;
     $$('#sg-lista [data-m]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.m].msg, 'Mensaje copiado')));
+    $$('#sg-lista [data-ka]').forEach((b) => b.addEventListener('click', () => copiarAlterno(lista[b.dataset.ka].link)));
     $$('#sg-lista [data-k]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.k].link, 'Link copiado')));
     $$('#sg-lista [data-g]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.g].gl, 'Link del grupo copiado')));
     $$('#sg-lista [data-ov]').forEach((b) => b.addEventListener('click', () => docRecibidoOtraVia(lista, lista[b.dataset.ov], () => segRecordatorios(cuerpo))));
@@ -993,7 +1001,8 @@ async function vistaChina(_, ajustes) {
       det.insertAdjacentHTML('beforeend', `<div class="que-hacer" style="margin-bottom:.6rem">${h(x.que)}</div>`);
       if (x.pideLink) {
         const lk = document.createElement('div'); lk.className = 'acciones'; lk.style.cssText = 'margin:.5rem 0;flex-wrap:wrap';
-        lk.innerHTML = x.link ? `<input readonly value="${h(x.link)}" style="flex:1;min-width:14rem"><button class="boton chico">${ic('copiar')} Copiar link</button>` : '<button class="boton chico primario">Crear link del formulario</button>';
+        lk.innerHTML = x.link ? `<input readonly value="${h(x.link)}" style="flex:1;min-width:14rem"><button class="boton chico">${ic('copiar')} Copiar link</button><button class="boton chico fantasma" data-alt title="Link alterno, si el principal no le abre">Alterno</button>` : '<button class="boton chico primario">Crear link del formulario</button>';
+        if (x.link) $('[data-alt]', lk).addEventListener('click', () => copiarAlterno(x.link));
         $('button', lk).addEventListener('click', async (ev) => {
           if (x.link) return copiarTexto(x.link, 'Link copiado');
           const b = ev.currentTarget; b.disabled = true;
@@ -1166,12 +1175,13 @@ async function vistaFicha(token, ajustes) {
   const textoSec = (s) => s.titulo + '\n' + s.campos.map((c) => `${c.label}: ${c.textos.join(' · ')}`).join('\n');
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>${h(f.nombre || '(sin nombre)')}</h1><p>${porNombre ? 'Todo lo de esta persona' : h(f.pais) + (f.tipo ? ' · ' + h(f.tipo) : '')}</p></div>
-      <div class="acciones">${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button>` : ''}</div></div>
+      <div class="acciones">${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button><button class="boton" id="fi-alt" title="Si el principal no le abre">Link alterno</button>` : ''}</div></div>
     <div class="herramientas"><div class="segmentos" id="fi-tabs">${porNombre ? '' : '<button data-t="resp">Respuestas</button>'}<button data-t="todo">Todo de la persona</button><button data-t="arch">Archivos</button><button data-t="hist">Historial</button></div></div>
     <div id="fi-ct"></div>
     <div id="fi-id"></div>
     <div id="fi-c"></div>`;
   pintaContacto($('#fi-ct'), f.nombre);
+  $('#fi-alt')?.addEventListener('click', () => copiarAlterno(f.formulario));
   $('#fi-link')?.addEventListener('click', () => copiarTexto(f.formulario, 'Link copiado'));
   const lPerfil = () => (perfil && perfilDe === f.nombre ? perfil : pidePerfil(f.nombre));
   const c = $('#fi-c');
