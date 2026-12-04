@@ -3,7 +3,7 @@
 // (Datos.operacion). Así los permisos por rol, los mensajes, las carpetas de Drive y la hoja son exactamente los de Operación.
 
 MENU.splice(MENU.findIndex((m) => m[0] === 'casos') + 1, 0, ['links', 'Links', 'enviar'], ['tramites', 'Trámites', 'lista']);
-const uiOp = { linkTexto: '', linkEstado: 'Activos', tramQ: '', tramPais: '', tramEstatus: '', tramPagina: 1, tramitesLink: null };
+const uiOp = { linkTexto: '', linkEstado: 'Todos', tramQ: '', tramPais: '', tramEstatus: '', tramPagina: 1, tramitesLink: null };
 const ESTATUS_OP = ['Nuevo', 'Falta información', 'En revisión', 'Listo para capturar', 'En captura', 'Pago y cita', 'Cita agendada', 'Envío de documentos', 'En espera del gobierno', 'Aprobado', 'Por entregar', 'Terminado', 'Negada', 'Cancelada'];
 
 async function copiarTexto(texto, aviso = 'Copiado') {
@@ -120,11 +120,11 @@ async function vistaLinks(_, ajustes) {
         </form>
       </section>
       <section class="tarjeta">
-        <div class="tarjeta-cab"><h2>Links creados</h2><span class="sub">Los últimos 150${esAdmin(ajustes.rol) ? ` · <a href="#" id="l-exporta">Exportar</a>` : ''}</span></div>
+        <div class="tarjeta-cab"><h2>Links creados</h2><span class="sub">Los últimos 150 (el servidor limita)${esAdmin(ajustes.rol) ? ` · <a href="#" id="l-exporta">Exportar</a>` : ''}</span></div>
         <div class="tarjeta-cuerpo pila" style="gap:.6rem">
           <div class="herramientas" style="margin:0">
             <div class="campo-busqueda">${ic('buscar')}<input id="l-buscar" type="search" placeholder="Nombre o país" value="${h(uiOp.linkTexto)}"></div>
-            <div class="segmentos" id="l-estado">${['Activos', 'Todos'].map((e) => `<button data-e="${e}">${e}</button>`).join('')}</div>
+            <div class="segmentos" id="l-estado">${['Todos', 'Activos', 'Usados'].map((e) => `<button data-e="${e}">${e}</button>`).join('')}</div>
           </div>
           <div id="lista-links"><div class="vacio">Cargando links de Operación…</div></div>
         </div>
@@ -193,7 +193,7 @@ async function vistaLinks(_, ajustes) {
   const pinta = () => {
     $$('#l-estado button').forEach((b) => b.classList.toggle('activo', b.dataset.e === uiOp.linkEstado));
     const q = normal(uiOp.linkTexto);
-    const lista = links.filter((l) => uiOp.linkEstado === 'Todos' || l.estado === 'Activo').filter((l) => !q || normal(`${l.nombre} ${l.pais} ${l.grupo}`).includes(q));
+    const lista = links.filter((l) => q || uiOp.linkEstado === 'Todos' || (uiOp.linkEstado === 'Usados' ? l.estado === 'Usado' : l.estado === 'Activo')).filter((l) => !q || normal(`${l.nombre} ${l.pais} ${l.grupo}`).includes(q));
     $('#lista-links').innerHTML = (admin ? `<div class="acciones" style="margin-bottom:.5rem"><button class="boton chico" id="juntar" disabled>${ic('personas')} Juntar en un grupo <small id="n-marcados"></small></button><span class="tenue chico">Marca 2 o más personas del mismo trámite.</span></div>` : '') +
       (lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil tabla-links"><thead><tr><th>Persona</th><th>Estado</th><th></th></tr></thead><tbody>
       ${lista.map((l, i) => `<tr>
