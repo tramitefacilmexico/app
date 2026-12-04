@@ -1178,12 +1178,13 @@ async function vistaFicha(token, ajustes) {
   const textoSec = (s) => s.titulo + '\n' + s.campos.map((c) => `${c.label}: ${c.textos.join(' · ')}`).join('\n');
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>${h(f.nombre || '(sin nombre)')}</h1><p>${porNombre ? 'Todo lo de esta persona' : h(f.pais) + (f.tipo ? ' · ' + h(f.tipo) : '')}</p></div>
-      <div class="acciones">${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button><button class="boton" id="fi-alt" title="Si el principal no le abre">Link alterno</button>` : ''}</div></div>
+      <div class="acciones"><button class="boton primario" id="fi-nuevo-caso">${ic('mas')} Nuevo caso</button>${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button><button class="boton" id="fi-alt" title="Si el principal no le abre">Link alterno</button>` : ''}</div></div>
     <div class="herramientas"><div class="segmentos" id="fi-tabs">${porNombre ? '' : '<button data-t="resp">Respuestas</button>'}<button data-t="todo">Todo de la persona</button><button data-t="arch">Archivos</button><button data-t="hist">Historial</button></div></div>
     <div id="fi-ct"></div>
     <div id="fi-id"></div>
     <div id="fi-c"></div>`;
   pintaContacto($('#fi-ct'), f.nombre);
+  $('#fi-nuevo-caso').addEventListener('click', () => { const ct = contactoDe(f.nombre); nuevoCaso({ cliente: f.nombre, whatsapp: (ct && ct.whatsapp) || '' }); });
   $('#fi-alt')?.addEventListener('click', () => copiarAlterno(f.formulario));
   $('#fi-link')?.addEventListener('click', () => copiarTexto(f.formulario, 'Link copiado'));
   const lPerfil = () => (perfil && perfilDe === f.nombre ? perfil : pidePerfil(f.nombre));
@@ -1247,7 +1248,7 @@ async function vistaFicha(token, ajustes) {
       $$('[data-fi]', c).forEach((el) => el.addEventListener('blur', () => guarda(p.tramites[el.dataset.fi], 'id', el)));
       $$('[data-fn]', c).forEach((el) => el.addEventListener('blur', () => guarda(p.tramites[el.dataset.fn], 'notas', el)));
       $$('[data-cl]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.cl, 'Link copiado')));
-      $$('[data-nc]', c).forEach((b) => b.addEventListener('click', () => nuevoCaso({ cliente: f.nombre })));
+      $$('[data-nc]', c).forEach((b) => b.addEventListener('click', () => nuevoCaso({ cliente: f.nombre, whatsapp: (ctF && ctF.whatsapp) || '' })));
       $$('[data-cg]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.cg, 'Link del grupo copiado')));
       $$('[data-rc]', c).forEach((b) => b.addEventListener('click', () => revisarCarpetasPersona({ nombre: f.nombre, pais: paises[b.dataset.rc] }, () => { perfil = null; abre('todo'); })));
     },
