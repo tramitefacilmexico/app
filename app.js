@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfm-app-58';
+const VERSION_APP = 'tfm-app-59';
 // Prototipo TFM, etapa 0: CRM y cotizador. Pantallas; los datos van por Datos (datos.js).
 
 // Las mismas etapas del CRM de Odoo; «Perdido» allá es una marca aparte, aquí es una etapa más.
@@ -541,6 +541,22 @@ async function vistaProspectos() {
   pinta();
 }
 
+/** Al corregir el nombre en la ficha: lo lleva a los casos y, si tienen link, a Enlaces, Trámites, Respuestas, tableros y carpeta de Drive (opCambiaNombre). Devuelve un aviso solo si algo falló. */
+async function propagaNombre(p, nombreNuevo, casosP) {
+  const fallos = [], vistos = new Set(), quitaSufijo = (n) => String(n || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim();
+  const viejo = claveContacto(p.nombre);
+  for (const k of casosP) {
+    if (claveContacto(quitaSufijo(k.cliente)) !== viejo) continue; // un caso de otra persona del grupo conserva su nombre
+    const m = String((k.datos || {}).formLink || '').match(/[?&]t=([A-Za-z0-9]+)/), token = m ? m[1] : String(k.token || '');
+    try {
+      if (token && /^[a-f0-9]{40}$/.test(token)) { if (!vistos.has(token)) { vistos.add(token); const r = await Datos.operacion('opCambiaNombre', token, nombreNuevo); if (r && r.avisos && r.avisos.length) fallos.push(r.avisos.join('; ')); } }
+      else { const suf = (String(k.cliente).match(/\s*\(persona[^)]*\)\s*$/) || [''])[0]; await Datos.guardar('casos', { ...k, cliente: nombreNuevo + suf }, `Cambió el nombre a ${nombreNuevo}`); }
+    } catch (err) { fallos.push(err.message || String(err)); }
+  }
+  try { await Datos.refrescar(); } catch (_) {}
+  return fallos.length ? 'Se guardó el prospecto, pero en sus casos/links: ' + fallos.join(' | ') : '';
+}
+
 async function vistaPersona(id, ajustes) {
   const nuevo = id === 'nuevo';
   const p = nuevo ? { nombre: '', whatsapp: '', correo: '', origen: 'WhatsApp', estado: 'Prospecto', siguiente: hoyISO(), motivo: 'Primer contacto', notas: [], creado: hoyISO() } : await Datos.obtener('personas', id);
@@ -629,7 +645,9 @@ async function vistaPersona(id, ajustes) {
       try { await Datos.contactoGuardar({ solicitante: d.nombre, contacto: ctv.contacto, whatsapp: ctv.whatsapp, parentesco: ctv.parentesco }); await Datos.contactoGuardar({ solicitante: p.nombre, contacto: '' }); }
       catch (err) { toast('Se guardó el prospecto, pero no se pudo pasar su contacto al nombre nuevo: ' + err.message, 'error'); }
     }
-    toast(nuevo ? 'Prospecto creado' : 'Cambios guardados');
+    let avisoNombre = '';
+    if (!nuevo && claveContacto(d.nombre) !== claveContacto(p.nombre)) avisoNombre = await propagaNombre(p, d.nombre, casosP);
+    toast(avisoNombre || (nuevo ? 'Prospecto creado' : 'Cambios guardados'), avisoNombre ? 'error' : undefined);
     if (nuevo) location.hash = '#persona/' + g.id; else render();
   });
   if (nuevo) return;
