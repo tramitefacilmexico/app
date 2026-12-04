@@ -107,7 +107,10 @@ const DatosGoogle = (() => {
         let r;
         try {
           // Sin encabezados: el navegador lo manda como texto simple y no hace la consulta previa (CORS).
-          r = await fetch(Conexion.url, { method: 'POST', body: JSON.stringify({ accion, token, ...datos }) });
+          // Las lecturas que fallan por el Worker se repiten directo a Apps Script (por si el Worker estuviera caído).
+          const directa = (window.TFM_CONFIG || {}).urlDirecta;
+          const destino = intento > 0 && reintentar && directa ? directa : Conexion.url;
+          r = await fetch(destino, { method: 'POST', body: JSON.stringify({ accion, token, ...datos }) });
         } catch (e) {
           if (!reintentar || intento >= 1) throw new ErrorServidor('Sin conexión con el servidor. Revisa tu internet.', 'red');
           await new Promise((ok) => setTimeout(ok, 800));
