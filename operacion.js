@@ -1184,7 +1184,15 @@ async function vistaFicha(token, ajustes) {
     <div id="fi-id"></div>
     <div id="fi-c"></div>`;
   pintaContacto($('#fi-ct'), f.nombre);
-  $('#fi-nuevo-caso').addEventListener('click', () => { const ct = contactoDe(f.nombre); nuevoCaso({ cliente: f.nombre, whatsapp: (ct && ct.whatsapp) || '' }); });
+  $('#fi-nuevo-caso').addEventListener('click', async () => {
+    const ct = contactoDe(f.nombre); const pre = { cliente: f.nombre, whatsapp: (ct && ct.whatsapp) || '' };
+    try { // link y carpeta que ya tiene (activos); si el perfil falla, se abre igual sin ellos
+      const p = await lPerfil(); const g = Datos.operacionGuardada('opEnlaces'); const en = g ? g.data : await Datos.operacion('opEnlaces');
+      pre.links = p.links.filter((l) => l.estado === 'Activo').map((l) => ({ pais: l.pais, url: (en.find((x) => x.token === l.token) || {}).link })).filter((x) => urlSegura(x.url));
+      pre.carpetas = p.carpetas.map((k) => ({ etiqueta: k.etiqueta, url: k.url }));
+    } catch (e) { /* sin prellenado */ }
+    nuevoCaso(pre);
+  });
   $('#fi-alt')?.addEventListener('click', () => copiarAlterno(f.formulario));
   $('#fi-link')?.addEventListener('click', () => copiarTexto(f.formulario, 'Link copiado'));
   const lPerfil = () => (perfil && perfilDe === f.nombre ? perfil : pidePerfil(f.nombre));
@@ -1248,7 +1256,7 @@ async function vistaFicha(token, ajustes) {
       $$('[data-fi]', c).forEach((el) => el.addEventListener('blur', () => guarda(p.tramites[el.dataset.fi], 'id', el)));
       $$('[data-fn]', c).forEach((el) => el.addEventListener('blur', () => guarda(p.tramites[el.dataset.fn], 'notas', el)));
       $$('[data-cl]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.cl, 'Link copiado')));
-      $$('[data-nc]', c).forEach((b) => b.addEventListener('click', () => nuevoCaso({ cliente: f.nombre, whatsapp: (ctF && ctF.whatsapp) || '' })));
+      $$('[data-nc]', c).forEach((b) => b.addEventListener('click', () => $('#fi-nuevo-caso').click()));
       $$('[data-cg]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.cg, 'Link del grupo copiado')));
       $$('[data-rc]', c).forEach((b) => b.addEventListener('click', () => revisarCarpetasPersona({ nombre: f.nombre, pais: paises[b.dataset.rc] }, () => { perfil = null; abre('todo'); })));
     },

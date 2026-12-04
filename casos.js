@@ -250,6 +250,18 @@ async function nuevoCaso(pre = {}) {
       if (!(await confirmar({ titulo: 'Ya hay un caso abierto', texto: `${d.cliente} ya tiene el caso ${r.repetido} de ese trámite. ¿Crear otro?`, boton: 'Crear otro' }))) { location.hash = `#caso/${r.repetido}`; return; }
       r = await Datos.casoNuevo({ ...d, repetir: true });
     }
+    // Si la persona ya tenía link de formulario o carpeta (ficha del cliente), el caso los trae; si hay duda entre países, no pone ninguno.
+    try {
+      const nombreT = normal((flujos.find((x) => x.id === d.tramiteId) || {}).nombre);
+      const elige = (lista, texto) => { const pais = lista.filter((x) => normal(texto(x)).split(/[^a-z]+/).some((w) => w.length > 3 && nombreT.includes(w))); return (pais.length ? pais : lista.length === 1 ? lista : [])[0]; };
+      const l = elige(pre.links || [], (x) => x.pais), f = elige(pre.carpetas || [], (x) => x.etiqueta);
+      if (l || f) {
+        const k = await Datos.obtener('casos', r.id);
+        k.datos = Object.assign({}, k.datos, l ? { formLink: l.url } : {}, f ? { carpeta: f.url } : {});
+        k.bitacora = (k.bitacora || []).concat({ fecha: new Date().toISOString(), quien: 'App', que: 'Traje el link y la carpeta que la persona ya tenía' });
+        await Datos.guardar('casos', k, 'Link y carpeta de la ficha');
+      }
+    } catch (e) { toast('Caso creado, pero no pude traer el link o la carpeta: ' + e.message, 'error'); }
     toast(`Caso ${r.id} creado`); location.hash = `#caso/${r.id}`;
   } catch (e) { toast(e.message, 'error'); }
 }
