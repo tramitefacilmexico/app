@@ -595,7 +595,7 @@ async function segCarpetas(cuerpo) {
     <div class="herramientas">
       <div class="campo-busqueda">${ic('buscar')}<input id="car-q" type="search" placeholder="Nombre" value="${h(uiOp.carQ)}"></div>
       <div class="segmentos" id="car-ver"></div>
-      <button class="boton" id="car-esc">${ic('renovar')} Actualizar lista (tarda ~3 min)</button>
+      <button class="boton" id="car-esc">${ic('renovar')} Actualizar lista (solo lo que cambió)</button> <button class="boton fantasma" id="car-esc-todo" title="Vuelve a leer todo Drive">Escaneo completo (~3 min)</button>
     </div>
     <div id="car-bulk" style="margin-bottom:.7rem"></div><p class="tenue chico" id="car-fecha" style="margin:0 0 .5rem"></p>
     <div id="car-lista" class="pila" style="gap:.6rem"><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>`;
@@ -644,14 +644,16 @@ async function segCarpetas(cuerpo) {
   };
   let espera;
   $('#car-q').addEventListener('input', (e) => { uiOp.carQ = e.target.value; uiOp.carPagina = 1; clearTimeout(espera); espera = setTimeout(cargar, 350); });
-  $('#car-esc').addEventListener('click', async (ev) => {
-    const b = ev.currentTarget;
-    if (!(await confirmarLista({ titulo: '¿Volver a leer Drive?', nota: 'Se vuelve a leer todo Drive para armar la lista. Tarda unos 3 minutos y no cambia nada en Drive ni en Trámites (se conservan las personas que ya descartaste).', boton: 'Actualizar lista' }))) return;
-    b.disabled = true; b.textContent = 'Leyendo Drive… no cierres la página';
-    try { const x = await Datos.operacion('opCarpetasEscanea'); toast(`Lista actualizada: ${x.personas} con carpeta encontrada, ${x.sinCarpeta} sin carpeta (${x.segundos} s)`); cargar(); }
+  const escanea = (completo) => async (ev) => {
+    const b = ev.currentTarget, otro = completo ? $('#car-esc') : $('#car-esc-todo'), txt = b.innerHTML;
+    if (completo && !(await confirmarLista({ titulo: '¿Volver a leer todo Drive?', nota: 'Se vuelve a leer todo Drive para armar la lista. Tarda unos 3 minutos y no cambia nada en Drive ni en Trámites (se conservan las personas que ya descartaste).', boton: 'Leer todo' }))) return;
+    b.disabled = true; if (otro) otro.disabled = true; b.textContent = 'Leyendo Drive… no cierres la página';
+    try { const x = await Datos.operacion('opCarpetasEscanea', completo === true); toast(`Lista actualizada${x.incremental ? ' (solo lo que cambió)' : ''}: ${x.personas} con carpeta encontrada, ${x.sinCarpeta} sin carpeta (${x.segundos} s)`); cargar(); }
     catch (e) { errorOp(e); }
-    finally { b.disabled = false; b.innerHTML = `${ic('renovar')} Actualizar lista (tarda ~3 min)`; }
-  });
+    finally { b.disabled = false; if (otro) otro.disabled = false; b.innerHTML = txt; }
+  };
+  $('#car-esc').addEventListener('click', escanea(false));
+  $('#car-esc-todo').addEventListener('click', escanea(true));
   cargar();
 }
 
