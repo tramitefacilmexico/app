@@ -107,9 +107,13 @@ function pasosDeFamiliaLocal_(d) {
   const P = (clave, resp, que, plazo, msg) => ({ clave, resp: NOMBRE_RESP_LOCAL_[resp] || resp, que, plazo, msg: msg || '' });
   if (d.fam === 'usa') return PASOS_USA_LOCAL_.map((x) => ({ ...x }));
   if (d.fam === 'adelanto') return [
-    P('1_busca', 'Lisette', 'Buscar a diario fechas más cercanas en el sistema de citas', 'diaria 11', ''),
-    P('2_cambia', 'Rox', 'Cambiar la cita y avisar al cliente la nueva fecha (anotar cuántos días se adelantó)', 'hab 2', 'Hola {nombre}, ¡logramos adelantar tu cita! Tu nueva fecha es el {cita}.'),
-    P('3_cobra', 'Rox', 'Cobrar los días adelantados y cerrar el caso', 'hab 4', ''),
+    P("1_form", "Cliente", "El cliente llena su formulario (cuenta del sistema de citas, consulados y fechas que sí o no)", "reloj 24", "Hola {nombre}, te recordamos llenar tu formulario para el adelanto de tu cita. Entra aquí: {link}\nPuedes guardar tu avance y continuar después con el mismo link."),
+    P("2_revisa", "Equipo", "Revisar el formulario y confirmar que el cliente pagó el primer pago de $500 MXN por persona (si falta algo, marca \"No\" y escribe qué falta)", "hab 4", ""),
+    P("3_activa", "Rox", "Confirmar al cliente que el servicio quedó activado", "hab 2", "✅ Servicio activado\n\n💲 Costo: $7.00 MXN por cada día adelantado (por persona).\n\n📌 Cuando logremos adelantar tu cita, recibirás un correo oficial con la nueva fecha.\nEn ese momento te diré el monto exacto a pagar.\nLas fechas disponibles dependen únicamente de los espacios que la Embajada de EE. UU. vaya liberando, por lo que no se puede asegurar la obtención de una cita en un periodo garantizado.\nNO te voy a avisar antes de agendar, te avisaré en cuanto quede agendada la cita.\nTendrás 2 días para hacer el pago; de no hacerlo, la cita será cancelada.\nSi tus citas cumplen con los lineamientos y condiciones del servicio, la cita se agendará.\n⚠️ Desde este momento no puedes entrar a tu cuenta, hasta que nos des instrucciones de la baja del servicio.\n\nQuedo a tus órdenes."),
+    P("4_busca", "Lisette", "Buscar a diario fechas más cercanas, solo en los consulados y fechas que eligió el cliente (no se le avisa mientras no haya cita)", "diaria 11", ""),
+    P("5_agendada", "Rox", "Cuando quede agendada la cita nueva: anotar su fecha y días adelantados, y avisar al cliente con el resumen de pago (tiene 2 días para pagar)", "mismodia", "📢 ¡Tengo noticias! Tu cita fue adelantada para el {cita}.\n\nEn este mensaje te comparto el resumen de pago:\nPrecio por día adelantado, por persona: $7.00 MXN\n\n⚠️ Tienes 2 días para realizar el pago, de lo contrario la cita será cancelada automáticamente.\nQuedo a tus órdenes. 😊"),
+    P("6_cobro", "Rox", "Esperar y verificar el pago (2 días); si no paga, la cita se cancela", "reloj 48", "Hola {nombre}, te recuerdo que tu pago del adelanto de cita vence hoy. Si no se realiza, la cita será cancelada automáticamente."),
+    P("7_sigue", "Rox", "Preguntar si quiere seguir buscando una fecha aún más cercana; si no, darlo de baja y avisarle que ya puede entrar a su cuenta", "hab 2", "Hola {nombre}, ¡gracias por tu pago! ¿Quieres que sigamos buscando una fecha aún más cercana, o prefieres dar por terminado el servicio? Cuando lo terminemos podrás volver a entrar a tu cuenta."),
   ];
   const s = d.serv;
   const pasos = [

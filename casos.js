@@ -265,7 +265,7 @@ async function nuevoCaso(pre = {}) {
     toast(`Caso ${r.id} creado`); location.hash = `#caso/${r.id}`;
   } catch (e) { toast(e.message, 'error'); }
 }
-const SIN_FORMULARIO_PROPIO = ['visa-china-i', 'adelanto-cita']; // no tienen link desde el caso
+const SIN_FORMULARIO_PROPIO = ['visa-china-i']; // no tienen link desde el caso
 
 // ---------- Un caso ----------
 async function vistaCaso(id, ajustes) {

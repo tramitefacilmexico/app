@@ -28,7 +28,8 @@ const FORMULARIO_DE_TRAMITE = {
  "pasaporte-6": "Pasaporte",
  "pasaporte-10": "Pasaporte",
  "reporte-robo": "Extravío",
- "formato-sam": "SAM"
+ "formato-sam": "SAM",
+ "adelanto-cita": "Adelanto"
 };
 const DOCUMENTOS_POR_FORMULARIO = {
  "USA": [
@@ -778,5 +779,6 @@ const DOCUMENTOS_POR_FORMULARIO = {
    "depende": false,
    "nota": "Opcional: cualquier otro documento que quieras enviarnos"
   }
- ]
+ ],
+ "Adelanto": []
 };
