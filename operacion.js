@@ -34,17 +34,30 @@ function pedirValor({ titulo, texto = '', etiqueta, valor = '', opciones = null,
  * y pide la nueva; si cambió, vuelve a pintar (cuando nadie esté escribiendo y si sigue en la misma pantalla).
  * Sin copia, espera la respuesta como antes. Devuelve la primera versión pintada.
  */
+const VENTANA_FRESCA_OP = 20000;   // una copia de menos de 20 s se usa tal cual: cambiar de pestaña no vuelve a llamar a Google
+const AVISO_COPIA_VIEJA_OP = 120000; // solo si falla la renovación y la copia que se ve tiene más de 2 min se avisa
 async function leerOp(fn, args, pintar) {
   await null; // primero termina la pantalla que la llamó (sus variables ya existen cuando se pinta)
   const n = vistaN, gen = Datos.generacionOp, g = Datos.operacionGuardada ? Datos.operacionGuardada(fn, ...args) : undefined;
-  const fresco = g && Datos.operacionDetras ? Datos.operacionDetras(fn, ...args) : Datos.operacion(fn, ...args); // con lo guardado ya en pantalla, se renueva sin línea verde
+  // Copia reciente (los cambios hechos aquí ya borran la copia afectada): se pinta y no se pide nada.
+  if (g && g.edad < VENTANA_FRESCA_OP) { if (n === vistaN) await pintar(g.data, true); return g.data; }
+  const pide = () => (g && Datos.operacionDetras ? Datos.operacionDetras(fn, ...args) : Datos.operacion(fn, ...args)); // con lo guardado ya en pantalla, se renueva sin línea verde
+  const fresco = pide();
   if (!g) { const d = await fresco; if (n === vistaN) await pintar(d, false); return d; }
   if (n === vistaN) await pintar(g.data, true);
-  fresco.then((d) => {
+  // Si Google no contesta, se reintenta una vez en silencio; la pantalla ya muestra la última copia, así que un fallo breve no se avisa.
+  const reintento = fresco.catch((e) => {
+    if (e.codigo === 'sesion' || n !== vistaN) throw e;
+    return new Promise((ok) => setTimeout(ok, 2500)).then(() => (n === vistaN ? pide() : Promise.reject(e)));
+  });
+  reintento.then((d) => {
     const sigue = () => n === vistaN && gen === Datos.generacionOp;
     if (!sigue() || JSON.stringify(d) === JSON.stringify(g.data)) return;
     cuandoLibre(() => { if (sigue()) pintar(d, false); });
-  }).catch((e) => { if (n === vistaN && e.codigo !== 'sesion') toast('No se pudo actualizar: ' + e.message, 'error'); });
+  }).catch((e) => {
+    if (n !== vistaN || e.codigo === 'sesion') return;   // ya cambió de pestaña: una respuesta vieja nunca dispara avisos
+    if (g.edad > AVISO_COPIA_VIEJA_OP) toast('No se pudo actualizar: ' + e.message + ' (ves la última copia guardada)', 'error');
+  });
   return g.data;
 }
 // Lo que se precarga detrás al abrir la app (los mismos datos con que abre cada pantalla), para que se vean al momento.
