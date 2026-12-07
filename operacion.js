@@ -35,7 +35,7 @@ function pedirValor({ titulo, texto = '', etiqueta, valor = '', opciones = null,
  * Sin copia, espera la respuesta como antes. Devuelve la primera versión pintada.
  */
 const VENTANA_FRESCA_OP = 20000;   // una copia de menos de 20 s se usa tal cual: cambiar de pestaña no vuelve a llamar a Google
-const AVISO_COPIA_VIEJA_OP = 120000; // solo si falla la renovación y la copia que se ve tiene más de 2 min se avisa
+const AVISO_COPIA_VIEJA_OP = 600000; // solo si falla la renovación y la copia que se ve tiene más de 10 min se avisa (Google a veces tarda ~1 min en despertar; la precarga renueva cada 4 min)
 async function leerOp(fn, args, pintar) {
   await null; // primero termina la pantalla que la llamó (sus variables ya existen cuando se pinta)
   const n = vistaN, gen = Datos.generacionOp, g = Datos.operacionGuardada ? Datos.operacionGuardada(fn, ...args) : undefined;
@@ -48,7 +48,8 @@ async function leerOp(fn, args, pintar) {
   // Si Google no contesta, se reintenta una vez en silencio; la pantalla ya muestra la última copia, así que un fallo breve no se avisa.
   const reintento = fresco.catch((e) => {
     if (e.codigo === 'sesion' || n !== vistaN) throw e;
-    return new Promise((ok) => setTimeout(ok, 2500)).then(() => (n === vistaN ? pide() : Promise.reject(e)));
+    return new Promise((ok) => setTimeout(ok, 2500)).then(() => (n === vistaN ? pide() : Promise.reject(e)))
+      .catch((e2) => (e2.codigo === 'sesion' || n !== vistaN ? Promise.reject(e2) : new Promise((ok) => setTimeout(ok, 10000)).then(() => (n === vistaN ? pide() : Promise.reject(e2)))));
   });
   reintento.then((d) => {
     const sigue = () => n === vistaN && gen === Datos.generacionOp;
@@ -56,7 +57,7 @@ async function leerOp(fn, args, pintar) {
     cuandoLibre(() => { if (sigue()) pintar(d, false); });
   }).catch((e) => {
     if (n !== vistaN || e.codigo === 'sesion') return;   // ya cambió de pestaña: una respuesta vieja nunca dispara avisos
-    if (g.edad > AVISO_COPIA_VIEJA_OP) toast('No se pudo actualizar: ' + e.message + ' (ves la última copia guardada)', 'error');
+    if (g.edad > AVISO_COPIA_VIEJA_OP) toast('Google sigue sin responder; ves la última copia guardada (de hace ' + Math.round(g.edad / 60000) + ' min). Se reintenta sola.', 'error');
   });
   return g.data;
 }
