@@ -382,7 +382,7 @@ async function vistaCaso(id, ajustes) {
     $('#copiar-link')?.addEventListener('click', () => copiarTexto(urlSegura(c.datos.formLink), 'Link copiado'));
     $('#crear-link')?.addEventListener('click', async (e) => {
       const boton = e.currentTarget;
-      if (!(await confirmar({ titulo: 'Crear link del formulario', texto: `Se crea el link de ${c.cliente}, su carpeta de Drive y su fila en Trámites.`, boton: 'Crear link' }))) return;
+      if (!(await confirmar({ titulo: 'Crear link del formulario', texto: `Se crea el link del formulario de ${c.cliente}. Su carpeta de Drive y su fila en Trámites aparecen cuando envíe el formulario.`, boton: 'Crear link' }))) return;
       boton.disabled = true;
       try {
         leerCampos(); if (sucio) await guardar(`Datos del caso ${c.id}`);
