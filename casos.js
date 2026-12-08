@@ -2,7 +2,7 @@
 // Usa los mismos pasos, plazos y reglas que los tableros de Operación (Tableros.gs / Logistica.gs).
 
 const SEDES_USA = ['Ciudad Juárez', 'Guadalajara', 'Hermosillo', 'Matamoros', 'Mérida', 'Ciudad de México', 'Monterrey', 'Nogales', 'Nuevo Laredo', 'Tijuana'];
-const RESPONSABLES = ['Roxana', 'Lisette', 'Iván', 'Amelia', 'Lisette o Amelia', 'Cliente'];
+const RESPONSABLES = ['Roxana', 'Lisette', 'Iván', 'Amelia', 'Lisette o Amelia', 'Amelia o Alex', 'Cliente'];
 const HORARIO = { ini: 9, fin: 18, corte: 15 }; // igual que Operación: lunes a viernes, 9 a 18 h, corte 15 h
 
 // ---------- Plazos (misma notación que Operación) ----------
@@ -88,7 +88,7 @@ function faltaParaAvanzar(c) {
     if (f.cita && !f.horaCita) return ['horaCita', 'Anota la hora de la entrevista.'];
     if (f.cita && !f.sedeCita) return ['sedeCita', 'Elige la sede de la entrevista.'];
   }
-  if (n === 'info' && !f.dhl) return ['dhl', 'Anota si el cliente contrata DHL.'];
+  if (n === 'info' && c.pasos.some((x) => nombrePaso(x.clave) === 'dhl') && !f.dhl) return ['dhl', 'Anota si el cliente contrata DHL.'];
   if ((n === 'pago' || n === 'ficha') && !f.pago) return ['pago', `Anota cómo se paga la tarifa ${usa ? 'consular' : 'oficial'}.`];
   if (n === 'cita' && !f.cita) return ['cita', 'Anota la fecha de la cita.'];
   if (n === 'seguimiento' && !f.resultado) return ['resultado', 'Anota el resultado.'];
@@ -106,7 +106,7 @@ function camposDelCaso(c) {
   if (usaCitas) C.push({ k: 'biometricos', t: 'Biométricos · fecha', tipo: 'fecha' }, { k: 'horaBio', t: 'Biométricos · hora', tipo: 'hora' }, { k: 'sedeBio', t: 'Biométricos · sede', tipo: 'sel', ops: SEDES_USA });
   if (conCita) C.push({ k: 'cita', t: usaCitas ? 'Entrevista · fecha' : 'Fecha de la cita', tipo: 'fecha' });
   if (usaCitas) C.push({ k: 'horaCita', t: 'Entrevista · hora', tipo: 'hora', si: (f) => !!f.cita }, { k: 'sedeCita', t: 'Entrevista · sede', tipo: 'sel', ops: SEDES_USA, si: (f) => !!f.cita });
-  if (nombres.has('dhl') || nombres.has('info')) C.push({ k: 'dhl', t: '¿Contrata envío por DHL?', tipo: 'sel', ops: ['Sí', 'No'] });
+  if (nombres.has('dhl')) C.push({ k: 'dhl', t: '¿Contrata envío por DHL?', tipo: 'sel', ops: ['Sí', 'No'] });
   if (nombres.has('seguimiento')) C.push({ k: 'resultado', t: 'Resultado', tipo: 'sel', ops: esUSA(c) ? ['Aprobada', 'Negada', 'Proceso administrativo'] : ['Aprobada', 'Negada', 'En proceso'] });
   return C;
 }
