@@ -17,6 +17,8 @@ const FORMULARIO_DE_TRAMITE = {
  "eta-sudafrica": "Sudáfrica",
  "evisa-camboya": "Camboya",
  "evisa-tailandia": "Tailandia",
+ "evisa-tailandia-multiple": "Tailandia",
+ "T0011": "Tailandia",
  "eta-uk": "Reino Unido",
  "eta-israel": "Israel",
  "eticket-rd": "Rep. Dominicana",
