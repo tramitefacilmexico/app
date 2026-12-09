@@ -385,7 +385,7 @@ tr.guardado td { animation: destello 1.2s ease; }
   .renglon { grid-template-columns: 1fr auto; }
   .renglon > .quitar-celda { grid-row: 1; grid-column: 2; justify-self: end; }
   .renglon-sub { grid-column: 1 / -1; text-align: left; }
-  .contenido { overflow-x: clip; }
+  .contenido { overflow-x: visible; }
   .tarjeta-cab { flex-wrap: wrap; }
   .fila { flex-wrap: wrap; gap: .5rem .75rem; padding: .8rem 1rem; }
   .fila-texto { flex: 1 1 calc(100% - 50px); }
@@ -592,3 +592,45 @@ h3 { text-transform: none; letter-spacing: 0; font-size: .9rem; }
 input:focus, select:focus, textarea:focus { border-color: var(--verde-osc); box-shadow: 0 0 0 3px rgba(126, 198, 78, .35); }
 .embudo { height: 14px; border-radius: 4px; } .embudo i { border-radius: 2px; }
 .lateral { background: linear-gradient(180deg, #1F3555, #162a47); }
+
+/* ---------- Celular: nada se sale de la pantalla (9-dic-2026) ---------- */
+/* 1fr = minmax(auto, 1fr): un texto largo ensanchaba toda la columna y la pantalla se cortaba. Con minmax(0, 1fr) la columna manda. */
+@media (max-width: 1100px) {
+  .columnas, .columnas.iguales, .columnas.flujos { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 820px) {
+  html, body { max-width: 100%; }
+  main { overflow-wrap: break-word; }
+  main > *, .pila > *, .columnas > *, .rejilla > *, .tarjeta, .herramientas > *, .acciones > * { min-width: 0; max-width: 100%; }
+  img, video, canvas, svg:not(.ic) { max-width: 100%; }
+  select, input, textarea { max-width: 100%; }
+  .campo-busqueda { flex: 1 1 100%; min-width: 0; max-width: none; }
+  .herramientas { gap: .6rem; }
+  .herramientas > select { flex: 1 1 calc(50% - .3rem); }
+  .segmentos { max-width: 100%; }
+  .tabla-envoltura { max-width: 100%; -webkit-overflow-scrolling: touch; }
+  .tabla-movil tr { grid-template-columns: minmax(0, 1fr); }
+  .tabla-movil.tabla-links tr { grid-template-columns: minmax(0, 1fr) auto; }
+  .tabla-movil td { min-width: 0; overflow-wrap: break-word; }
+  .tabla-movil td > .acciones { flex-wrap: wrap; }
+  .tabla-movil textarea, .tabla-movil input[type="text"], .tabla-movil select { min-width: 0 !important; width: 100% !important; }
+  .tabla-movil td input[type="checkbox"] { width: auto !important; }
+  .precios .nombre-tramite, .precios .nota-in { min-width: 180px; }
+  .persona-celda { min-width: 0; }
+  .persona-celda > :not(.avatar) { min-width: 0; overflow-wrap: anywhere; }
+  .fila-texto { min-width: 0; }
+  .fila-texto b, .fila-texto small { white-space: normal; overflow: visible; text-overflow: clip; }
+  .fila-dato { white-space: normal; }
+  .menu-mas-lista { max-width: calc(100vw - 2rem); }
+  .barra { gap: .5rem; }
+  .buscador { min-width: 0; }
+  .tarjeta-cab > * { min-width: 0; }
+  .tarjeta-cab h2 { overflow-wrap: anywhere; }
+  .dialogo, .dialogo.dialogo-ancho { width: calc(100vw - 1rem); max-width: calc(100vw - 1rem); max-height: calc(100dvh - 1.5rem); overflow-y: auto; overflow-x: hidden; }
+  .dialogo-cab, .dialogo-cuerpo, .dialogo-pie { padding-left: 1rem; padding-right: 1rem; }
+  .dialogo-pie { flex-wrap: wrap; }
+  .dialogo-cuerpo { overflow-wrap: anywhere; }
+  .paleta { width: calc(100vw - 1rem); max-width: calc(100vw - 1rem); }
+  .vista-pdf { padding: .5rem; }
+  .linea-total input { width: 100px; }
+}
