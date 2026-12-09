@@ -487,11 +487,12 @@ function segRecordatoriosPinta(cuerpo, r) {
       <div class="seg-cuerpo">
         <div class="seg-cab"><div class="seg-quien"><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a>${x.grupo ? chipGrupo(x.grupo) : ''}</div><span class="pildora">${h(x.situacion)}</span></div>
         ${x.contacto ? `<small class="tenue">Escribe a su ${h(textoContacto(x.contacto))}</small>` : ''}
-        ${x.msg ? `<blockquote class="seg-msg">${h(x.msg)}</blockquote>` : ''}
+        ${x.msg ? `<blockquote class="seg-msg" title="Toca para ver el mensaje completo">${h(x.msg)}</blockquote>` : ''}
         <div class="acciones seg-acciones">${x.msg ? `<button class="boton chico primario" data-m="${i}">${ic('copiar')} Copiar mensaje</button>` : ''}${x.link ? `<button class="boton chico" data-k="${i}">${ic('copiar')} Copiar link</button><button class="boton chico fantasma" data-ka="${i}" title="Link alterno, si el principal no le abre">Link alterno</button>` : ''}${x.gl ? `<button class="boton chico fantasma" data-g="${i}">Link del grupo</button>` : ''}${(x.docs || []).length ? `<button class="boton chico" data-ov="${i}" title="El documento llegó por WhatsApp, correo o en persona: deja de contar como faltante">${ic('check')} Recibido por otra vía</button>` : ''}${x.celular ? (x.contacto ? `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(x.celular)}" title="WhatsApp del contacto: ${h(x.contacto.nombre)}">${ic('chat')} ${h(x.celular)}</a>` : `<small class="tenue">${h(x.celular)}</small>`) : ''}</div>
         ${x.aut ? `<small class="tenue">${h(x.aut)}</small>` : ''}
       </div></article>`; }).join('')
       : `<section class="tarjeta"><div class="vacio">${ic('check')}<div>${lista.length ? 'Nadie coincide con esa búsqueda.' : 'No hay nadie pendiente.'}</div></div></section>`;
+    $$('#sg-lista .seg-msg').forEach((m) => m.addEventListener('click', () => m.classList.toggle('abierto')));
     $$('#sg-lista [data-m]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.m].msg, 'Mensaje copiado')));
     $$('#sg-lista [data-ka]').forEach((b) => b.addEventListener('click', () => copiarAlterno(lista[b.dataset.ka].link)));
     $$('#sg-lista [data-k]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.k].link, 'Link copiado')));
@@ -623,11 +624,16 @@ function segPorRevisarPinta(cuerpo, todas) {
   const pinta = () => {
     const por = { az: (a, b) => cmpTexto(a.nombre, b.nombre), za: (a, b) => cmpTexto(b.nombre, a.nombre), estatus: (a, b) => cmpTexto(a.estatus, b.estatus) || cmpTexto(a.nombre, b.nombre), pais: (a, b) => cmpTexto(a.pais, b.pais) || cmpTexto(a.nombre, b.nombre) };
     const lista = [...filtraSeg(todas, uiOp.revQ)].sort(por[uiOp.revOrden] || por.az);
-    $('#rv-lista').innerHTML = `
-    <section class="tarjeta">${lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Persona</th><th>Estatus</th><th>Notas</th></tr></thead><tbody>
-      ${lista.map((x, i) => `<tr><td><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a><br><small class="tenue">${h(x.pais)}${x.grupo ? ' · grupo ' + h(x.grupo) : ''}</small>${x.gl ? `<div class="acciones" style="margin-top:.3rem"><button class="boton chico fantasma" data-g="${i}">Link del grupo</button></div>` : ''}${x.aut ? `<small class="tenue">${h(x.aut)}</small>` : ''}</td>
-        <td><span class="pildora">${h(x.estatus)}</span></td><td class="chico">${h(x.notas)}</td></tr>`).join('')}
-      </tbody></table></div>` : `<div class="vacio">${ic('check')}<div>${todas.length ? 'Nadie coincide con esa búsqueda.' : 'No hay nada por revisar.'}</div></div>`}</section>`;
+    $('#rv-lista').innerHTML = lista.length ? `<div class="seg-lista">${lista.map((x, i) => `<article class="seg-ficha ambar">
+      <div class="seg-talon" title="Marcada para revisar en Operación">${ic('info')}<span>Revisar</span></div>
+      <div class="seg-cuerpo">
+        <div class="seg-cab"><div class="seg-quien"><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a>${x.grupo ? chipGrupo(x.grupo) : ''}<small class="tenue">${h(x.pais)}</small></div><span class="pildora">${h(x.estatus)}</span></div>
+        ${x.notas ? `<blockquote class="seg-msg" title="Toca para ver la nota completa">${h(x.notas)}</blockquote>` : ''}
+        ${x.gl ? `<div class="acciones seg-acciones"><button class="boton chico" data-g="${i}">${ic('copiar')} Copiar link del grupo</button></div>` : ''}
+        ${x.aut ? `<small class="tenue">${h(x.aut)}</small>` : ''}
+      </div></article>`).join('')}</div>`
+      : `<section class="tarjeta"><div class="vacio">${ic('check')}<div>${todas.length ? 'Nadie coincide con esa búsqueda.' : 'No hay nada por revisar.'}</div></div></section>`;
+    $$('#rv-lista .seg-msg').forEach((m) => m.addEventListener('click', () => m.classList.toggle('abierto')));
     $$('[data-g]', cuerpo).forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.g].gl, 'Link del grupo copiado')));
   };
   $('#rv-q').addEventListener('input', (e) => { uiOp.revQ = e.target.value; const pos = e.target.selectionStart; pinta(); });

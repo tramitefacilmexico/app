@@ -734,21 +734,22 @@ input:focus, select:focus, textarea:focus { border-color: var(--verde-osc); box-
 .seg-orden { white-space: nowrap; display: inline-flex; align-items: center; gap: .5rem; font-size: .88rem; color: var(--texto-2); font-weight: 600; }
 .seg-orden select { font: inherit; font-weight: 500; padding: .45rem 2rem .45rem .7rem; border: 1px solid var(--linea-2); border-radius: 10px; background-color: var(--superficie); color: var(--texto); cursor: pointer; }
 .seg-cuenta { margin-left: auto; font-variant-numeric: tabular-nums; }
-.seg-lista { display: flex; flex-direction: column; gap: .75rem; }
+.seg-lista { display: flex; flex-direction: column; gap: .5rem; }
 /* La ficha repite el boleto de Inicio: talón con los días a la izquierda, línea punteada y el detalle a la derecha. */
 .seg-ficha { --tono: var(--linea-2); --tono-bg: var(--superficie-2); --tono-tx: var(--texto-2);
-  display: grid; grid-template-columns: 92px minmax(0, 1fr); background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--radio); overflow: hidden; }
+  display: grid; grid-template-columns: 62px minmax(0, 1fr); background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--radio); overflow: hidden; }
 .seg-ficha.rojo { --tono: var(--rojo); --tono-bg: var(--rojo-bg); --tono-tx: var(--rojo); }
 .seg-ficha.ambar { --tono: var(--ambar); --tono-bg: var(--ambar-bg); --tono-tx: var(--ambar); }
 .seg-ficha.calma { --tono: var(--verde-osc); --tono-bg: var(--exito-bg); --tono-tx: var(--exito); }
-.seg-talon { background: var(--tono-bg); color: var(--tono-tx); border-right: 2px dashed var(--tono); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: .8rem .4rem; line-height: 1; }
-.seg-talon b { font-family: var(--fuente-t); font-size: 2.1rem; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.seg-talon span { font-size: .8rem; font-weight: 600; margin-top: .25rem; }
-.seg-cuerpo { padding: .85rem 1.1rem; display: flex; flex-direction: column; gap: .55rem; min-width: 0; }
+.seg-talon { background: var(--tono-bg); color: var(--tono-tx); border-right: 2px dashed var(--tono); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: .4rem .3rem; line-height: 1; }
+.seg-talon b { font-family: var(--fuente-t); font-size: 1.45rem; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.seg-talon span { font-size: .72rem; font-weight: 600; margin-top: .15rem; }
+.seg-cuerpo { padding: .5rem .85rem; display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
 .seg-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: .6rem; flex-wrap: wrap; }
 .seg-quien { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; min-width: 0; }
-.seg-quien > a { font-family: var(--fuente-t); font-size: 1.08rem; overflow-wrap: anywhere; }
-.seg-msg { margin: 0; padding: .6rem .8rem; border-left: 3px solid var(--linea-2); background: var(--superficie-2); border-radius: 0 8px 8px 0; font-size: .9rem; line-height: 1.5; white-space: pre-wrap; max-height: 7.5em; overflow: auto; color: var(--texto-2); }
+.seg-quien > a { font-family: var(--fuente-t); font-size: 1rem; overflow-wrap: anywhere; }
+.seg-msg { margin: 0; padding: .3rem .65rem; border-left: 3px solid var(--linea-2); background: var(--superficie-2); border-radius: 0 8px 8px 0; font-size: .84rem; line-height: 1.4; white-space: pre-wrap; color: var(--texto-2); cursor: pointer; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.seg-msg.abierto { display: block; max-height: 12em; overflow: auto; }
 .seg-acciones { margin-top: .1rem; }
 @media (max-width: 600px) {
   .seg-ficha { grid-template-columns: minmax(0, 1fr); }
@@ -758,3 +759,4 @@ input:focus, select:focus, textarea:focus { border-color: var(--verde-osc); box-
   .seg-orden { flex-direction: column; align-items: flex-start; gap: .25rem; }
   .seg-cuenta { margin-left: 0; }
 }
+.seg-talon svg { width: 22px; height: 22px; margin-bottom: .2rem; }
