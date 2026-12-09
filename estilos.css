@@ -691,3 +691,39 @@ input:focus, select:focus, textarea:focus { border-color: var(--verde-osc); box-
 .fi-miembros .fi-persona { border-top: 1px solid var(--linea); }
 .fi-suelta { display: flex; flex-direction: column; justify-content: center; }
 .fi-mes { grid-column: 1 / -1; margin: .6rem 0 0; font-size: .95rem; text-transform: capitalize; color: var(--texto-2); border-bottom: 1px solid var(--linea); padding-bottom: .25rem; }
+
+/* Fichas (diseño simple, 9-dic-2026): una lista de filas, el caso abierto a la vista, filtros extra escondidos */
+.fi-barra { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; margin-bottom: .7rem; }
+.fi-barra .campo-busqueda { flex: 1 1 320px; max-width: 560px; }
+.fi-orden-l { display: flex; gap: .4rem; align-items: center; font-size: .82rem; color: var(--texto-2); }
+.fi-orden-l select { font: inherit; padding: .35rem .5rem; border: 1px solid var(--linea-2); border-radius: 8px; background: var(--superficie); color: var(--texto); }
+.fi-estado { margin-bottom: .8rem; align-items: center; }
+.fi-estado .fi-mas-btn { margin-left: auto; background: transparent; border-style: dashed; }
+.fi-filtros[hidden] { display: none; }
+.fi-lista { display: flex; flex-direction: column; max-width: 980px; background: var(--superficie); border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; }
+.fi-fila-p { display: grid; grid-template-columns: 14px minmax(0, 1.1fr) minmax(0, 1.4fr) 5.5rem; gap: .9rem; align-items: center; padding: .6rem 1rem; color: inherit; border-top: 1px solid var(--linea); }
+.fi-lista > :first-child, .fi-lista > .fi-mes + * { border-top: 0; }
+.fi-fila-p:hover { background: var(--hover); }
+.fi-punto { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--linea-2); }
+.fi-e-abierto .fi-punto { background: var(--verde); border-color: var(--verde); box-shadow: 0 0 0 3px rgba(126, 198, 78, .25); }
+.fi-e-cerrado .fi-punto { background: var(--linea-2); border-color: var(--linea-2); }
+.fi-fila-p .fi-nom b { font-size: .95rem; color: var(--texto); font-weight: 600; }
+.fi-sin-nombre { color: var(--tenue) !important; font-weight: 500 !important; font-style: italic; }
+.fi-caso { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; }
+.fi-e-abierto .fi-caso b { color: var(--texto); }
+.fi-e-cerrado .fi-caso, .fi-e-sin .fi-caso { color: var(--tenue); }
+.fi-e-cerrado .fi-caso b { font-weight: 500; }
+.fi-mas-casos { font-size: .75rem; background: var(--hover); border-radius: 999px; padding: 0 .4rem; color: var(--texto-2); }
+.fi-fecha { font-size: .78rem; text-align: right; white-space: nowrap; }
+.fi-grupo { grid-column: auto; background: none; border: 0; border-top: 1px solid var(--linea); border-left: 3px solid var(--azul); border-radius: 0; box-shadow: none; margin: 0; background: var(--superficie-2); }
+.fi-grupo-cab { background: none; padding: .35rem 1rem 0; font-size: .75rem; color: var(--tenue); }
+.fi-grupo .fi-fila-p { border-top: 0; }
+.fi-lista > :first-child.fi-grupo { border-top: 0; }
+@media (max-width: 700px) {
+  .fi-fila-p { grid-template-columns: 14px minmax(0, 1fr) auto; gap: .6rem; padding: .6rem .8rem; }
+  .fi-caso { grid-column: 2 / 3; grid-row: 2; }
+  .fi-fecha { grid-row: 1; grid-column: 3; }
+  .fi-estado { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .fi-estado button { flex: none; }
+  .fi-estado .fi-mas-btn { margin-left: 0; }
+}

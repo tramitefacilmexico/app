@@ -1203,36 +1203,42 @@ async function vistaFichas() {
   const bot = (k, v, texto, n) => `<button type="button" data-k="${k}" data-v="${h(v)}" class="${String(uiFi[k]) === String(v) ? 'activo' : ''}">${h(texto)}${n == null ? '' : ` <small>${n}</small>`}</button>`;
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>Fichas</h1><p id="fi-res"></p></div></div>
-    <div class="herramientas"><div class="campo-busqueda">${ic('buscar')}<input id="fi-q" type="search" placeholder="Nombre, WhatsApp, correo o trámite" value="${h(uiFi.q)}"></div>
-      <div class="segmentos" id="fi-orden"></div></div>
-    <section class="tarjeta fi-filtros" id="fi-filtros"></section>
+    <div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="fi-q" type="search" placeholder="Buscar por nombre, WhatsApp, correo o trámite" value="${h(uiFi.q)}"></div>
+      <label class="fi-orden-l">Ordenar <select id="fi-orden"><option value="az">Nombre A–Z</option><option value="nuevo">Más recientes</option></select></label></div>
+    <div class="fi-botones fi-estado" id="fi-estado"></div>
+    <section class="tarjeta fi-filtros" id="fi-filtros" hidden></section>
     <div id="fi-lista"></div><div id="fi-pie"></div>`;
   const cuenta = (omitir, fn) => fichasFiltra(ix, omitir).filter(fn).length;
   const pintaFiltros = () => {
     const paisesVivos = FI_PAISES.filter((x) => uiFi.pais === x || ix.fichas.some((f) => f.paises.includes(x)));
     const letras = new Set(fichasFiltra(ix, 'letra').map((f) => f.letra));
     const fila = (tit, html) => `<div class="fi-fila"><span class="fi-tit">${tit}</span><div class="fi-botones">${html}</div></div>`;
-    const activos = (uiFi.caso !== 'todos') + (uiFi.pais !== 'todos') + (uiFi.origen !== 'todos') + !!uiFi.letra + uiFi.grupo + uiFi.form;
-    $('#fi-filtros').classList.toggle('cerrado', !uiFi.abierto);
-    $('#fi-filtros').innerHTML = `<button type="button" class="boton chico fantasma fi-abrir" data-t="abierto">${uiFi.abierto ? 'Ocultar filtros' : 'Filtros'}${activos ? ` (${activos} activo${activos > 1 ? 's' : ''})` : ''}</button>` +
-      fila('Casos', bot('caso', 'todos', 'Todas', cuenta('caso', () => true)) + bot('caso', 'abiertos', 'Con caso abierto', cuenta('caso', (f) => f.abiertos > 0)) + bot('caso', 'finalizados', 'Solo finalizados', cuenta('caso', (f) => f.cs.length && !f.abiertos)) + bot('caso', 'sin', 'Sin casos', cuenta('caso', (f) => !f.cs.length))) +
-      fila('Trámite', bot('pais', 'todos', 'Todos', cuenta('pais', () => true)) + paisesVivos.map((x) => bot('pais', x, x, cuenta('pais', (f) => f.paises.includes(x)))).join('')) +
-      fila('Origen', bot('origen', 'todos', 'Todos', cuenta('origen', () => true)) + ['Odoo', 'Histórico', 'Nuevo'].map((x) => bot('origen', x, x === 'Nuevo' ? 'Nuevo (app)' : x, cuenta('origen', (f) => f.origen === x))).join('')) +
-      fila('Ver', `<button type="button" data-t="grupo" class="${uiFi.grupo ? 'activo' : ''}">👥 Solo en grupo</button><button type="button" data-t="form" class="${uiFi.form ? 'activo' : ''}">Con formulario</button><button type="button" data-t="agrupar" class="${uiFi.agrupar ? 'activo' : ''}" title="Junta a las personas del mismo grupo en una sola tarjeta">Agrupar juntos</button>`) +
+    const activos = (uiFi.pais !== 'todos') + (uiFi.origen !== 'todos') + !!uiFi.letra + uiFi.grupo + uiFi.form;
+    // Lo que importa siempre a la vista: ¿tiene un caso abierto? Lo demás vive en «Más filtros».
+    $('#fi-estado').innerHTML = bot('caso', 'todos', 'Todas', cuenta('caso', () => true)) + bot('caso', 'abiertos', 'Con caso abierto', cuenta('caso', (f) => f.abiertos > 0)) + bot('caso', 'finalizados', 'Finalizados', cuenta('caso', (f) => f.cs.length && !f.abiertos)) + bot('caso', 'sin', 'Sin casos', cuenta('caso', (f) => !f.cs.length)) +
+      `<button type="button" class="fi-mas-btn${activos ? ' activo' : ''}" data-t="abierto" aria-expanded="${uiFi.abierto}">Más filtros${activos ? ` · ${activos}` : ''}</button>`;
+    $('#fi-filtros').hidden = !uiFi.abierto;
+    $('#fi-filtros').innerHTML =
+      fila('Trámite', bot('pais', 'todos', 'Todos', null) + paisesVivos.map((x) => bot('pais', x, x, cuenta('pais', (f) => f.paises.includes(x)))).join('')) +
+      fila('Origen', bot('origen', 'todos', 'Todos', null) + ['Odoo', 'Histórico', 'Nuevo'].map((x) => bot('origen', x, x === 'Nuevo' ? 'Nuevo (app)' : x, cuenta('origen', (f) => f.origen === x))).join('')) +
+      fila('Ver', `<button type="button" data-t="grupo" class="${uiFi.grupo ? 'activo' : ''}">Solo en grupo</button><button type="button" data-t="form" class="${uiFi.form ? 'activo' : ''}">Con formulario</button><button type="button" data-t="agrupar" class="${uiFi.agrupar ? 'activo' : ''}" title="Junta a las personas del mismo grupo">Agrupar juntos</button>`) +
       fila('Inicial', `<button type="button" data-k="letra" data-v="" class="${uiFi.letra ? '' : 'activo'}">Todas</button>` + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('').map((l) => `<button type="button" data-k="letra" data-v="${l}" class="fi-letra ${uiFi.letra === l ? 'activo' : ''}" ${letras.has(l) || uiFi.letra === l ? '' : 'disabled'}>${l}</button>`).join(''));
-    $('#fi-orden').innerHTML = `<button type="button" data-o="az" class="${uiFi.orden === 'az' ? 'activo' : ''}">A–Z</button><button type="button" data-o="nuevo" class="${uiFi.orden === 'nuevo' ? 'activo' : ''}">Más recientes</button>`;
+    $('#fi-orden').value = uiFi.orden;
   };
+  // Una persona = una fila: estado del caso a la izquierda, nombre, qué trámite y en qué paso va, y su último movimiento.
   const filaPersona = (f, apagada) => {
-    const p = f.p, abiertos = f.abiertos;
-    const tr = [...new Set(f.cs.map((c) => c.tramite))];
-    return `<a class="fi-persona${apagada ? ' fi-apagada' : ''}" href="${h(hrefPersona(p.nombre))}">${avatar(p.nombre, 'chico')}
-      <span class="fi-nom"><b>${h(p.nombre)}</b><small class="tenue">${f.cs.length ? `${f.cs.length} caso${f.cs.length > 1 ? 's' : ''}${abiertos ? ` · <span class="fi-abierto">${abiertos} abierto${abiertos > 1 ? 's' : ''}</span>` : ' · finalizado'}` : 'Sin casos'}${p.whatsapp ? ' · ' + h(p.whatsapp) : ''}${f.reciente ? ` · <span title="Último movimiento">${h(fiFecha(f.reciente))}</span>` : ''}</small></span>
-      <span class="fi-pild">${f.paises.slice(0, 3).map((x) => `<span class="pildora">${h(x)}</span>`).join('')}${tr.length > 3 ? `<span class="pildora">+${tr.length - 3}</span>` : ''}<span class="pildora fi-origen">${h(p.origen || '')}</span></span></a>`;
-  };
-  const etiquetaGrupo = (g, ix2) => {
-    const cab = ix2.fichas[g.miembros[0]].p.nombre.split(/\s+/).slice(0, 3).join(' ');
-    return g.tipo === 'familia' ? `<span class="chip-grupo fi-posible" style="--gh:35" title="Comparten los apellidos; confírmalo antes de darlo por hecho">👪 Posible familia · ${h(g.apellidos.replace(/\b\w/g, (m) => m.toUpperCase()))}</span>`
-      : `${g.codigo ? chipGrupo(g.codigo.slice(0, 7)) : '<span class="chip-grupo" style="--gh:210">👥 Grupo</span>'} <b class="fi-gtit">Grupo de ${h(cab)}</b>`;
+    const p = f.p, ab = f.cs.filter((c) => c.estado === 'Abierto');
+    const tieneNombre = /[A-Za-zÁÉÍÓÚÑáéíóúñ]{2}/.test(p.nombre || '');
+    const tel = p.whatsapp || p.correo || '';
+    const est = ab.length ? 'abierto' : f.cs.length ? 'cerrado' : 'sin';
+    const c0 = ab[0] || f.cs[0];
+    const paso = ab.length && c0.pasos && c0.pasos[c0.paso] ? c0.pasos[c0.paso].que : '';
+    const caso = c0 ? `<b>${h(c0.tramite)}</b>${ab.length ? (paso ? ` <span class="tenue">· ${h(paso)}</span>` : '') : ' <span class="tenue">· finalizado</span>'}${f.cs.length > 1 ? ` <span class="fi-mas-casos">+${f.cs.length - 1}</span>` : ''}` : '<span class="tenue">Sin casos</span>';
+    return `<a class="fi-fila-p fi-e-${est}${apagada ? ' fi-apagada' : ''}" href="${h(hrefPersona(p.nombre))}">
+      <span class="fi-punto" title="${est === 'abierto' ? 'Caso abierto' : est === 'cerrado' ? 'Casos finalizados' : 'Sin casos'}"></span>
+      <span class="fi-nom"><b${tieneNombre ? '' : ' class="fi-sin-nombre"'}>${tieneNombre ? h(p.nombre) : 'Sin nombre'}</b><small class="tenue">${tieneNombre ? '' : h(p.nombre || '') + ' '}${h(tel)}</small></span>
+      <span class="fi-caso">${caso}</span>
+      <span class="fi-fecha tenue">${h(f.reciente ? fiFecha(f.reciente) : '')}</span></a>`;
   };
   const pintaLista = () => {
     const sel = fichasFiltra(ix);
@@ -1251,9 +1257,9 @@ async function vistaFichas() {
     const trozo = unidades.slice((uiFi.pagina - 1) * FI_POR_PAGINA, uiFi.pagina * FI_POR_PAGINA);
     let mesAnt = null;
     const tarjeta = (u) => (u.g
-      ? `<div class="fi-grupo"><div class="fi-grupo-cab">${etiquetaGrupo(u.g, ix)}<small class="tenue">${u.g.miembros.length} personas${u.g.paises.length ? ' · ' + u.g.paises.map(h).join(', ') : ''}</small></div><div class="fi-miembros">${u.g.miembros.map((i) => filaPersona(ix.fichas[i], !u.m.includes(ix.fichas[i]))).join('')}</div>${u.m.length < u.g.miembros.length ? `<small class="tenue fi-resto">En gris: del mismo grupo, no coinciden con los filtros.</small>` : ''}</div>`
-      : `<div class="fi-suelta">${filaPersona(u.m[0])}</div>`);
-    $('#fi-lista').innerHTML = trozo.length ? `<div class="fi-rejilla">${trozo.map((u) => {
+      ? `<div class="fi-grupo"><div class="fi-grupo-cab">Mismo grupo · ${u.g.miembros.length} personas${u.g.paises.length ? ' · ' + u.g.paises.map(h).join(', ') : ''}</div>${u.g.miembros.map((i) => filaPersona(ix.fichas[i], !u.m.includes(ix.fichas[i]))).join('')}${u.m.length < u.g.miembros.length ? `<small class="tenue fi-resto">En gris: del mismo grupo, no coinciden con los filtros.</small>` : ''}</div>`
+      : filaPersona(u.m[0]));
+    $('#fi-lista').innerHTML = trozo.length ? `<div class="fi-lista">${trozo.map((u) => {
       let enc = '';
       if (uiFi.orden === 'nuevo') { const mes = fiMes(clave(u)); if (mes !== mesAnt) { enc = `<h3 class="fi-mes">${h(mes)}</h3>`; mesAnt = mes; } }
       return enc + tarjeta(u);
@@ -1265,14 +1271,15 @@ async function vistaFichas() {
   };
   const todo = () => { pintaFiltros(); pintaLista(); };
   const arriba = () => { const e = $('#fi-filtros'); if (e) e.scrollIntoView({ block: 'start' }); };
-  $('#fi-filtros').addEventListener('click', (e) => {
+  const clicFiltro = (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     if (b.dataset.k) { uiFi[b.dataset.k] = b.dataset.k === 'letra' && uiFi.letra === b.dataset.v ? '' : b.dataset.v; }
     else if (b.dataset.t) uiFi[b.dataset.t] = !uiFi[b.dataset.t];
     if (b.dataset.t !== 'abierto') uiFi.pagina = 1;
     todo();
-  });
-  $('#fi-orden').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; uiFi.orden = b.dataset.o; uiFi.pagina = 1; todo(); });
+  };
+  $('#fi-filtros').addEventListener('click', clicFiltro); $('#fi-estado').addEventListener('click', clicFiltro);
+  $('#fi-orden').addEventListener('change', (e) => { uiFi.orden = e.target.value; uiFi.pagina = 1; todo(); });
   $('#fi-pie').addEventListener('click', (e) => { const b = e.target.closest('button[data-p]'); if (!b || b.disabled) return; uiFi.pagina = Number(b.dataset.p); pintaLista(); arriba(); });
   let espera;
   $('#fi-q').addEventListener('input', (e) => { uiFi.q = e.target.value; uiFi.pagina = 1; clearTimeout(espera); espera = setTimeout(todo, 200); });
