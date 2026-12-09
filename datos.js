@@ -47,6 +47,7 @@ const DatosLocal = (() => {
     async correosFormularios() { throw new Error('Traer correos solo funciona conectado a Google (Ajustes → Conexión).'); },
     async etapasOdoo() { throw new Error('Cambiar las etapas solo funciona conectado a Google (Ajustes → Conexión).'); },
     async casoLink() { throw new Error('Crear el link solo funciona conectado a Google (Ajustes → Conexión).'); },
+    async casoElimina() { throw new Error('Eliminar un caso solo funciona conectado al servidor.'); },
     async formLee() { throw new Error('Subir el formulario original solo funciona conectado a Google (Ajustes → Conexión).'); },
     async formGuarda() { throw new Error('Subir el formulario original solo funciona conectado a Google (Ajustes → Conexión).'); },
     async sesion() { return { usuario: { nombre: db.ajustes.rol, rol: db.ajustes.rol, simulado: true } }; },
@@ -246,6 +247,8 @@ const DatosGoogle = (() => {
     },
     async casoNuevo(datos) { return accionCaso('casoNuevo', datos); },
     async casoLink(id) { return accionCaso('casoLink', { id }); },
+    /** Sin confirmar solo dice qué se borraría; con confirmar borra el caso y todo lo que nació con él. */
+    async casoElimina(id, confirmar) { return accionCaso('casoElimina', { id, confirmar: !!confirmar }); },
     /** Formulario original subido a mano: formLee solo propone (no cambia nada); formGuarda escribe lo revisado. */
     async formLee(id, campos) { await asegurar(); return api('formLee', { id, campos }); },
     async formGuarda(d) { return accionCaso('formGuarda', d); },

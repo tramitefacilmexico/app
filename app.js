@@ -1484,44 +1484,24 @@ async function abrirPaleta() {
     { g: 'Acciones', t: 'Nuevo prospecto', i: 'mas', ir: '#persona/nuevo' },
     ...MENU.map(([r, t, i]) => ({ g: 'Ir a', t, i, ir: '#' + r })),
   ];
-  const datos0 = [
-    ...personas.map((p) => ({ g: 'Prospectos', t: p.nombre, sub: [p.estado, p.whatsapp, p.correo].filter(Boolean).join(' · '), av: p.nombre, ir: '#persona/' + p.id, busca: [p.nombre, p.whatsapp, p.correo, textoBuscaContacto(p.nombre)].join(' '), prop: [p.nombre, p.whatsapp, p.correo].join(' '), ct: p.nombre })),
+  const datos = [
+    ...personas.map((p) => ({ g: 'Prospectos', t: p.nombre, sub: p.estado, av: p.nombre, ir: '#persona/' + p.id, busca: [p.nombre, p.whatsapp, p.correo, textoBuscaContacto(p.nombre)].join(' '), prop: [p.nombre, p.whatsapp, p.correo].join(' '), ct: p.nombre })),
     ...(await Datos.listar('casos')).map((k) => ({ g: 'Casos', t: `${k.id} · ${k.cliente}`, sub: k.estado === 'Abierto' ? `${k.tramite} · paso ${k.paso + 1}` : k.estado, i: 'maletin', ir: '#caso/' + k.id, busca: [k.id, k.cliente, k.tramite, k.folio, textoBuscaContacto(k.cliente)].join(' '), prop: [k.id, k.cliente, k.tramite, k.folio].join(' '), ct: k.cliente })),
     ...cots.map((c) => { const p = personas.find((x) => x.id === c.personaId); return { g: 'Cotizaciones', t: `${c.folio} · ${p?.nombre || ''}`, sub: estadoEfectivo(c), i: 'cotizacion', ir: '#cotizacion/' + c.id, busca: [c.folio, p?.nombre, textoBuscaContacto(p?.nombre), ...c.renglones.map((r) => r.nombre)].join(' '), prop: [c.folio, p?.nombre, ...c.renglones.map((r) => r.nombre)].join(' '), ct: p?.nombre }; }),
   ];
-  const datos = datos0.map((d) => ({ ...d, busca: normal(d.busca), dig: String(d.busca).replace(/\D/g, '') }));
   const input = $('#paleta-input'); input.value = ''; fondo.hidden = false; input.focus();
   const pinta = () => {
     const q = normal(input.value);
     // las personas de Trámites se buscan en el servidor: se abre Trámites con lo escrito (desde ahí, «Ficha»)
     const enTramites = Datos.operacionGuardada && input.value.trim().length >= 2
       ? [{ g: 'Trámites', t: `Buscar «${input.value.trim()}» en Trámites`, i: 'lista', ir: '#tramites/' + encodeURIComponent(input.value.trim()) }] : [];
-    // Cada palabra escrita debe aparecer (en cualquier orden); los dígitos se comparan sin espacios, guiones ni «+52».
-    const pals = q.split(/\s+/).filter(Boolean);
-    const dig = q.replace(/\D/g, '');
-    const puntua = (d) => {
-      const b = d.busca;
-      if (!pals.every((w) => b.includes(w))) { if (!(dig.length >= 4 && d.dig.includes(dig))) return -1; return 1; }
-      const t = normal(d.t);
-      return t === q ? 4 : t.startsWith(q) ? 3 : pals.every((w) => t.includes(w)) ? 2 : 1;
-    };
-    if (q) {
-      const porGrupo = {};
-      datos.forEach((d) => { const p = puntua(d); if (p >= 0) (porGrupo[d.g] ||= []).push([p, d]); });
-      const sale = [];
-      for (const g of ['Prospectos', 'Casos', 'Cotizaciones']) {
-        const l = (porGrupo[g] || []).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
-        sale.push(...l.slice(0, 12));
-        if (l.length > 12) sale.push({ g, t: `…y ${l.length - 12} más en ${g}: escribe más letras para acotar`, i: 'buscar', ir: g === 'Prospectos' ? '#prospectos' : g === 'Casos' ? '#casos' : '#cotizaciones', aviso: true });
-      }
-      paleta.items = [...acciones.filter((a) => normal(a.t).includes(q)), ...sale, ...enTramites];
-    } else paleta.items = [...acciones, ...datos.filter((d) => d.g === 'Prospectos').slice(0, 4)];
+    paleta.items = q ? [...[...acciones.filter((a) => normal(a.t).includes(q)), ...datos.filter((d) => normal(d.busca).includes(q))].slice(0, 30), ...enTramites] : [...acciones, ...datos.filter((d) => d.g === 'Prospectos').slice(0, 4)];
     paleta.sel = Math.min(paleta.sel, Math.max(0, paleta.items.length - 1));
     let grupo = '';
     $('#paleta-lista').innerHTML = paleta.items.map((it, k) => {
       const cab = it.g !== grupo ? `<li class="paleta-grupo">${(grupo = it.g)}</li>` : '';
       return `${cab}<li class="paleta-item ${k === paleta.sel ? 'sel' : ''}" data-k="${k}">${it.av ? avatar(it.av, 'chico') : `<span class="ic">${ic(it.i)}</span>`}<span>${h(it.t)}</span>${(() => { const sub = [it.sub, it.ct ? motivoContacto(it.ct, it.prop, q) : ''].filter(Boolean).join(' · '); return sub ? `<small>${h(sub)}</small>` : ''; })()}</li>`;
-    }).join('') || '<li class="vacio">Sin resultados en prospectos, casos ni cotizaciones</li>';
+    }).join('') || '<li class="vacio">Sin resultados</li>';
     $('.paleta-item.sel')?.scrollIntoView({ block: 'nearest' });
   };
   paleta.pinta = pinta; paleta.sel = 0; input.oninput = () => { paleta.sel = 0; pinta(); }; pinta();

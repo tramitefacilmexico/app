@@ -197,21 +197,35 @@ async function vistaCasos(_, ajustes) {
     const lista = casos.filter(filtros[ui.casoFiltro]).filter((c) => !ui.casoTramite || c.tramite === ui.casoTramite)
       .filter((c) => !q || normal([c.cliente, c.id, c.folio, (contactoDe(c.cliente) || {}).contacto, (contactoDe(c.cliente) || {}).whatsapp].join(' ')).includes(q))
       .sort((a, b) => (limiteDe(a) || '9999').localeCompare(limiteDe(b) || '9999'));
-    $('#tabla-casos').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Caso</th><th>Cliente</th><th>Paso actual</th><th>Responsable</th><th>Límite</th></tr></thead><tbody>
+    $('#tabla-casos').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Caso</th><th>Cliente</th><th>Paso actual</th><th>Responsable</th><th>Límite</th>${esAdmin(ajustes.rol) ? '<th></th>' : ''}</tr></thead><tbody>
       ${lista.map((c) => `<tr class="clic" data-ir="#caso/${c.id}">
         <td><b>${h(c.id)}</b><br><small class="tenue">${h(c.tramite)}</small></td>
         <td><div class="persona-celda">${avatar(c.cliente, 'chico')}<div><b>${h(c.cliente)}</b><small>${h([c.folio, textoContacto(contactoDe(c.cliente))].filter(Boolean).join(' · '))}</small></div></div></td>
         <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="paso-num">${c.paso + 1}/${c.pasos.length}</span> ${h(pasoDe(c).que)}` : `<span class="tenue">${h(c.estado)}</span>`}</td>
         <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="pildora ${tocaA(pasoDe(c).resp, yos) ? 'mio' : ''}">${h(pasoDe(c).resp)}</span>` : ''}</td>
-        <td>${pildoraLimite(c)}</td></tr>`).join('')}
+        <td>${pildoraLimite(c)}</td>${esAdmin(ajustes.rol) ? `<td><button class="boton chico peligro fantasma" data-elimina="${h(c.id)}" title="Eliminar el caso y todo lo que se creó con él">Eliminar</button></td>` : ''}</tr>`).join('')}
       </tbody></table></div>` : `<div class="vacio">${ic('check')}<div>${casos.length ? 'Nada con este filtro.' : 'Todavía no hay casos. Nacen al registrar el pago de una cotización, cuando un cliente envía su formulario o con «Nuevo caso».'}</div></div>`;
     $$('#tabla-casos tr[data-ir]').forEach((tr) => tr.addEventListener('click', () => (location.hash = tr.dataset.ir)));
+    $$('#tabla-casos [data-elimina]').forEach((b) => b.addEventListener('click', async (e) => { e.stopPropagation(); if (await eliminarCaso(b.dataset.elimina, casos)) vistaCasos(_, ajustes); }));
   };
   $('#caso-nuevo').addEventListener('click', () => nuevoCaso());
   $('#buscar').addEventListener('input', (e) => { ui.casoTexto = e.target.value; pinta(); });
   $('#f-tramite').addEventListener('change', (e) => { ui.casoTramite = e.target.value; pinta(); });
   $$('#filtro button').forEach((b) => b.addEventListener('click', () => { ui.casoFiltro = b.dataset.e; pinta(); }));
   pinta();
+}
+
+// ---------- Eliminar un caso por completo (solo Roxana e Iván) ----------
+async function eliminarCaso(id, casos) {
+  const k = (casos || []).find((x) => x.id === id);
+  try {
+    const v = await Datos.casoElimina(id, false);
+    const cosas = [v.link ? 'su link del formulario y las respuestas que haya enviado' : '', v.filaTramites ? 'su fila en Trámites' : '', v.carpeta ? 'su carpeta de Drive (va a la papelera de Drive, donde se puede recuperar 30 días)' : '', v.ficha ? 'su ficha de cliente' : '', 'su bitácora y sus pasos'].filter(Boolean);
+    if (!(await confirmar({ titulo: `¿Eliminar el caso ${id}?`, texto: `Vas a borrar el caso de ${(k && k.cliente) || v.cliente} y TODO lo que se creó con él: ${cosas.join(', ')}. Esto no se puede deshacer en la app.`, boton: 'Eliminar todo', peligro: true }))) return false;
+    const r = await Datos.casoElimina(id, true);
+    if (r.fallos && r.fallos.length) toast(`Caso eliminado, pero no pude borrar: ${r.fallos.join('; ')}`, 'error'); else toast('Caso eliminado por completo');
+    return true;
+  } catch (e) { toast(e.message, 'error'); return false; }
 }
 
 // ---------- Nuevo caso a mano ----------
@@ -309,6 +323,7 @@ async function vistaCaso(id, ajustes) {
               <div class="acciones">
                 <button class="boton primario" id="avanzar" ${falta ? 'disabled' : ''}>${ic(sig === -1 ? 'check' : 'posponer')} ${textoSig}</button>
                 ${c.pila.length ? `<button class="boton fantasma" id="regresar">${ic('atras')} Regresar un paso</button>` : ''}
+                <button class="boton fantasma" id="finalizar" title="Cierra el caso estés en el paso que estés">${ic('check')} Finalizar caso</button>
               </div>
             </div>
           </section>` : `<section class="tarjeta"><div class="tarjeta-cuerpo"><div class="nota-etapa">${ic('info')}<span>Caso ${c.estado.toLowerCase()}${c.cerrado ? ` el ${fechaLarga(c.cerrado.slice(0, 10))}` : ''}.</span></div>
@@ -413,6 +428,11 @@ async function vistaCaso(id, ajustes) {
       if (!(await confirmar({ titulo: '¿Regresar un paso?', texto: `Vuelve a «${c.pasos[c.pila[c.pila.length - 1]].que}».`, boton: 'Regresar' }))) return;
       leerCampos(); c.paso = c.pila.pop(); c.inicioPaso = new Date().toISOString(); anotar(`Regresó al paso: ${pasoDe(c).que}`);
       await guardar(`${c.id}: regresó un paso`); toast('Regresó un paso'); pinta();
+    });
+    $('#finalizar')?.addEventListener('click', async () => {
+      if (!(await confirmar({ titulo: `¿Finalizar el caso ${c.id}?`, texto: `Se cierra el caso como terminado desde el paso «${pasoDe(c).que}», sin importar qué pasos falten.`, boton: 'Finalizar caso' }))) return;
+      leerCampos(); anotar(`Caso finalizado a mano desde el paso: ${pasoDe(c).que}`); c.estado = 'Terminado'; c.cerrado = new Date().toISOString();
+      await guardar(`${c.id}: finalizado`); toast('Caso finalizado'); pinta();
     });
     $('#cancelar')?.addEventListener('click', async () => {
       if (!(await confirmar({ titulo: `¿Cancelar el caso ${c.id}?`, texto: 'Queda en la lista de terminados como cancelado.', boton: 'Cancelar caso', peligro: true }))) return;
