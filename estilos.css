@@ -797,3 +797,23 @@ input:focus, select:focus, textarea:focus { border-color: var(--verde-osc); box-
 .lk-det > .lk-sin { margin-top: .75rem; }
 @media (min-width: 901px) { .lk-det > summary { pointer-events: none; } }
 @media (max-width: 900px) { .lk-det > summary::after { content: "Abrir"; font-size: .82rem; font-weight: 600; color: var(--azul); } .lk-det[open] > summary::after { content: "Cerrar"; } }
+
+/* ---------- Anti-desborde general (9-dic-2026, pedido por Iván) ----------
+   Ningún texto debe pasar del borde de su cuadro, en celular ni en computadora. Regla de fondo, no parches:
+   1) todo texto puede partirse donde no haya espacio (links largos, tokens, correos, números);
+   2) los hijos de flex/grid pueden encogerse (min-width: 0), si no un texto largo ensancha su caja;
+   3) los textos con saltos de línea guardados (pre-wrap) también se parten;
+   4) solo se corta con «…» donde es un título de una sola línea, y ahí el texto completo va en title. */
+html, body { max-width: 100%; }
+body { overflow-wrap: break-word; }
+main, .contenido { min-width: 0; max-width: 100%; }
+main :where(div, section, article, form, li, p, label, h1, h2, h3, h4, a, b, strong, small, span, em, time, dd, dt, summary, fieldset) { min-width: 0; }
+main :where(p, a, b, strong, small, span, em, time, li, h1, h2, h3, h4, dd, dt, summary, label, pre, code, blockquote), .dialogo, .paleta, .toast, [style*="pre-wrap"], [style*="pre-line"] { overflow-wrap: anywhere; }
+main :where(pre, code, blockquote), .burbuja-chat, .seg-msg, [style*="pre-wrap"] { white-space: pre-wrap; max-width: 100%; }
+img, video, canvas, iframe { max-width: 100%; }
+input, select, textarea, button { max-width: 100%; }
+/* Rótulos que antes se cortaban con «…»: ahora se parten en varias líneas para verse completos. */
+.fila-texto b, .fila-texto small, .fi-nom b, .fi-nom small, .fi-caso, .fi-gtit { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.pildora, .etq, .chip-grupo { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.boton { max-width: 100%; }
+.leyenda > *, .pagina-cab > *, .tarjeta-cab > *, .acciones > *, .herramientas > * { min-width: 0; }
