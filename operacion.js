@@ -123,11 +123,16 @@ const claveGrupoLink = (l) => (l.grupo ? l.grupo + '|' + l.pais : '');
 /** Los estados de un link, en cuatro grupos para filtrar: sin enviar, formulario recibido, vencido y cancelado. */
 const catLink = (l) => (l.estado === 'Cancelado' ? 'cancelado' : l.estado === 'Vencido' ? 'vencido' : ['Usado', 'Formulario recibido', 'Completo', 'Faltan archivos'].includes(l.estado) ? 'recibido' : 'sin');
 const diasVence = (l) => { const f = fechaMX(l.vence); return f ? Math.ceil((new Date(f + 'T23:59:59') - Date.now()) / 864e5) : null; };
+const paisParecido = (a, b) => { const x = normal(a || ''), y = normal(b || ''); return !!x && !!y && (x.includes(y) || y.includes(x)); };
+/** El caso de la persona de un link (por nombre y trámite): primero el abierto del mismo trámite. */
+const casoDeLink = (casos, l) => { const nom = normal(l.nombre || ''); if (!nom) return null; const cs = casos.filter((c) => normal(c.cliente || '') === nom); return cs.find((c) => c.estado === 'Abierto' && paisParecido(c.tramite, l.pais)) || cs.find((c) => paisParecido(c.tramite, l.pais)) || cs.find((c) => c.estado === 'Abierto') || cs[0] || null; };
 const pildoraEstadoLink = (e) => `<span class="pildora ${e === 'Activo' ? 'mio' : e === 'Cancelado' || e === 'Vencido' ? 'rojo' : ''}">${h(e)}</span>`;
 
 // ---------- Links ----------
 async function vistaLinks(_, ajustes) {
   titulo(['Links']);
+  let casosL = []; try { casosL = await Datos.listar('casos'); } catch (e) { /* sin casos: las fichas salen sin paso */ }
+  const yosL = misNombres(ajustes);
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>Links</h1><p>Crea el link, cópialo y mándalo. Aquí ves quién ya lo usó. Cada link trae su carpeta en Drive y su fila en Trámites.</p></div>${esAdmin(ajustes.rol) ? `<div class="acciones"><button class="boton" id="l-exporta" title="Descarga los últimos 150 links (el servidor limita)">${ic('bajar')} Exportar</button></div>` : ''}</div>
     <div class="lk-pagina">
@@ -240,6 +245,8 @@ async function vistaLinks(_, ajustes) {
       return `<div class="lk-fila ${clase}"><span class="lk-punto" aria-hidden="true"></span>
         <div class="lk-dato"><div class="lk-nombre">${admin && l.estado !== 'Cancelado' ? `<input type="checkbox" class="marca-link" data-t="${h(l.token)}" ${marcados.has(l.token) ? 'checked' : ''} aria-label="Marcar a ${h(l.nombre || 'esta persona')}">` : ''}${l.nombre ? `<a href="${h(hrefPersona(l.nombre))}">${h(l.nombre)}</a>` : '<b>sin nombre</b>'}<small class="tenue">${enMarco ? '' : h(l.pais)}${l.tipo && l.tipo !== 'Nuevo' ? ' · ' + h(l.tipo) : ''}</small></div>
           <div class="lk-meta"><span>${sit}</span>${plazo}</div>
+          ${(() => { const k = casoDeLink(casosL, l); if (!k) return ''; const ab = k.estado === 'Abierto', resp = ab ? pasoDe(k).resp : '';
+            return `<div class="lk-meta">${resp ? `<span class="pildora${tocaA(resp, yosL) ? ' mio' : ''}" title="Le toca el paso «${h(pasoDe(k).que)}» del caso ${h(k.id)}">${ic('personas')}${h(resp)}</span>` : ''}<a href="#caso/${h(k.id)}" title="Abrir el caso ${h(k.id)}">${ab ? `Paso ${k.paso + 1} de ${k.pasos.length}: ${h(pasoDe(k).que)}` : `Caso ${h(String(k.estado).toLowerCase())}`}</a></div>`; })()}
           ${(l.dup && l.dup.length) || l.avance || l.aut ? `<div class="lk-meta">${l.dup && l.dup.length ? `<span class="pildora ambar">Tiene otro link del mismo trámite (…${h(l.dup.map((o) => o.ult).join(', …'))})</span>` : ''}${l.avance ? `<span class="pildora ambar">Avance de ${h(l.avance.nombre)}</span>` : ''}${l.aut ? `<span>${h(l.aut)}</span>` : ''}</div>` : ''}</div>
         <div class="lk-acc"><button class="boton chico" data-copiar="${i}" title="Copiar link">${ic('copiar')} Copiar link</button>
           <details class="menu-mas lk-menu"><summary class="boton chico fantasma" title="Más acciones" aria-label="Más acciones de ${h(l.nombre || 'este link')}">⋯</summary><div class="menu-mas-lista">${menu}</div></details></div></div>`;
