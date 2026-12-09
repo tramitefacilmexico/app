@@ -634,3 +634,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--verde-osc); box-
   .vista-pdf { padding: .5rem; }
   .linea-total input { width: 100px; }
 }
+@media (max-width: 820px) {
+  /* Etiquetas largas («Falta formulario · no ha empezado») se parten en vez de salirse de su cuadro */
+  .pildora, .etq { white-space: normal; max-width: 100%; text-align: left; }
+  .etq { border-radius: 14px; }
+  .etq::before { flex: none; }
+  .pildora svg { flex: none; }
+}
