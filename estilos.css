@@ -683,3 +683,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--verde-osc); box-
 }
 .fi-apagada { opacity: .5; }
 .fi-apagada:hover { opacity: 1; }
+
+/* Fichas: sin huecos (los grupos ocupan toda la fila) y meses al ordenar por recientes */
+.fi-rejilla { grid-auto-flow: row dense; align-items: stretch; }
+.fi-grupo { grid-column: 1 / -1; }
+.fi-miembros { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.fi-miembros .fi-persona { border-top: 1px solid var(--linea); }
+.fi-suelta { display: flex; flex-direction: column; justify-content: center; }
+.fi-mes { grid-column: 1 / -1; margin: .6rem 0 0; font-size: .95rem; text-transform: capitalize; color: var(--texto-2); border-bottom: 1px solid var(--linea); padding-bottom: .25rem; }

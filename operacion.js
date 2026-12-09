@@ -1137,6 +1137,9 @@ const FI_PAISES = ['Tailandia', 'Canadá', 'China', 'EE. UU.', 'Vietnam', 'Pasap
 const fiPais = (t) => { const n = normal(t); return /tailandia/.test(n) ? 'Tailandia' : /canada/.test(n) ? 'Canadá' : /china/.test(n) ? 'China' : /ee\.? ?uu|estados unidos|usa/.test(n) ? 'EE. UU.' : /vietnam/.test(n) ? 'Vietnam' : /pasaporte/.test(n) ? 'Pasaporte' : 'Otros'; };
 const fiOrigen = (o) => (o === 'Odoo' || o === 'Histórico' ? o : 'Nuevo');
 const fiLetra = (nombre) => { const l = normal(String(nombre || '').trim()).charAt(0).toUpperCase(); return /[A-Z]/.test(l) ? l : '#'; };
+const FI_MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const fiMes = (iso) => { const m = /^(\d{4})-(\d{2})/.exec(iso || ''); return m ? `${FI_MESES[Number(m[2]) - 1] || '?'} ${m[1]}` : 'Sin fecha'; };
+const fiFecha = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${Number(m[3])} ${FI_MESES[Number(m[2]) - 1].slice(0, 3)} ${m[1]}` : ''; };
 const fiTel = (s) => { const d = String(s || '').replace(/\D/g, ''); return d.length >= 8 ? d.slice(-10) : ''; };
 
 /** Una ficha por persona con sus casos ya resumidos, y los grupos (componentes de personas ligadas). */
@@ -1223,7 +1226,7 @@ async function vistaFichas() {
     const p = f.p, abiertos = f.abiertos;
     const tr = [...new Set(f.cs.map((c) => c.tramite))];
     return `<a class="fi-persona${apagada ? ' fi-apagada' : ''}" href="${h(hrefPersona(p.nombre))}">${avatar(p.nombre, 'chico')}
-      <span class="fi-nom"><b>${h(p.nombre)}</b><small class="tenue">${f.cs.length ? `${f.cs.length} caso${f.cs.length > 1 ? 's' : ''}${abiertos ? ` · <span class="fi-abierto">${abiertos} abierto${abiertos > 1 ? 's' : ''}</span>` : ' · finalizado'}` : 'Sin casos'}${p.whatsapp ? ' · ' + h(p.whatsapp) : ''}</small></span>
+      <span class="fi-nom"><b>${h(p.nombre)}</b><small class="tenue">${f.cs.length ? `${f.cs.length} caso${f.cs.length > 1 ? 's' : ''}${abiertos ? ` · <span class="fi-abierto">${abiertos} abierto${abiertos > 1 ? 's' : ''}</span>` : ' · finalizado'}` : 'Sin casos'}${p.whatsapp ? ' · ' + h(p.whatsapp) : ''}${f.reciente ? ` · <span title="Último movimiento">${h(fiFecha(f.reciente))}</span>` : ''}</small></span>
       <span class="fi-pild">${f.paises.slice(0, 3).map((x) => `<span class="pildora">${h(x)}</span>`).join('')}${tr.length > 3 ? `<span class="pildora">+${tr.length - 3}</span>` : ''}<span class="pildora fi-origen">${h(p.origen || '')}</span></span></a>`;
   };
   const etiquetaGrupo = (g, ix2) => {
@@ -1246,9 +1249,15 @@ async function vistaFichas() {
     const paginas = Math.max(1, Math.ceil(unidades.length / FI_POR_PAGINA));
     uiFi.pagina = Math.min(Math.max(1, uiFi.pagina), paginas);
     const trozo = unidades.slice((uiFi.pagina - 1) * FI_POR_PAGINA, uiFi.pagina * FI_POR_PAGINA);
-    $('#fi-lista').innerHTML = trozo.length ? `<div class="fi-rejilla">${trozo.map((u) => (u.g
-      ? `<div class="fi-grupo ${u.g.tipo === 'familia' ? 'fi-grupo-posible' : ''}"><div class="fi-grupo-cab">${etiquetaGrupo(u.g, ix)}<small class="tenue">${u.g.miembros.length} personas${u.g.paises.length ? ' · ' + u.g.paises.map(h).join(', ') : ''}</small></div>${u.g.miembros.map((i) => filaPersona(ix.fichas[i], !u.m.includes(ix.fichas[i]))).join('')}${u.m.length < u.g.miembros.length ? `<small class="tenue fi-resto">En gris: del mismo grupo, no coinciden con los filtros.</small>` : ''}</div>`
-      : `<div class="fi-suelta">${filaPersona(u.m[0])}</div>`)).join('')}</div>` : `<section class="tarjeta"><div class="vacio">Nadie con esos filtros. <button type="button" class="boton chico fantasma" id="fi-limpia">Quitar filtros</button></div></section>`;
+    let mesAnt = null;
+    const tarjeta = (u) => (u.g
+      ? `<div class="fi-grupo"><div class="fi-grupo-cab">${etiquetaGrupo(u.g, ix)}<small class="tenue">${u.g.miembros.length} personas${u.g.paises.length ? ' · ' + u.g.paises.map(h).join(', ') : ''}</small></div><div class="fi-miembros">${u.g.miembros.map((i) => filaPersona(ix.fichas[i], !u.m.includes(ix.fichas[i]))).join('')}</div>${u.m.length < u.g.miembros.length ? `<small class="tenue fi-resto">En gris: del mismo grupo, no coinciden con los filtros.</small>` : ''}</div>`
+      : `<div class="fi-suelta">${filaPersona(u.m[0])}</div>`);
+    $('#fi-lista').innerHTML = trozo.length ? `<div class="fi-rejilla">${trozo.map((u) => {
+      let enc = '';
+      if (uiFi.orden === 'nuevo') { const mes = fiMes(clave(u)); if (mes !== mesAnt) { enc = `<h3 class="fi-mes">${h(mes)}</h3>`; mesAnt = mes; } }
+      return enc + tarjeta(u);
+    }).join('')}</div>` : `<section class="tarjeta"><div class="vacio">Nadie con esos filtros. <button type="button" class="boton chico fantasma" id="fi-limpia">Quitar filtros</button></div></section>`;
     const ir = (n, txt, act) => `<button type="button" class="boton chico ${n === uiFi.pagina ? 'primario' : 'fantasma'}" data-p="${n}" ${act === false ? 'disabled' : ''}>${txt}</button>`;
     const nums = []; for (let n = 1; n <= paginas; n++) if (n === 1 || n === paginas || Math.abs(n - uiFi.pagina) <= 1) nums.push(n); else if (nums[nums.length - 1] !== '…') nums.push('…');
     $('#fi-pie').innerHTML = paginas > 1 ? `<nav class="fi-paginas" aria-label="Páginas">${ir(uiFi.pagina - 1, '‹ Anterior', uiFi.pagina > 1)}${nums.map((n) => (n === '…' ? '<span class="tenue">…</span>' : ir(n, n))).join('')}${ir(uiFi.pagina + 1, 'Siguiente ›', uiFi.pagina < paginas)}</nav><p class="tenue chico" style="text-align:center">Página ${uiFi.pagina} de ${paginas}</p>` : '';
