@@ -239,6 +239,7 @@ async function vistaLinks(_, ajustes) {
       const plazo = c === 'sin' && l.vence ? (d !== null && d <= 0 ? `<span class="urg">Vence hoy</span>` : `<span class="${d !== null && d <= 2 ? 'urg' : ''}">Vence ${d !== null && d <= 60 ? `en ${d} ${d === 1 ? 'día' : 'días'}` : 'el ' + h(l.vence)}</span>`) : c === 'vencido' && l.vence ? `<span class="mal">Venció el ${h(l.vence)}</span>` : '';
       const menu = [`<button class="boton chico fantasma" data-alt="${i}" title="Si el link principal no le abre">Copiar link alterno</button>`,
         l.estado === 'Activo' || l.estado === 'En proceso' ? `<button class="boton chico fantasma" data-acc="cancelar" data-i="${i}">Cancelar link</button>` : '',
+        ['Activo', 'En proceso'].includes(l.estado) ? `<button class="boton chico fantasma" data-acc="renovar" data-i="${i}" title="Le da 60 días más desde hoy">Renovar link</button>` : '',
         l.estado === 'Cancelado' ? `<button class="boton chico fantasma" data-acc="reactivar" data-i="${i}">Reactivar link</button>` : '',
         `<button class="boton chico fantasma" data-mas="${i}">Más acciones…</button>`,
         l.borrable ? `<button class="boton chico peligro" data-acc="eliminar" data-i="${i}">${ic('basura')} Eliminar link</button>` : ''].join('');
@@ -249,7 +250,7 @@ async function vistaLinks(_, ajustes) {
             return `<div class="lk-meta">${resp ? `<span class="pildora${tocaA(resp, yosL) ? ' mio' : ''}" title="Le toca el paso «${h(pasoDe(k).que)}» del caso ${h(k.id)}">${ic('personas')}${h(resp)}</span>` : ''}<a href="#caso/${h(k.id)}" title="Abrir el caso ${h(k.id)}">${ab ? `Paso ${k.paso + 1} de ${k.pasos.length}: ${h(pasoDe(k).que)}` : `Caso ${h(String(k.estado).toLowerCase())}`}</a></div>`; })()}
           ${(l.dup && l.dup.length) || l.avance || l.aut ? `<div class="lk-meta">${l.dup && l.dup.length ? `<span class="pildora ambar">Tiene otro link del mismo trámite (…${h(l.dup.map((o) => o.ult).join(', …'))})</span>` : ''}${l.avance ? `<span class="pildora ambar">Avance de ${h(l.avance.nombre)}</span>` : ''}${l.aut ? `<span>${h(l.aut)}</span>` : ''}</div>` : ''}</div>
         <div class="lk-acc"><button class="boton chico" data-copiar="${i}" title="Copiar link">${ic('copiar')} Copiar link</button>
-          <details class="menu-mas lk-menu"><summary class="boton chico fantasma" title="Más acciones" aria-label="Más acciones de ${h(l.nombre || 'este link')}">⋯</summary><div class="menu-mas-lista">${menu}</div></details></div></div>`;
+          ${l.estado === 'Vencido' ? `<button class="boton chico primario" data-acc="renovar" data-i="${i}" title="Le da 60 días más desde hoy">${ic('reloj')} Renovar link</button>` : ''}<details class="menu-mas lk-menu"><summary class="boton chico fantasma" title="Más acciones" aria-label="Más acciones de ${h(l.nombre || 'este link')}">⋯</summary><div class="menu-mas-lista">${menu}</div></details></div></div>`;
     };
     // las personas de un mismo grupo van juntas en un marco, con el link del grupo arriba
     const bloques = []; lista.forEach((l, i) => { const ult = bloques[bloques.length - 1]; if (l.grupo && ult && claveGrupoLink(ult.items[0][0]) === claveGrupoLink(l)) ult.items.push([l, i]); else bloques.push({ grupo: l.grupo, items: [[l, i]] }); });
@@ -282,8 +283,8 @@ async function vistaLinks(_, ajustes) {
     $$('#lista-links [data-grupo]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.grupo].gl, 'Link del grupo copiado')));
     $$('#lista-links [data-acc]').forEach((b) => b.addEventListener('click', async () => {
       const l = lista[b.dataset.i]; const acc = b.dataset.acc;
-      const textos = { cancelar: ['¿Cancelar este link?', 'La persona ya no podrá entrar con él. Se puede reactivar.'], reactivar: ['¿Reactivar este link?', ''], eliminar: ['¿Eliminar este link?', 'No tiene carpeta ni fila en Trámites. No se puede deshacer.'] }[acc];
-      if (!(await confirmar({ titulo: textos[0], texto: `${l.nombre} · ${l.pais}. ${textos[1]}`, boton: acc[0].toUpperCase() + acc.slice(1), peligro: acc !== 'reactivar' }))) return;
+      const textos = { cancelar: ['¿Cancelar este link?', 'La persona ya no podrá entrar con él. Se puede reactivar.'], reactivar: ['¿Reactivar este link?', ''], renovar: ['¿Renovar este link?', 'Quedará vigente 60 días más, contados desde hoy.'], eliminar: ['¿Eliminar este link?', 'No tiene carpeta ni fila en Trámites. No se puede deshacer.'] }[acc];
+      if (!(await confirmar({ titulo: textos[0], texto: `${l.nombre} · ${l.pais}. ${textos[1]}`, boton: acc[0].toUpperCase() + acc.slice(1), peligro: acc !== 'reactivar' && acc !== 'renovar' }))) return;
       b.disabled = true;
       try { const r = await Datos.operacion('opEnlaceAccion', l.token, acc); toast(r.msg || 'Listo'); await cargar(); } catch (e) { errorOp(e); b.disabled = false; }
     }));
