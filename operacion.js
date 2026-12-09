@@ -3,7 +3,7 @@
 // (Datos.operacion). Así los permisos por rol, los mensajes, las carpetas de Drive y la hoja son exactamente los de Operación.
 
 MENU.splice(MENU.findIndex((m) => m[0] === 'casos') + 1, 0, ['links', 'Links', 'enviar'], ['tramites', 'Trámites', 'lista']);
-const uiOp = { linkTexto: '', linkEstado: 'Todos', tramQ: '', tramPais: '', tramEstatus: '', tramPagina: 1, linkPagina: 1, tramitesLink: null };
+const uiOp = { linkTexto: '', linkEstado: 'Todos', linkOrden: 'recientes', tramQ: '', tramPais: '', tramEstatus: '', tramPagina: 1, linkPagina: 1, tramitesLink: null };
 const ESTATUS_OP = ['Nuevo', 'Falta información', 'En revisión', 'Listo para capturar', 'En captura', 'Pago y cita', 'Cita agendada', 'Envío de documentos', 'En espera del gobierno', 'Aprobado', 'Por entregar', 'Terminado', 'Negada', 'Cancelada'];
 
 async function copiarTexto(texto, aviso = 'Copiado') {
@@ -118,37 +118,40 @@ async function guardaTramite(persona, campo, valor) {
 const chipGrupo = (cod) => { if (!cod) return ''; const c = String(cod); let n = 0; for (let i = 0; i < c.length; i++) n = (n * 31 + c.charCodeAt(i)) % 360; return `<span class="chip-grupo" style="--gh:${n}" title="Grupo ${h(c)}: las personas con este código van juntas">👥 ${/^[MS]\d{3,8}$/i.test(c) ? 'Grupo ' : ''}${h(c)}</span>`; };
 /** Las personas del mismo grupo quedan una junto a otra (donde aparece la primera). */
 const juntaPorGrupo = (lista) => { const vistos = new Set(), sal = []; lista.forEach((x) => { if (!x.grupo) { sal.push(x); return; } if (vistos.has(x.grupo)) return; vistos.add(x.grupo); lista.filter((y) => y.grupo === x.grupo).forEach((y) => sal.push(y)); }); return sal; };
+/** Los estados de un link, en cuatro grupos para filtrar: sin enviar, formulario recibido, vencido y cancelado. */
+const catLink = (l) => (l.estado === 'Cancelado' ? 'cancelado' : l.estado === 'Vencido' ? 'vencido' : ['Usado', 'Formulario recibido', 'Completo', 'Faltan archivos'].includes(l.estado) ? 'recibido' : 'sin');
+const diasVence = (l) => { const f = fechaMX(l.vence); return f ? Math.ceil((new Date(f + 'T23:59:59') - Date.now()) / 864e5) : null; };
 const pildoraEstadoLink = (e) => `<span class="pildora ${e === 'Activo' ? 'mio' : e === 'Cancelado' || e === 'Vencido' ? 'rojo' : ''}">${h(e)}</span>`;
 
 // ---------- Links ----------
 async function vistaLinks(_, ajustes) {
   titulo(['Links']);
   main().innerHTML = `
-    <div class="pagina-cab"><div><h1>Links</h1><p>Los mismos links de Operación: se crean con su carpeta en Drive y su fila en Trámites.</p></div></div>
-    <div class="pila" style="margin-bottom:1.2rem">
-      <section class="tarjeta">
-        <div class="tarjeta-cab"><h2>Crear links</h2><button type="button" class="boton chico" id="sin-form" title="Para quien no va a llenar un formulario: solo su fila en Trámites y su carpeta en Drive">${ic('mas')} Sin formulario</button></div>
-        <form class="tarjeta-cuerpo pila" id="f-crear" style="gap:.7rem">
-          <div class="rejilla crear-links">
-            <label class="campo"><span>Trámite</span><select name="tramite" required><option value="">Cargando…</option></select></label>
-            <label class="campo"><span>Nombres (uno por renglón, como en el pasaporte)</span><textarea name="nombres" rows="3" required placeholder="Ana López Pérez&#10;Luis López Pérez"></textarea></label>
-          </div>
-          <div class="acciones"><button class="boton primario" id="crear">${ic('mas')} Crear</button></div>
+    <div class="pagina-cab"><div><h1>Links</h1><p>Crea el link, cópialo y mándalo. Aquí ves quién ya lo usó. Cada link trae su carpeta en Drive y su fila en Trámites.</p></div>${esAdmin(ajustes.rol) ? `<div class="acciones"><button class="boton" id="l-exporta" title="Descarga los últimos 150 links (el servidor limita)">${ic('bajar')} Exportar</button></div>` : ''}</div>
+    <div class="lk-pagina">
+      <aside class="tarjeta lk-crear"><details class="lk-det" id="lk-det" open>
+        <summary><h2>Crear links</h2></summary>
+        <form class="pila" id="f-crear" style="gap:.75rem;margin-top:.75rem">
+          <label class="campo"><span>Trámite</span><select name="tramite" required><option value="">Cargando…</option></select></label>
+          <label class="campo"><span>Nombres, uno por renglón, como en el pasaporte</span><textarea name="nombres" rows="4" required placeholder="Ana López Pérez&#10;Luis López Pérez"></textarea></label>
+          <button class="boton primario" id="crear">${ic('mas')} Crear links</button>
+          <p class="lk-ayuda">Dos o más nombres quedan juntos como un grupo.</p>
           <div id="creados"></div>
         </form>
-      </section>
-      <section class="tarjeta">
-        <div class="tarjeta-cab"><h2>Links creados</h2><span class="sub">Los últimos 150 (el servidor limita)${esAdmin(ajustes.rol) ? ` · <a href="#" id="l-exporta">Exportar</a>` : ''}</span></div>
-        <div class="tarjeta-cuerpo pila" style="gap:.6rem">
-          <div class="herramientas" style="margin:0">
-            <div class="campo-busqueda">${ic('buscar')}<input id="l-buscar" type="search" placeholder="Nombre o país" value="${h(uiOp.linkTexto)}"></div>
-            <div class="segmentos" id="l-estado">${['Todos', 'Activos', 'Usados'].map((e) => `<button data-e="${e}">${e}</button>`).join('')}</div>
-          </div>
-          <div id="lista-links"><div class="vacio">Cargando links de Operación…</div></div>
+        <button type="button" class="boton chico fantasma lk-sin" id="sin-form" title="Para quien no va a llenar un formulario: solo su fila en Trámites y su carpeta en Drive">Agregar sin formulario</button>
+      </details></aside>
+      <section>
+        <div class="lk-barra">
+          <div class="campo-busqueda">${ic('buscar')}<input id="l-buscar" type="search" placeholder="Buscar por nombre o trámite" value="${h(uiOp.linkTexto)}"></div>
+          <label class="seg-orden">Ordenar por <select id="l-orden" aria-label="Ordenar por">${[['recientes', 'Más recientes primero'], ['antiguos', 'Más antiguos primero'], ['vence', 'Vence primero'], ['az', 'Nombre A–Z'], ['za', 'Nombre Z–A'], ['pais', 'Por trámite']].map(([k, t]) => `<option value="${k}" ${k === uiOp.linkOrden ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+          <span class="lk-cuenta" id="l-cuenta" aria-live="polite"></span>
         </div>
+        <div class="herramientas"><div class="segmentos" id="l-estado"></div></div>
+        <div id="lista-links"><div class="vacio">Cargando links…</div></div>
       </section>
     </div>`;
 
+  if (matchMedia('(max-width: 900px)').matches) $('#lk-det').removeAttribute('open'); // en celular la lista va primero y el panel se abre con un toque
   // Trámites que se pueden crear (los mismos de Operación)
   leerOp('opLogin', [], (r) => {
     tramitesCrear = r.tramites || []; loginOp = r;
@@ -209,26 +212,45 @@ async function vistaLinks(_, ajustes) {
     } catch (e) { errorOp(e); }
   };
   const pinta = () => {
-    $$('#l-estado button').forEach((b) => b.classList.toggle('activo', b.dataset.e === uiOp.linkEstado));
     const q = normal(uiOp.linkTexto);
-    const todas = links.filter((l) => q || uiOp.linkEstado === 'Todos' || (uiOp.linkEstado === 'Usados' ? l.estado === 'Usado' : l.estado === 'Activo')).filter((l) => !q || normal(`${l.nombre} ${l.pais} ${l.grupo}`).includes(q));
+    const cuenta = { todos: 0, sin: 0, recibido: 0, vencido: 0, cancelado: 0 };
+    links.forEach((l) => { cuenta.todos++; cuenta[catLink(l)]++; });
+    const FILTROS = [['Todos', 'Todos', 'todos'], ['Sin enviar', 'Sin enviar', 'sin'], ['Recibidos', 'Formulario recibido', 'recibido'], ['Vencidos', 'Vencidos', 'vencido'], ['Cancelados', 'Cancelados', 'cancelado']];
+    if (!FILTROS.some((f) => f[0] === uiOp.linkEstado)) uiOp.linkEstado = 'Todos';
+    $('#l-estado').innerHTML = FILTROS.map(([k, t, c]) => `<button data-e="${k}" class="${k === uiOp.linkEstado ? 'activo' : ''}">${t} <small>${cuenta[c]}</small></button>`).join('');
+    $$('#l-estado button').forEach((x) => x.addEventListener('click', () => { uiOp.linkEstado = x.dataset.e; uiOp.linkPagina = 1; pinta(); }));
+    const cat = (FILTROS.find((f) => f[0] === uiOp.linkEstado) || FILTROS[0])[2];
+    const orden = { recientes: null, antiguos: (x, y) => y._n - x._n, vence: (x, y) => (fechaMX(x.vence) || '9999').localeCompare(fechaMX(y.vence) || '9999'), az: (x, y) => cmpTexto(x.nombre, y.nombre), za: (x, y) => cmpTexto(y.nombre, x.nombre), pais: (x, y) => cmpTexto(x.pais, y.pais) || cmpTexto(x.nombre, y.nombre) }[uiOp.linkOrden];
+    const todas = links.filter((l) => cat === 'todos' || catLink(l) === cat).filter((l) => !q || normal(`${l.nombre} ${l.pais} ${l.grupo}`).includes(q));
+    if (orden) todas.sort(orden);
+    $('#l-cuenta').textContent = `${todas.length} ${todas.length === 1 ? 'link' : 'links'}`;
     const POR = 25, paginas = Math.max(1, Math.ceil(todas.length / POR)); if (uiOp.linkPagina > paginas) uiOp.linkPagina = paginas;
     const lista = juntaPorGrupo(todas).slice((uiOp.linkPagina - 1) * POR, uiOp.linkPagina * POR);
-    $('#lista-links').innerHTML = (admin ? `<div class="acciones" style="margin-bottom:.5rem"><button class="boton chico" id="juntar" disabled>${ic('personas')} Juntar en un grupo <small id="n-marcados"></small></button><span class="tenue chico">Marca 2 o más personas del mismo trámite.</span></div>` : '') +
-      (lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil tabla-links"><thead><tr><th>Persona</th><th>Estado</th><th></th></tr></thead><tbody>
-      ${lista.map((l, i) => `<tr>
-        <td>${admin && l.estado !== 'Cancelado' ? `<input type="checkbox" class="marca-link" data-t="${h(l.token)}" ${marcados.has(l.token) ? 'checked' : ''} style="width:auto;margin-right:.4rem">` : ''}${l.nombre ? `<a href="${h(hrefPersona(l.nombre))}"><b>${h(l.nombre)}</b></a>` : '<b>sin nombre</b>'}<br><small class="tenue">${h(l.pais)}${l.tipo && l.tipo !== 'Nuevo' ? ' · ' + h(l.tipo) : ''}${l.vence ? ' · vence ' + h(l.vence) : ''}</small>${l.grupo ? ' ' + chipGrupo(l.grupo) : ''}
-          ${l.dup && l.dup.length ? `<br><small class="pildora ambar">Tiene otro link del mismo trámite (…${h(l.dup.map((o) => o.ult).join(', …'))})</small>` : ''}${l.avance ? `<br><small class="pildora ambar">Avance de ${h(l.avance.nombre)}</small>` : ''}${l.aut ? `<br><small class="tenue">${h(l.aut)}</small>` : ''}</td>
-        <td>${pildoraEstadoLink(l.estado)}</td>
-        <td class="ancha"><div class="acciones" style="justify-content:flex-end">
-          <button class="boton chico" data-copiar="${i}" title="Copiar link">${ic('copiar')}</button>
-          <button class="boton chico fantasma" data-alt="${i}" title="Copiar link alterno (si el principal no le abre)">Alterno</button>
-          ${l.gl ? `<button class="boton chico" data-grupo="${i}" title="Copiar link del grupo">${ic('personas')}</button>` : ''}
-          ${l.estado === 'Activo' ? `<button class="boton chico" data-acc="cancelar" data-i="${i}">Cancelar</button>` : ''}
-          ${l.estado === 'Cancelado' ? `<button class="boton chico" data-acc="reactivar" data-i="${i}">Reactivar</button>` : ''}
-          ${l.borrable ? `<button class="boton chico peligro" data-acc="eliminar" data-i="${i}" title="Eliminar link">${ic('basura')}</button>` : ''}
-          <button class="boton chico fantasma" data-mas="${i}" title="Más acciones">Más</button>
-        </div></td></tr>`).join('')}</tbody></table></div>${paginas > 1 ? `<div class="acciones" style="padding:.8rem;justify-content:center"><button class="boton chico" id="l-ant" ${uiOp.linkPagina <= 1 ? 'disabled' : ''}>Anterior</button><span class="tenue chico">Página ${uiOp.linkPagina} de ${paginas} · ${todas.length} links</span><button class="boton chico" id="l-sig" ${uiOp.linkPagina >= paginas ? 'disabled' : ''}>Siguiente</button></div>` : ''}` : `<div class="vacio">${ic('check')}<div>${links.length ? 'Nada con este filtro.' : 'No hay links.'}</div></div>`);
+    const fila = (l, i) => {
+      const c = catLink(l), d = diasVence(l), clase = c === 'sin' ? 'activo' : c === 'recibido' ? 'usado' : c === 'vencido' ? 'malo' : '';
+      const sit = { sin: l.estado === 'En proceso' ? 'Ya empezó a llenarlo' : 'Aún no lo abre', recibido: l.estado === 'Faltan archivos' ? 'Formulario recibido · faltan archivos' : 'Formulario recibido', vencido: 'Link vencido', cancelado: 'Link cancelado' }[c];
+      const plazo = c === 'sin' && l.vence ? (d !== null && d <= 0 ? `<span class="urg">Vence hoy</span>` : `<span class="${d !== null && d <= 2 ? 'urg' : ''}">Vence ${d !== null && d <= 60 ? `en ${d} ${d === 1 ? 'día' : 'días'}` : 'el ' + h(l.vence)}</span>`) : c === 'vencido' && l.vence ? `<span class="mal">Venció el ${h(l.vence)}</span>` : '';
+      const menu = [`<button class="boton chico fantasma" data-alt="${i}" title="Si el link principal no le abre">Copiar link alterno</button>`,
+        l.estado === 'Activo' || l.estado === 'En proceso' ? `<button class="boton chico fantasma" data-acc="cancelar" data-i="${i}">Cancelar link</button>` : '',
+        l.estado === 'Cancelado' ? `<button class="boton chico fantasma" data-acc="reactivar" data-i="${i}">Reactivar link</button>` : '',
+        `<button class="boton chico fantasma" data-mas="${i}">Más acciones…</button>`,
+        l.borrable ? `<button class="boton chico peligro" data-acc="eliminar" data-i="${i}">${ic('basura')} Eliminar link</button>` : ''].join('');
+      return `<div class="lk-fila ${clase}"><span class="lk-punto" aria-hidden="true"></span>
+        <div class="lk-dato"><div class="lk-nombre">${admin && l.estado !== 'Cancelado' ? `<input type="checkbox" class="marca-link" data-t="${h(l.token)}" ${marcados.has(l.token) ? 'checked' : ''} aria-label="Marcar a ${h(l.nombre || 'esta persona')}">` : ''}${l.nombre ? `<a href="${h(hrefPersona(l.nombre))}">${h(l.nombre)}</a>` : '<b>sin nombre</b>'}<small class="tenue">${l.grupo ? '' : h(l.pais)}${l.tipo && l.tipo !== 'Nuevo' ? ' · ' + h(l.tipo) : ''}</small></div>
+          <div class="lk-meta"><span>${sit}</span>${plazo}</div>
+          ${(l.dup && l.dup.length) || l.avance || l.aut ? `<div class="lk-meta">${l.dup && l.dup.length ? `<span class="pildora ambar">Tiene otro link del mismo trámite (…${h(l.dup.map((o) => o.ult).join(', …'))})</span>` : ''}${l.avance ? `<span class="pildora ambar">Avance de ${h(l.avance.nombre)}</span>` : ''}${l.aut ? `<span>${h(l.aut)}</span>` : ''}</div>` : ''}</div>
+        <div class="lk-acc"><button class="boton chico" data-copiar="${i}" title="Copiar link">${ic('copiar')} Copiar link</button>
+          <details class="menu-mas lk-menu"><summary class="boton chico fantasma" title="Más acciones" aria-label="Más acciones de ${h(l.nombre || 'este link')}">⋯</summary><div class="menu-mas-lista">${menu}</div></details></div></div>`;
+    };
+    // las personas de un mismo grupo van juntas en un marco, con el link del grupo arriba
+    const bloques = []; lista.forEach((l, i) => { const ult = bloques[bloques.length - 1]; if (l.grupo && ult && ult.grupo === l.grupo) ult.items.push([l, i]); else bloques.push({ grupo: l.grupo, items: [[l, i]] }); });
+    const html = bloques.map((b) => b.grupo && b.items.length > 1
+      ? `<div class="lk-grupo"><div class="lk-grupo-cab"><span>${chipGrupo(b.grupo)} <small>${b.items.length} personas · ${h(b.items[0][0].pais)}</small></span>${b.items[0][0].gl ? `<button class="boton chico primario" data-grupo="${b.items[0][1]}">${ic('personas')} Copiar link del grupo</button>` : ''}</div>${b.items.map(([l, i]) => fila(l, i)).join('')}</div>`
+      : b.items.map(([l, i]) => fila(l, i)).join('')).join('');
+    $('#lista-links').innerHTML = (admin ? `<div class="acciones" style="margin-bottom:.6rem"><button class="boton chico" id="juntar" disabled>${ic('personas')} Juntar en un grupo <small id="n-marcados"></small></button><span class="tenue chico">Marca 2 o más personas del mismo trámite.</span></div>` : '') +
+      (lista.length ? `<div class="lk-lista">${html}</div>${paginas > 1 ? `<div class="acciones" style="padding:.8rem;justify-content:center"><button class="boton chico" id="l-ant" ${uiOp.linkPagina <= 1 ? 'disabled' : ''}>Anterior</button><span class="tenue chico">Página ${uiOp.linkPagina} de ${paginas} · ${todas.length} links</span><button class="boton chico" id="l-sig" ${uiOp.linkPagina >= paginas ? 'disabled' : ''}>Siguiente</button></div>` : ''}`
+        : `<section class="tarjeta"><div class="vacio">${ic('check')}<div>${links.length ? 'Ningún link coincide. Cambia el filtro o la búsqueda.' : 'Todavía no hay links. Crea el primero con el panel de la izquierda.'}</div></div></section>`);
+    $$('#lista-links .menu-mas button').forEach((x) => x.addEventListener('click', () => x.closest('details').removeAttribute('open')));
     const nMarcados = () => { const n = marcados.size; if ($('#juntar')) { $('#juntar').disabled = n < 2; $('#n-marcados').textContent = n ? `(${n})` : ''; } };
     $$('#lista-links .marca-link').forEach((c) => c.addEventListener('change', () => { c.checked ? marcados.add(c.dataset.t) : marcados.delete(c.dataset.t); nMarcados(); }));
     nMarcados();
@@ -258,9 +280,9 @@ async function vistaLinks(_, ajustes) {
     }));
   };
   $('#l-exporta')?.addEventListener('click', (e) => { e.preventDefault(); descargarCSV('Links creados', [['Nombre', 'Trámite', 'Estado', 'Vence', 'Grupo', 'Link'], ...links.map((x) => [x.nombre, x.pais, x.estado, x.vence, x.grupo, x.link])]); });
-  const cargar = async () => { try { await leerOp('opEnlaces', [], (d) => { links = d; pinta(); }); } catch (e) { $('#lista-links').innerHTML = `<div class="vacio">${h(e.message)}</div>`; } };
+  const cargar = async () => { try { await leerOp('opEnlaces', [], (d) => { links = d; links.forEach((l, n) => { l._n = n; }); pinta(); }); } catch (e) { $('#lista-links').innerHTML = `<div class="vacio">${h(e.message)}</div>`; } };
   $('#l-buscar').addEventListener('input', (e) => { uiOp.linkTexto = e.target.value; uiOp.linkPagina = 1; pinta(); });
-  $$('#l-estado button').forEach((b) => b.addEventListener('click', () => { uiOp.linkEstado = b.dataset.e; uiOp.linkPagina = 1; pinta(); }));
+  $('#l-orden').addEventListener('change', (e) => { uiOp.linkOrden = e.target.value; uiOp.linkPagina = 1; pinta(); });
   cargar();
 
   // Crear (con el mismo aviso de repetidos que Operación; el id evita crear dos veces si se reintenta)
