@@ -330,13 +330,13 @@ async function vistaTramites(buscar, ajustes) {
   const yosT = misNombres(ajustes);
   let enlPorToken = {}, enlPorNombre = {};
   const mismoPais = (a, b) => { const x = normal(a || ''), y = normal(b || ''); return !!x && !!y && (x.includes(y) || y.includes(x)); };
-  const ETQ_LINK = { 'Activo': ['Aún no lo abre', ''], 'En proceso': ['Ya empezó a llenarlo', ' mio'], 'Vencido': ['Link vencido', ' rojo'], 'Formulario recibido': ['Formulario recibido', ''] };
+  const ETQ_LINK = { 'Activo': ['Aún no lo abre', ''], 'En proceso': ['Ya empezó a llenarlo', ' mio'], 'Vencido': ['Link vencido', ' rojo'], 'Formulario recibido': ['Formulario recibido', ' mio'], 'Completo': ['Formulario recibido', ' mio'], 'Faltan archivos': ['Formulario recibido · faltan archivos', ' ambar'], 'Cancelado': ['Link cancelado', ' rojo'] };
   const etiquetasT = (t, k) => {
     // Si Trámites no trae el caso o el token (en la versión Supabase no siempre vienen), se buscan por nombre y país.
     const nom = normal(t.nombre || '');
     if (!k) { const cs = casos.filter((c) => c.estado === 'Abierto' && normal(c.cliente || '') === nom); k = cs.find((c) => mismoPais(c.tramite, t.pais)) || cs[0]; }
     const est = (t.token && enlPorToken[t.token]) || ((enlPorNombre[nom] || []).find((x) => mismoPais(x.pais, t.pais)) || (enlPorNombre[nom] || [])[0] || {}).estado;
-    const resp = k && k.estado === 'Abierto' ? pasoDe(k).resp : '', en = est ? ETQ_LINK[est] : null;
+    const resp = k && k.estado === 'Abierto' ? pasoDe(k).resp : '', en = est ? (ETQ_LINK[est] || [est, '']) : null;
     return `${resp ? `<span class="pildora${tocaA(resp, yosT) ? ' mio' : ''}" title="Le toca el paso «${h(pasoDe(k).que)}» del caso ${h(k.id)}">${ic('personas')}${h(resp)}</span>` : ''}${en ? `<span class="pildora${en[1]}">${h(en[0])}</span>` : ''}`;
   };
   leerOp('opEnlaces', [], (l) => { enlPorToken = {}; enlPorNombre = {}; (l || []).forEach((x) => { if (x.token) enlPorToken[x.token] = x.estado; const n = normal(x.nombre || ''); if (n) (enlPorNombre[n] = enlPorNombre[n] || []).push({ pais: x.pais, estado: x.estado }); }); if (r) pinta(); }).catch(() => {});
