@@ -431,8 +431,8 @@ async function vistaTramites(buscar, ajustes) {
 // Recordatorios («Seguimiento»), Atrasados y Por revisar los ve todo el equipo; Carpetas y Ausencias solo Roxana e Iván
 // (el servidor vuelve a revisarlo: carpAdmin_ y opSoloAdmin_ de Operación).
 MENU.splice(MENU.findIndex((m) => m[0] === 'tramites') + 1, 0, ['seguimiento', 'Seguimiento', 'reloj']);
-Object.assign(uiOp, { seg: 'recordatorios', segQ: '', segOrden: 'antiguos', atrOrden: 'antiguos', atrQ: '', revOrden: 'az', revQ: '', atrF: 'todos', carVer: 'pendientes', carQ: '', carPagina: 1 });
-const VISTAS_SEG = [['recordatorios', 'Recordatorios'], ['atrasados', 'Atrasados'], ['revisar', 'Por revisar'], ['carpetas', 'Carpetas', true], ['ausencias', 'Ausencias', true]];
+Object.assign(uiOp, { seg: 'recordatorios', segQ: '', segOrden: 'antiguos', atrOrden: 'antiguos', atrQ: '', revOrden: 'az', revQ: '', sfOrden: 'vence', sfQ: '', paOrden: 'antiguos', paQ: '', atrF: 'todos', carVer: 'pendientes', carQ: '', carPagina: 1 });
+const VISTAS_SEG = [['recordatorios', 'Recordatorios'], ['sinform', 'Sin formulario'], ['poratender', 'Por atender'], ['atrasados', 'Atrasados'], ['revisar', 'Por revisar'], ['carpetas', 'Carpetas', true], ['ausencias', 'Ausencias', true]];
 
 async function vistaSeguimiento(sub, ajustes) {
   const admin = esAdmin(ajustes.rol);
@@ -447,7 +447,7 @@ async function vistaSeguimiento(sub, ajustes) {
   $$('#seg-vistas [data-v]').forEach((b) => b.addEventListener('click', () => { location.hash = '#seguimiento/' + b.dataset.v; }));
   const cuerpo = $('#seg-cuerpo');
   const fallo = (e) => { cuerpo.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message || String(e))}</div></section>`; };
-  try { await ({ recordatorios: segRecordatorios, atrasados: segAtrasados, revisar: segPorRevisar, carpetas: segCarpetas, ausencias: segAusencias })[uiOp.seg](cuerpo, ajustes); }
+  try { await ({ recordatorios: segRecordatorios, sinform: segSinFormulario, poratender: segPorAtender, atrasados: segAtrasados, revisar: segPorRevisar, carpetas: segCarpetas, ausencias: segAusencias })[uiOp.seg](cuerpo, ajustes); }
   catch (e) { fallo(e); }
 }
 
@@ -459,6 +459,8 @@ async function segRecordatorios(cuerpo) { return leerOp('opSeguimiento', [], (r)
 const ORDEN_SEG = {
   recordatorios: [['antiguos', 'Más antiguos primero'], ['recientes', 'Más recientes primero'], ['az', 'Nombre A–Z'], ['za', 'Nombre Z–A'], ['situacion', 'Por situación']],
   atrasados: [['antiguos', 'Más atrasados primero'], ['recientes', 'Menos atrasados primero'], ['az', 'Nombre A–Z'], ['za', 'Nombre Z–A'], ['resp', 'Por responsable']],
+  sinform: [['vence', 'Vence primero'], ['vencedesc', 'Vence después'], ['az', 'Nombre A–Z'], ['za', 'Nombre Z–A'], ['pais', 'Por trámite'], ['situacion', 'Por situación']],
+  poratender: [['antiguos', 'Más antiguos primero'], ['recientes', 'Más recientes primero'], ['az', 'Nombre A–Z'], ['za', 'Nombre Z–A'], ['pais', 'Por trámite']],
   revisar: [['az', 'Nombre A–Z'], ['za', 'Nombre Z–A'], ['estatus', 'Por estatus'], ['pais', 'Por país']],
 };
 const selectorOrden = (vista, actual) => `<label class="seg-orden">Ordenar por <select id="seg-orden" aria-label="Ordenar por">${ORDEN_SEG[vista].map(([k, t]) => `<option value="${k}" ${k === actual ? 'selected' : ''}>${h(t)}</option>`).join('')}</select></label>`;
@@ -501,6 +503,64 @@ function segRecordatoriosPinta(cuerpo, r) {
   };
   $('#sg-q').addEventListener('input', (e) => { uiOp.segQ = e.target.value; pinta(); });
   $('#seg-orden').addEventListener('change', (e) => { uiOp.segOrden = e.target.value; pinta(); });
+  pinta();
+}
+
+/** Sin formulario: links que ya se mandaron y la persona todavía no termina de llenar (Activo o En proceso), más los vencidos. */
+async function segSinFormulario(cuerpo) { return leerOp('opEnlaces', [], (l) => segSinFormularioPinta(cuerpo, (l || []).filter((x) => ['Activo', 'En proceso', 'Vencido'].includes(x.estado)))); }
+const fechaMX = (t) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(t || '')); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+function segSinFormularioPinta(cuerpo, todas) {
+  const diasPlazo = (x) => { const f = fechaMX(x.vence); return f ? Math.ceil((new Date(f + 'T23:59:59') - Date.now()) / 864e5) : null; };
+  const situ = (x) => (x.estado === 'Vencido' ? 'Link vencido' : x.estado === 'En proceso' ? 'Ya empezó a llenarlo' : 'Aún no lo abre');
+  const por = { vence: (a, b) => fechaMX(a.vence).localeCompare(fechaMX(b.vence)), vencedesc: (a, b) => fechaMX(b.vence).localeCompare(fechaMX(a.vence)), az: (a, b) => cmpTexto(a.nombre, b.nombre), za: (a, b) => cmpTexto(b.nombre, a.nombre), pais: (a, b) => cmpTexto(a.pais, b.pais) || cmpTexto(a.nombre, b.nombre), situacion: (a, b) => cmpTexto(situ(a), situ(b)) || cmpTexto(a.nombre, b.nombre) };
+  cuerpo.innerHTML = `
+    <p class="tenue chico seg-nota">Personas a las que ya se les mandó el link del formulario y todavía no lo envían. Cuando lo envían, pasan a «Por atender».</p>
+    <div class="herramientas seg-barra"><div class="campo-busqueda">${ic('buscar')}<input id="sf-q" type="search" placeholder="Buscar por nombre o trámite" value="${h(uiOp.sfQ)}"></div>${selectorOrden('sinform', uiOp.sfOrden)}<span class="seg-cuenta tenue chico" id="sf-cuenta" aria-live="polite"></span></div>
+    <div id="sf-lista"></div>`;
+  const pinta = () => {
+    const n = normal(uiOp.sfQ || ''), filtrada = todas.filter((x) => !n || normal(`${x.nombre} ${x.pais}`).includes(n)), lista = juntaPorGrupo([...filtrada].sort(por[uiOp.sfOrden] || por.vence));
+    $('#sf-cuenta').textContent = todas.length ? (n ? `${filtrada.length} de ${todas.length}` : `${todas.length} ${todas.length === 1 ? 'persona' : 'personas'}`) : '';
+    $('#sf-lista').innerHTML = lista.length ? `<div class="seg-lista">${lista.map((x) => { const i = todas.indexOf(x), d = diasPlazo(x), venc = x.estado === 'Vencido', tono = venc ? 'rojo' : x.estado === 'En proceso' ? 'calma' : (d !== null && d <= 2 ? 'ambar' : 'calma');
+      return `<article class="seg-ficha ${tono}">
+      <div class="seg-talon" title="${venc ? 'El link ya venció' : d !== null ? `Al link le quedan ${d} ${d === 1 ? 'día' : 'días'}` : 'Sin fecha de vencimiento'}">${venc ? `${ic('reloj')}<span>Vencido</span>` : `<b>${d !== null ? Math.max(d, 0) : '—'}</b><span>${d === 1 ? 'día' : 'días'} de plazo</span>`}</div>
+      <div class="seg-cuerpo">
+        <div class="seg-cab"><div class="seg-quien"><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre || '(sin nombre)')}</b></a>${x.grupo ? chipGrupo(x.grupo) : ''}<small class="tenue">${h(x.pais)}</small></div><span class="pildora${x.estado === 'En proceso' ? ' mio' : venc ? ' rojo' : ''}">${h(situ(x))}</span></div>
+        <small class="tenue">${x.vence ? (venc ? `Venció el ${h(x.vence)}` : `El link vence el ${h(x.vence)}`) : ''}</small>
+        <div class="acciones seg-acciones">${x.link ? `<button class="boton chico primario" data-k="${i}">${ic('copiar')} Copiar link</button>` : ''}${x.gl ? `<button class="boton chico fantasma" data-g="${i}">Link del grupo</button>` : ''}</div>
+      </div></article>`; }).join('')}</div>`
+      : `<section class="tarjeta"><div class="vacio">${ic('check')}<div>${todas.length ? 'Nadie coincide con esa búsqueda.' : 'Todos los links ya fueron enviados.'}</div></div></section>`;
+    $$('#sf-lista [data-k]').forEach((b) => b.addEventListener('click', () => copiarTexto(todas[b.dataset.k].link, 'Link copiado')));
+    $$('#sf-lista [data-g]').forEach((b) => b.addEventListener('click', () => copiarTexto(todas[b.dataset.g].gl, 'Link del grupo copiado')));
+  };
+  $('#sf-q').addEventListener('input', (e) => { uiOp.sfQ = e.target.value; pinta(); });
+  $('#seg-orden').addEventListener('change', (e) => { uiOp.sfOrden = e.target.value; pinta(); });
+  pinta();
+}
+
+/** Por atender: el formulario ya llegó y el caso sigue en el paso de revisarlo (nadie lo ha trabajado todavía). */
+async function segPorAtender(cuerpo) { const casos = await Datos.listar('casos'); segPorAtenderPinta(cuerpo, casos.filter((c) => c.estado === 'Abierto' && /^\d+[a-z]?_revisa$/.test(String(pasoDe(c).clave || '')))); }
+function segPorAtenderPinta(cuerpo, todas) {
+  const dias = (c) => (c.inicioPaso ? Math.max(0, Math.floor((Date.now() - new Date(c.inicioPaso)) / 864e5)) : -1);
+  const por = { antiguos: (a, b) => dias(b) - dias(a), recientes: (a, b) => dias(a) - dias(b), az: (a, b) => cmpTexto(a.cliente, b.cliente), za: (a, b) => cmpTexto(b.cliente, a.cliente), pais: (a, b) => cmpTexto(a.tramite, b.tramite) || cmpTexto(a.cliente, b.cliente) };
+  cuerpo.innerHTML = `
+    <p class="tenue chico seg-nota">Personas que ya enviaron su formulario y su caso sigue en «revisar»: todavía no se está trabajando. Los días cuentan desde que llegó el formulario.</p>
+    <div class="herramientas seg-barra"><div class="campo-busqueda">${ic('buscar')}<input id="pa-q" type="search" placeholder="Buscar por nombre, trámite o caso" value="${h(uiOp.paQ)}"></div>${selectorOrden('poratender', uiOp.paOrden)}<span class="seg-cuenta tenue chico" id="pa-cuenta" aria-live="polite"></span></div>
+    <div id="pa-lista"></div>`;
+  const pinta = () => {
+    const n = normal(uiOp.paQ || ''), filtrada = todas.filter((c) => !n || normal(`${c.cliente} ${c.tramite} ${c.id}`).includes(n)), lista = [...filtrada].sort(por[uiOp.paOrden] || por.antiguos);
+    $('#pa-cuenta').textContent = todas.length ? (n ? `${filtrada.length} de ${todas.length}` : `${todas.length} ${todas.length === 1 ? 'caso' : 'casos'}`) : '';
+    $('#pa-lista').innerHTML = lista.length ? `<div class="seg-lista">${lista.map((c) => { const d = dias(c), tono = d >= 7 ? 'rojo' : d >= 3 ? 'ambar' : 'calma';
+      return `<article class="seg-ficha ${tono}">
+      <div class="seg-talon" title="${d >= 0 ? `El formulario llegó hace ${d} ${d === 1 ? 'día' : 'días'}` : 'Sin fecha'}"><b>${d >= 0 ? d : '—'}</b><span>${d === 1 ? 'día' : 'días'}</span></div>
+      <div class="seg-cuerpo">
+        <div class="seg-cab"><div class="seg-quien"><a href="#caso/${h(c.id)}"><b>${h(c.cliente)}</b></a><small class="tenue">${h(c.tramite)}</small></div>${pasoDe(c).resp ? `<span class="pildora">${h(pasoDe(c).resp)}</span>` : ''}</div>
+        <small class="tenue">Paso ${c.paso + 1} de ${c.pasos.length}: ${h(pasoDe(c).que)} · caso ${h(c.id)}</small>
+        <div class="acciones seg-acciones"><a class="boton chico primario" href="#caso/${h(c.id)}">Abrir caso</a></div>
+      </div></article>`; }).join('')}</div>`
+      : `<section class="tarjeta"><div class="vacio">${ic('check')}<div>${todas.length ? 'Nadie coincide con esa búsqueda.' : 'No hay formularios esperando.'}</div></div></section>`;
+  };
+  $('#pa-q').addEventListener('input', (e) => { uiOp.paQ = e.target.value; pinta(); });
+  $('#seg-orden').addEventListener('change', (e) => { uiOp.paOrden = e.target.value; pinta(); });
   pinta();
 }
 
