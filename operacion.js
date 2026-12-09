@@ -947,7 +947,7 @@ function admPlantillasPinta(cuerpo, r) {
 }
 
 // ---------- Fase 4: Panel de China integral y fichas de clientes ----------
-MENU.splice(MENU.findIndex((m) => m[0] === 'seguimiento') + 1, 0, ['china', 'China integral', 'tablero'], ['fichas', 'Fichas', 'info']);
+MENU.splice(MENU.findIndex((m) => m[0] === 'seguimiento') + 1, 0, ['fichas', 'Fichas', 'info']);   // China integral ya no tiene pantalla aparte: vive en Casos
 Object.assign(uiOp, { chF: 'mias', chQ: '', chAbierto: '', fichaQ: '' });
 
 /** Llama una función del Panel (Panel.gs) por opPanel. Estas responden { ok:false, msg } en lugar de lanzar error. */

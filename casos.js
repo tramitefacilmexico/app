@@ -23,7 +23,7 @@ function sumarHorasHabiles(desde, horas) {
   }
   return x;
 }
-function calcularLimite(spec, desdeISO, citaISO) {
+function calcularLimite(spec, desdeISO, citaISO, datos) {
   const [t, v0] = String(spec || '').trim().toLowerCase().split(/\s+/); const v = Number(v0);
   const desde = desdeISO ? new Date(desdeISO) : new Date();
   if (t === 'hab') return sumarHorasHabiles(desde, v || 1);
@@ -39,6 +39,10 @@ function calcularLimite(spec, desdeISO, citaISO) {
     const hora = v >= 0 && v <= 23 ? v : 11; const x = new Date(desde);
     for (let i = 0; i < 14; i++) { const c = new Date(x); c.setHours(hora, 0, 0, 0); if (esHabil(c) && c > desde) return c; x.setDate(x.getDate() + 1); }
   }
+  if (t === 'fecha') {   // el día de la cita (o el día en que el pasaporte está listo), a mediodía
+    const dia = String(v0 === 'listo' ? ((datos || {}).listoPas || '') : (citaISO || '')).slice(0, 10);
+    return dia ? new Date(dia + 'T12:00:00') : null;
+  }
   if (t === 'antes') {
     if (!citaISO) return null;
     const x = new Date(citaISO + 'T12:00:00'); x.setDate(x.getDate() - (v || 1)); x.setHours(HORARIO.ini, 0, 0, 0); return x;
@@ -46,6 +50,7 @@ function calcularLimite(spec, desdeISO, citaISO) {
   return sumarHorasHabiles(desde, 8);
 }
 function describirPlazo(spec) {
+  if (/^fecha\s+cita/i.test(String(spec || ''))) return 'el día de la cita'; if (/^fecha\s+listo/i.test(String(spec || ''))) return 'el día en que el pasaporte esté listo';
   const [t, v0] = String(spec || '').trim().toLowerCase().split(/\s+/); const v = Number(v0) || 1;
   return ({ hab: `${v} hora${v > 1 ? 's' : ''} hábil${v > 1 ? 'es' : ''}`, reloj: `${v} horas`, diasreloj: `${v} día${v > 1 ? 's' : ''}`, diashab: `${v} día${v > 1 ? 's' : ''} hábil${v > 1 ? 'es' : ''}`,
     mismodia: 'el mismo día (si llega antes de las 15 h)', diaria: `revisión diaria a las ${v0 || 11} h`, antes: `${v} días antes de la cita` })[t] || spec;
@@ -55,16 +60,63 @@ const TIPOS_PLAZO = [['hab', 'Horas hábiles'], ['reloj', 'Horas corridas'], ['d
 // ---------- Reglas de avance (como tbSiguiente_ / tbFalta_ de Operación) ----------
 const nombrePaso = (clave) => String(clave || '').replace(/^\d+[a-z]?_/, '');
 const esUSA = (c) => /^visa-usa/.test(c.tramiteId || '');
+const esIntegral = (c) => c.tramiteId === 'visa-china-i';
 const tipoCaso = (c) => (c.tramiteId === 'visa-usa-r' ? 'Renovación' : 'Primera vez');
 const pasoDe = (c) => c.pasos[c.paso] || {};
 /** Como tbEsEspera_ de Operación: en «seguimiento» se espera la respuesta de la embajada o autoridad, así que el paso no vence. */
 const enEspera = (c) => /^\d+[a-z]?_seguimiento$/.test(String(pasoDe(c).clave || ''));
 function limiteDe(c) {
   if (c.estado !== 'Abierto' || enEspera(c)) return null;
-  const l = calcularLimite(pasoDe(c).plazo, c.inicioPaso, (c.datos || {}).cita);
+  const l = calcularLimite(pasoDe(c).plazo, c.inicioPaso, (c.datos || {}).cita, c.datos);
   return l ? l.toISOString() : null;
 }
+/** China integral (los 21 pasos de Logística): a dónde sigue según lo que se anotó. -1 = terminar. */
+function siguienteIntegral(c) {
+  const i = c.paso, f = c.datos || {}, n = c.pasos[i].clave;
+  const a = (k) => { const j = c.pasos.findIndex((p) => p.clave === k); return j >= 0 ? j : i + 1; };
+  const sig = (j) => (j >= c.pasos.length ? -1 : j);
+  switch (n) {
+    case '3_revisa': return f.docsOk === 'No' ? a('2_form') : a('4_captura');
+    case '7_eleccion': return f.entrega === 'Oficina TFM' ? a('7b_entrega_oficina') : a('9_guia');
+    case '7b_entrega_oficina': return a('12_avisa_llegada');
+    case '13_seguimiento': return f.resultado === 'Aprobado' ? a('14_cobro') : f.resultado === 'Rechazado' ? a('13b_sube_docs') : i;
+    case '13b_sube_docs': return a('13_seguimiento');
+    case '17_recoge': return f.recibe === 'Oficina' ? a('18b_avisa_oficina') : a('18a_guia_regreso');
+    case '18a_guia_regreso': return a('19_entrega_mens');
+    case '18b_avisa_oficina': return -1;
+    default: return sig(i + 1);
+  }
+}
+function faltaIntegral(c) {
+  const n = pasoDe(c).clave, f = c.datos || {}, vacio = (k) => !String(f[k] || '').trim();
+  if (n === '3_revisa' && !f.docsOk) return ['docsOk', 'Elige Sí o No en «¿Documentos completos y correctos?».'];
+  if (n === '3_revisa' && f.docsOk === 'No' && vacio('faltante')) return ['faltante', 'Escribe qué hay que corregir o qué falta; es lo que se le pide al cliente.'];
+  if (n === '7_eleccion' && !f.entrega) return ['entrega', 'Elige cómo nos llegan los documentos (mensajería u oficina).'];
+  if (n === '9_guia' && (vacio('prov') || vacio('guia'))) return [vacio('prov') ? 'prov' : 'guia', 'Anota el proveedor de guías y el número de guía.'];
+  if (n === '13_seguimiento' && !f.resultado) return ['resultado', 'Anota el resultado en la embajada (En revisión, Aprobado o Rechazado).'];
+  if (n === '15_coordina_visado' && vacio('cita')) return ['cita', 'Anota la fecha de la cita en el centro de visado.'];
+  if (n === '16_lleva' && vacio('listoPas')) return ['listoPas', 'Anota la fecha en que el pasaporte estará listo para recoger.'];
+  if (n === '17_recoge' && !f.recibe) return ['recibe', 'Elige cómo recibe el cliente su pasaporte (envío u oficina).'];
+  if (n === '18a_guia_regreso' && vacio('guiaReg')) return ['guiaReg', 'Anota la guía de regreso.'];
+  return null;
+}
+function camposIntegral() {
+  return [
+    { k: 'docsOk', t: '¿Documentos completos y correctos?', tipo: 'sel', ops: ['Sí', 'No'] },
+    { k: 'faltante', t: 'Qué hay que corregir o qué falta', tipo: 'area', si: (f) => f.docsOk === 'No' || !!f.faltante },
+    { k: 'entrega', t: 'Entrega de documentos', tipo: 'sel', ops: ['Mensajería', 'Oficina TFM'] },
+    { k: 'prov', t: 'Proveedor de guías', tipo: 'texto' }, { k: 'guia', t: 'Guía de ida', tipo: 'texto' }, { k: 'rastreo', t: 'Link de rastreo', tipo: 'texto' },
+    { k: 'resultado', t: 'Resultado en la embajada', tipo: 'sel', ops: ['En revisión', 'Aprobado', 'Rechazado'] },
+    { k: 'cita', t: 'Cita en el centro de visado · fecha', tipo: 'fecha' }, { k: 'horaCita', t: 'Cita en el centro de visado · hora', tipo: 'hora', si: (f) => !!f.cita },
+    { k: 'listoPas', t: 'Pasaporte listo para recoger · fecha', tipo: 'fecha' },
+    { k: 'recibe', t: 'Cómo lo recibe el cliente', tipo: 'sel', ops: ['Envío', 'Oficina'] }, { k: 'guiaReg', t: 'Guía de regreso', tipo: 'texto' },
+    { k: 'viaje', t: 'Fecha de viaje del cliente', tipo: 'fecha' },
+    { k: 'calle', t: 'Domicilio para guías · calle y número', tipo: 'texto' }, { k: 'colonia', t: 'Colonia', tipo: 'texto' }, { k: 'cp', t: 'C.P.', tipo: 'texto' },
+    { k: 'ciudad', t: 'Ciudad o municipio', tipo: 'texto' }, { k: 'estado', t: 'Estado', tipo: 'texto' },
+  ];
+}
 function siguientePaso(c) {
+  if (esIntegral(c)) return siguienteIntegral(c);
   const pasos = c.pasos; const i = c.paso; const f = c.datos || {}; const n = nombrePaso(pasos[i].clave);
   const idx = (clave) => pasos.findIndex((p) => p.clave === clave);
   const usa = idx('5_redacta') >= 0;
@@ -77,6 +129,7 @@ function siguientePaso(c) {
   return j < pasos.length ? j : -1;
 }
 function faltaParaAvanzar(c) {
+  if (esIntegral(c)) return faltaIntegral(c);
   const n = nombrePaso(pasoDe(c).clave); const f = c.datos || {}; const usa = esUSA(c);
   if (n === 'revisa' && !f.docsOk) return ['docsOk', 'Elige Sí o No en «¿Documentos completos y correctos?».'];
   if ((n === 'redacta' || (!usa && n === 'revisa' && f.docsOk === 'No')) && !String(f.faltante || '').trim()) return ['faltante', 'Escribe qué hay que corregir o qué falta; es lo que se le pide al cliente.'];
@@ -95,6 +148,7 @@ function faltaParaAvanzar(c) {
   return null;
 }
 function camposDelCaso(c) {
+  if (esIntegral(c)) return camposIntegral();
   const nombres = new Set(c.pasos.map((p) => nombrePaso(p.clave)));
   const usaCitas = nombres.has('agenda') || nombres.has('info');
   const conCita = usaCitas || nombres.has('cita') || nombres.has('prepara') || c.pasos.some((p) => /\{cita\}/.test(p.msg || ''));
@@ -114,8 +168,8 @@ function llenarMensaje(c) {
   const msg = pasoDe(c).msg || ''; if (!msg) return '';
   const f = c.datos || {};
   const valores = { nombre: String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').split(' ')[0], cita: f.cita ? fechaLarga(f.cita) : '', biometricos: f.biometricos ? fechaLarga(f.biometricos) : '',
-    horaBio: f.horaBio, sedeBio: f.sedeBio, horaCita: f.horaCita, sedeCita: f.sedeCita, faltante: f.faltante, link: urlSegura(f.formLink) };
-  const etiquetas = { cita: 'fecha de la cita', biometricos: 'fecha de biométricos', horaBio: 'hora', sedeBio: 'sede', horaCita: 'hora', sedeCita: 'sede', faltante: 'lo que falta', link: 'link del formulario' };
+    horaBio: f.horaBio, sedeBio: f.sedeBio, horaCita: f.horaCita, sedeCita: f.sedeCita, faltante: f.faltante, link: urlSegura(f.formLink), proveedor: f.prov, guia: f.guia, rastreo: f.rastreo, guiaReg: f.guiaReg };
+  const etiquetas = { cita: 'fecha de la cita', biometricos: 'fecha de biométricos', horaBio: 'hora', sedeBio: 'sede', horaCita: 'hora', sedeCita: 'sede', faltante: 'lo que falta', link: 'link del formulario', proveedor: 'proveedor de guías', guia: 'guía', rastreo: 'link de rastreo', guiaReg: 'guía de regreso' };
   const texto = msg.replace(/\{(\w+)\}/g, (_, k) => (valores[k] ? valores[k] : `[${etiquetas[k] || k}]`));
   const ct = contactoDe(c.cliente);
   if (!ct) return texto;
@@ -237,7 +291,6 @@ async function nuevoCaso(pre = {}) {
       <div class="dialogo-cab"><h2>Nuevo caso</h2><p>Para un cliente que no viene de una cotización.</p></div>
       <div class="dialogo-cuerpo pila" style="gap:.8rem">
         <label class="campo"><span>Trámite</span><select name="tramiteId" required><option value="">Elige…</option>${flujos.map((x) => `<option value="${h(x.id)}">${h(x.nombre)}</option>`).join('')}</select></label>
-        <label class="campo" id="nc-pedido" style="display:none"><span>Pedido (como en Odoo, p. ej. S02693)</span><input name="pedido" maxlength="12" autocomplete="off" placeholder="S02693"></label>
         <label class="campo"><span>Nombre del cliente</span><input name="cliente" required maxlength="120" autocomplete="off" value="${h(pre.cliente || '')}"></label>
         <label class="campo"><span>WhatsApp (opcional)</span><input name="whatsapp" type="tel" maxlength="40" autocomplete="off" value="${h(pre.whatsapp || '')}"></label>
         <label class="casilla"><input type="checkbox" name="yaEnvio"> El cliente ya envió su formulario (empieza en la revisión)</label>
@@ -245,18 +298,8 @@ async function nuevoCaso(pre = {}) {
       <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button type="submit" class="boton primario">Crear caso</button></div>
     </form>`,
   (dlg, cerrar) => {
-    const integral = (x) => x.tramiteId.value === 'visa-china-i'; // China integral vive en su propia pantalla (hoja de logística) y pide el pedido
-    $('#f-caso', dlg).elements.tramiteId.addEventListener('change', (e) => { const x = e.target.form.elements; $('#nc-pedido', dlg).style.display = integral(x) ? '' : 'none'; x.pedido.required = integral(x); });
-    $('#f-caso', dlg).addEventListener('submit', (e) => { e.preventDefault(); const x = e.target.elements; cerrar({ pedido: x.pedido.value.trim(), tramiteId: x.tramiteId.value, cliente: x.cliente.value.trim(), whatsapp: x.whatsapp.value.trim(), yaEnvio: x.yaEnvio.checked }); }); });
+    $('#f-caso', dlg).addEventListener('submit', (e) => { e.preventDefault(); const x = e.target.elements; cerrar({ tramiteId: x.tramiteId.value, cliente: x.cliente.value.trim(), whatsapp: x.whatsapp.value.trim(), yaEnvio: x.yaEnvio.checked }); }); });
   if (!d || !d.cliente) return;
-  if (d.tramiteId === 'visa-china-i') { // China integral: el caso se crea en su pantalla; ahí se crea el link o se sube el formulario original
-    try {
-      toast('Creando el caso de China integral…');
-      await panel('panelNuevo', d.pedido, d.cliente, d.whatsapp);
-      toast('Caso creado'); uiOp.chF = 'todos'; uiOp.chAbierto = d.pedido.toUpperCase(); location.hash = '#china';
-    } catch (e) { toast(e.message, 'error'); }
-    return;
-  }
   try {
     toast('Creando el caso…');
     let r = await Datos.casoNuevo(d);
@@ -279,7 +322,7 @@ async function nuevoCaso(pre = {}) {
     toast(`Caso ${r.id} creado`); location.hash = `#caso/${r.id}`;
   } catch (e) { toast(e.message, 'error'); }
 }
-const SIN_FORMULARIO_PROPIO = ['visa-china-i']; // no tienen link desde el caso
+const SIN_FORMULARIO_PROPIO = []; // todos los trámites con formulario crean su link desde el caso
 
 // ---------- Un caso ----------
 async function vistaCaso(id, ajustes) {
@@ -418,6 +461,7 @@ async function vistaCaso(id, ajustes) {
       const p = pasoDe(c); const sig = siguientePaso(c); const ahora = new Date().toISOString(); const antes = c.paso;
       anotar(`Hecho: ${p.que}`);
       if (nombrePaso(p.clave) === 'faltantes') delete c.datos.docsOk; // vuelve a revisión: se contesta otra vez
+      if (esIntegral(c)) { if (p.clave === '3_revisa' && c.datos.docsOk === 'No') delete c.datos.docsOk; if (p.clave === '13b_sube_docs') delete c.datos.resultado; }
       if (sig === -1) { c.estado = 'Terminado'; c.cerrado = ahora; anotar('Caso terminado'); }
       else if (sig === c.paso) { c.inicioPaso = ahora; }
       else { c.pila.push(c.paso); c.paso = sig; c.inicioPaso = ahora; }

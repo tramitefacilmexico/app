@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-3';
+const VERSION_APP = 'tfms-app-4';
 // Prototipo TFM, etapa 0: CRM y cotizador. Pantallas; los datos van por Datos (datos.js).
 
 // Las mismas etapas del CRM de Odoo; «Perdido» allá es una marca aparte, aquí es una etapa más.
@@ -269,7 +269,7 @@ async function pintarMarco(seccion, ajustes) {
   const casosAtrasados = (await Datos.listar('casos')).filter((c) => typeof atrasado === 'function' && atrasado(c)).length;
   const menuVisible = MENU.filter((m) => !m[3] || esAdmin(ajustes && ajustes.rol)); // m[3]: solo Roxana e Iván
   // El menú lateral va en tres grupos (Vender / Operar / Administrar); la barra del celular conserva su orden.
-  const GRUPOS_MENU = [['', ['inicio']], ['Vender', ['prospectos', 'cotizaciones', 'precios']], ['Operar', ['casos', 'links', 'tramites', 'seguimiento', 'china', 'fichas']], ['Administrar', ['administracion', 'ajustes']]];
+  const GRUPOS_MENU = [['', ['inicio']], ['Vender', ['prospectos', 'cotizaciones', 'precios']], ['Operar', ['casos', 'links', 'tramites', 'seguimiento', 'fichas']], ['Administrar', ['administracion', 'ajustes']]];
   const claveGrupo = (r) => { const g = GRUPOS_MENU.find((x) => x[1].includes(r)); return g ? GRUPOS_MENU.indexOf(g) : GRUPOS_MENU.length; };
   const menuAgrupado = menuVisible.slice().sort((a, b) => claveGrupo(a[0]) - claveGrupo(b[0]));
   $('#menu').innerHTML = menuAgrupado.map(([r, t, i], n) => `${n === 0 || claveGrupo(r) !== claveGrupo(menuAgrupado[n - 1][0]) ? (GRUPOS_MENU[claveGrupo(r)] && GRUPOS_MENU[claveGrupo(r)][0] ? `<div class="menu-grupo">${GRUPOS_MENU[claveGrupo(r)][0]}</div>` : '') : ''}<a href="#${r}" class="${r === seccion ? 'activo' : ''}">${ic(i)}<span>${t}</span>${r === 'prospectos' && pend ? `<span class="contador" title="Seguimientos pendientes">${pend}</span>` : ''}${r === 'casos' && casosAtrasados ? `<span class="contador rojo" title="Casos atrasados">${casosAtrasados}</span>` : ''}</a>`).join('');
