@@ -760,3 +760,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--verde-osc); box-
   .seg-cuenta { margin-left: 0; }
 }
 .seg-talon svg { width: 22px; height: 22px; margin-bottom: .2rem; }
+
+.tram-etqs { display: flex; gap: .3rem; flex-wrap: wrap; margin-bottom: .35rem; }
+.tram-etqs:empty { display: none; }

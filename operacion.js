@@ -326,6 +326,15 @@ async function vistaTramites(buscar, ajustes) {
     $('#t-estatus').innerHTML = opciones(r.estatus || [], uiOp.tramEstatus, 'Todos los estatus');
     pinta();
   };
+  // Etiquetas de Trámites: a quién le toca el paso del caso (como en Casos) y cómo va el link del formulario (como en Seguimiento).
+  const yosT = misNombres(ajustes);
+  let enlPorToken = {};
+  const ETQ_LINK = { 'Activo': ['Aún no lo abre', ''], 'En proceso': ['Ya empezó a llenarlo', ' mio'], 'Vencido': ['Link vencido', ' rojo'], 'Formulario recibido': ['Formulario recibido', ''] };
+  const etiquetasT = (t, k) => {
+    const resp = k && k.estado === 'Abierto' ? pasoDe(k).resp : '', en = t.token && enlPorToken[t.token] ? ETQ_LINK[enlPorToken[t.token]] : null;
+    return `${resp ? `<span class="pildora${tocaA(resp, yosT) ? ' mio' : ''}" title="Le toca el paso «${h(pasoDe(k).que)}» del caso ${h(k.id)}">${ic('personas')}${h(resp)}</span>` : ''}${en ? `<span class="pildora${en[1]}">${h(en[0])}</span>` : ''}`;
+  };
+  leerOp('opEnlaces', [], (l) => { enlPorToken = {}; (l || []).forEach((x) => { if (x.token) enlPorToken[x.token] = x.estado; }); if (r) pinta(); }).catch(() => {});
   const etiquetaEstatusOp = (e) => `<span class="etq etq-neutro">${h(e || '(sin estatus)')}</span>`;
   const pinta = () => {
     const filas = r.filas || [];
@@ -333,18 +342,19 @@ async function vistaTramites(buscar, ajustes) {
       persona: `<label style="display:inline-flex;gap:.4rem;align-items:center;cursor:pointer"><input type="checkbox" data-marca="${i}" ${marcadas.has(llaveT(t)) ? 'checked' : ''} style="width:auto"><b class="tr-nombre">${h(t.nombre)}</b></label>${t.contacto ? ` <small class="tenue">(${h(textoContacto(t.contacto))})</small>` : ''}${(t.contactoDe || []).length ? `<br><small class="tenue">Es contacto de ${h(t.contactoDe.join(', '))}</small>` : ''}<br><span class="pildora tr-pais">${h(t.pais)}</span>${t.grupo ? ' ' + chipGrupo(t.grupo) : ''}
           <div class="acciones" style="margin-top:.3rem;flex-wrap:wrap"><a class="boton chico" href="${h(hrefPersona(t.nombre))}">${ic('info')} Ficha</a>${t.token ? `<a class="boton chico fantasma" href="#ficha/${h(t.token)}">Respuestas</a>` : ''}${r.admin ? `<details class="menu-mas"><summary class="boton chico fantasma" title="Más acciones" aria-label="Más acciones">⋯</summary><div class="menu-mas-lista"><button class="boton chico peligro" data-borra="${i}">${ic('basura')} Borrar de Trámites</button></div></details>` : ''}${t.carpeta ? `<a class="boton chico fantasma" href="${h(urlSegura(t.carpeta))}" target="_blank" rel="noopener">Carpeta</a>` : ''}${r.admin && t.carpeta ? `<button class="boton chico fantasma" data-revc="${i}" title="Quita las carpetas que ya no existen">Revisar carpetas</button>` : ''}${t.gl ? `<button class="boton chico fantasma" data-gl="${i}">Link del grupo</button>` : ''}</div>
           ${r.admin && (t.pago || t.monto) ? `<small class="tenue">Pago: ${h(t.pago || '')} ${t.monto ? '$' + h(t.monto) : ''}</small>` : ''}${t.aut ? `<br><small class="tenue">${h(t.aut)}</small>` : ''}`,
-      est: t.caso ? `${etiquetaEstatusOp(t.estatus)}<br><small class="tenue">Lo lleva el caso${k ? ` <a href="#caso/${h(k.id)}">${h(k.id)}</a>` : ` ${h(t.caso.id)} (Operación)`}: avánzalo ahí.</small>` : `<select data-est="${i}" style="width:auto">${ESTATUS_OP.concat(ESTATUS_OP.includes(t.estatus) ? [] : [t.estatus]).map((e) => `<option ${e === t.estatus ? 'selected' : ''}>${h(e)}</option>`).join('')}</select>`,
+      etq: etiquetasT(t, k),
+      est: (t.caso ? `${etiquetaEstatusOp(t.estatus)}<br><small class="tenue">Lo lleva el caso${k ? ` <a href="#caso/${h(k.id)}">${h(k.id)}</a>` : ` ${h(t.caso.id)} (Operación)`}: avánzalo ahí.</small>` : `<select data-est="${i}" style="width:auto">${ESTATUS_OP.concat(ESTATUS_OP.includes(t.estatus) ? [] : [t.estatus]).map((e) => `<option ${e === t.estatus ? 'selected' : ''}>${h(e)}</option>`).join('')}</select>`),
       id: `<input type="text" data-idc="${i}" value="${h(t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo" autocomplete="off" style="min-width:11rem">`,
       notas: `<textarea data-notas="${i}" rows="2" style="min-width:14rem">${h(t.notas || '')}</textarea>`,
       caso: `${k ? `<a href="#caso/${h(k.id)}">${h(k.id)}</a><br><small class="tenue">${h(k.estado === 'Abierto' ? pasoDe(k).que : k.estado)}</small>` : t.caso ? `<small class="tenue">${h(t.caso.id)} (Operación)</small>` : ''}` }; };
     const vista = uiOp.tramVista === 'tarjetas' ? 'tarjetas' : 'tabla';
     $$('#t-vista [data-v]').forEach((b) => b.classList.toggle('activo', b.dataset.v === vista));
     $('#tabla-tram').innerHTML = (filas.length ? (vista === 'tarjetas'
-      ? `<div class="tram-tarjetas">${filas.map((t, i) => { const p = pieza(t, i); return `<article class="tram-tarjeta"><div class="tram-t-cab">${p.persona}</div>
+      ? `<div class="tram-tarjetas">${filas.map((t, i) => { const p = pieza(t, i); return `<article class="tram-tarjeta"><div class="tram-t-cab">${p.persona}</div>${p.etq ? `<div class="tram-etqs">${p.etq}</div>` : ''}
           <div class="tram-t-campos"><label>Estatus${p.est}</label><label>ID / correo${p.id}</label><label class="ancho">Notas${p.notas}</label></div>
           ${p.caso ? `<div class="tram-t-caso tenue chico">Caso: ${p.caso}</div>` : ''}</article>`; }).join('')}</div>`
       : `<div class="tabla-envoltura"><table class="tabla-movil tabla-tram"><thead><tr><th>Persona</th><th>Estatus</th><th>ID / correo</th><th>Notas</th><th>Caso</th></tr></thead><tbody>
-      ${filas.map((t, i) => { const p = pieza(t, i); return `<tr><td>${p.persona}</td><td>${p.est}</td><td class="ancha">${p.id}</td><td class="ancha">${p.notas}</td><td>${p.caso}</td></tr>`; }).join('')}
+      ${filas.map((t, i) => { const p = pieza(t, i); return `<tr><td>${p.persona}</td><td>${p.etq ? `<div class="tram-etqs">${p.etq}</div>` : ''}${p.est}</td><td class="ancha">${p.id}</td><td class="ancha">${p.notas}</td><td>${p.caso}</td></tr>`; }).join('')}
       </tbody></table></div>`) : '')
       + (filas.length ? `${r.paginas > 1 ? `<div class="acciones" style="padding:.8rem;justify-content:center"><button class="boton chico" id="t-ant" ${r.pagina <= 1 ? 'disabled' : ''}>Anterior</button><span class="tenue chico">Página ${r.pagina} de ${r.paginas} · ${r.total} personas</span><button class="boton chico" id="t-sig" ${r.pagina >= r.paginas ? 'disabled' : ''}>Siguiente</button></div>` : ''}` : `<div class="vacio">${ic('check')}<div>Nadie con este filtro.</div></div>`);
     const guardar = async (t, campo, valor, el) => {
