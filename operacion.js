@@ -431,7 +431,7 @@ async function vistaTramites(buscar, ajustes) {
 // Recordatorios («Seguimiento»), Atrasados y Por revisar los ve todo el equipo; Carpetas y Ausencias solo Roxana e Iván
 // (el servidor vuelve a revisarlo: carpAdmin_ y opSoloAdmin_ de Operación).
 MENU.splice(MENU.findIndex((m) => m[0] === 'tramites') + 1, 0, ['seguimiento', 'Seguimiento', 'reloj']);
-Object.assign(uiOp, { seg: 'recordatorios', segQ: '', atrF: 'todos', carVer: 'pendientes', carQ: '', carPagina: 1 });
+Object.assign(uiOp, { seg: 'recordatorios', segQ: '', segOrden: 'antiguos', atrOrden: 'antiguos', atrQ: '', revOrden: 'az', revQ: '', atrF: 'todos', carVer: 'pendientes', carQ: '', carPagina: 1 });
 const VISTAS_SEG = [['recordatorios', 'Recordatorios'], ['atrasados', 'Atrasados'], ['revisar', 'Por revisar'], ['carpetas', 'Carpetas', true], ['ausencias', 'Ausencias', true]];
 
 async function vistaSeguimiento(sub, ajustes) {
@@ -455,20 +455,43 @@ async function vistaSeguimiento(sub, ajustes) {
 function filtraSeg(lista, q) { const n = normal(q || ''); return n ? lista.filter((x) => normal(`${x.nombre || x.cliente || ''} ${x.pais || ''} ${(x.contacto && x.contacto.nombre) || ''} ${(x.contacto && x.contacto.whatsapp) || ''}`).includes(n)) : lista; }
 
 async function segRecordatorios(cuerpo) { return leerOp('opSeguimiento', [], (r) => segRecordatoriosPinta(cuerpo, r)); }
+/** «Ordenar por» de Seguimiento: mismas opciones en las tres vistas que tienen lista. */
+const ORDEN_SEG = {
+  recordatorios: [['antiguos', 'Más antiguos primero'], ['recientes', 'Más recientes primero'], ['az', 'Nombre A–Z'], ['za', 'Nombre Z–A'], ['situacion', 'Por situación']],
+  atrasados: [['antiguos', 'Más atrasados primero'], ['recientes', 'Menos atrasados primero'], ['az', 'Nombre A–Z'], ['za', 'Nombre Z–A'], ['resp', 'Por responsable']],
+  revisar: [['az', 'Nombre A–Z'], ['za', 'Nombre Z–A'], ['estatus', 'Por estatus'], ['pais', 'Por país']],
+};
+const selectorOrden = (vista, actual) => `<label class="seg-orden">Ordenar por <select id="seg-orden" aria-label="Ordenar por">${ORDEN_SEG[vista].map(([k, t]) => `<option value="${k}" ${k === actual ? 'selected' : ''}>${h(t)}</option>`).join('')}</select></label>`;
+const cmpTexto = (a, b) => String(a || '').localeCompare(String(b || ''), 'es', { sensitivity: 'base' });
+const diasDe = (x) => { const n = parseInt(String(x.dias), 10); return Number.isFinite(n) ? n : -1; };
+
 function segRecordatoriosPinta(cuerpo, r) {
   const lista = r.lista || [];
+  const ordenar = (arr) => {
+    const por = { antiguos: (x, y) => diasDe(y) - diasDe(x), recientes: (x, y) => diasDe(x) - diasDe(y), az: (x, y) => cmpTexto(x.nombre, y.nombre), za: (x, y) => cmpTexto(y.nombre, x.nombre), situacion: (x, y) => cmpTexto(x.situacion, y.situacion) || diasDe(y) - diasDe(x) };
+    return [...arr].sort(por[uiOp.segOrden] || por.antiguos);
+  };
   cuerpo.innerHTML = `
-    <p class="tenue chico" style="margin:0 0 .7rem">A quién le falta algo para terminar su trámite. La lista se actualiza sola cada madrugada${r.actualizado ? ` (última: ${h(r.actualizado)})` : ''}.</p>
-    <div class="herramientas"><div class="campo-busqueda">${ic('buscar')}<input id="sg-q" type="search" placeholder="Nombre" value="${h(uiOp.segQ)}"></div></div>
-    <div id="sg-lista" class="pila" style="gap:.6rem"></div>`;
+    <p class="tenue chico seg-nota">A quién le falta algo para terminar su trámite. La lista se actualiza sola cada madrugada${r.actualizado ? ` (última: ${h(r.actualizado)})` : ''}.</p>
+    <div class="herramientas seg-barra">
+      <div class="campo-busqueda">${ic('buscar')}<input id="sg-q" type="search" placeholder="Buscar por nombre o país" value="${h(uiOp.segQ)}"></div>
+      ${selectorOrden('recordatorios', uiOp.segOrden)}
+      <span class="seg-cuenta tenue chico" id="sg-cuenta" aria-live="polite"></span>
+    </div>
+    <div id="sg-lista" class="seg-lista"></div>`;
   const pinta = () => {
-    const ver = juntaPorGrupo(filtraSeg(lista, uiOp.segQ));
-    $('#sg-lista').innerHTML = ver.length ? ver.map((x) => { const i = lista.indexOf(x); return `<section class="tarjeta" style="padding:.8rem 1rem">
-      <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><div><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a>${x.contacto ? ` <small class="tenue">(${h(textoContacto(x.contacto))})</small>` : ''} <small class="tenue">${h(x.dias)} días</small>${x.grupo ? ' ' + chipGrupo(x.grupo) : ''}</div><span class="pildora">${h(x.situacion)}</span></div>
-      ${x.msg ? `<p class="chico" style="white-space:pre-wrap;margin:.45rem 0;max-height:6.5em;overflow:auto">${h(x.msg)}</p>` : ''}
-      <div class="acciones" style="flex-wrap:wrap">${x.msg ? `<button class="boton chico" data-m="${i}">${ic('copiar')} Copiar mensaje</button>` : ''}${x.link ? `<button class="boton chico fantasma" data-k="${i}">${ic('copiar')} Copiar link</button><button class="boton chico fantasma" data-ka="${i}" title="Link alterno, si el principal no le abre">Link alterno</button>` : ''}${x.gl ? `<button class="boton chico fantasma" data-g="${i}">Link del grupo</button>` : ''}${(x.docs || []).length ? `<button class="boton chico" data-ov="${i}" title="El documento llegó por WhatsApp, correo o en persona: deja de contar como faltante">${ic('check')} Recibido por otra vía</button>` : ''}${x.celular ? (x.contacto ? `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(x.celular)}" title="WhatsApp del contacto: ${h(x.contacto.nombre)}">${ic('chat')} ${h(x.celular)}</a>` : `<small class="tenue">${h(x.celular)}</small>`) : ''}</div>
-      ${x.aut ? `<small class="tenue">${h(x.aut)}</small>` : ''}</section>`; }).join('')
-      : `<section class="tarjeta"><div class="vacio">${ic('check')}<div>${lista.length ? 'Nadie con este nombre.' : 'No hay nadie pendiente.'}</div></div></section>`;
+    const filtrada = filtraSeg(lista, uiOp.segQ), ver = juntaPorGrupo(ordenar(filtrada));
+    $('#sg-cuenta').textContent = lista.length ? (uiOp.segQ ? `${filtrada.length} de ${lista.length}` : `${lista.length} ${lista.length === 1 ? 'persona' : 'personas'}`) : '';
+    $('#sg-lista').innerHTML = ver.length ? ver.map((x) => { const i = lista.indexOf(x), d = diasDe(x), tono = d >= 7 ? 'rojo' : d >= 3 ? 'ambar' : 'calma'; return `<article class="seg-ficha ${tono}">
+      <div class="seg-talon" title="${d >= 0 ? `Lleva ${d} ${d === 1 ? 'día' : 'días'} esperando` : 'Sin dato de días'}"><b>${d >= 0 ? d : '—'}</b><span>${d === 1 ? 'día' : 'días'}</span></div>
+      <div class="seg-cuerpo">
+        <div class="seg-cab"><div class="seg-quien"><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a>${x.grupo ? chipGrupo(x.grupo) : ''}</div><span class="pildora">${h(x.situacion)}</span></div>
+        ${x.contacto ? `<small class="tenue">Escribe a su ${h(textoContacto(x.contacto))}</small>` : ''}
+        ${x.msg ? `<blockquote class="seg-msg">${h(x.msg)}</blockquote>` : ''}
+        <div class="acciones seg-acciones">${x.msg ? `<button class="boton chico primario" data-m="${i}">${ic('copiar')} Copiar mensaje</button>` : ''}${x.link ? `<button class="boton chico" data-k="${i}">${ic('copiar')} Copiar link</button><button class="boton chico fantasma" data-ka="${i}" title="Link alterno, si el principal no le abre">Link alterno</button>` : ''}${x.gl ? `<button class="boton chico fantasma" data-g="${i}">Link del grupo</button>` : ''}${(x.docs || []).length ? `<button class="boton chico" data-ov="${i}" title="El documento llegó por WhatsApp, correo o en persona: deja de contar como faltante">${ic('check')} Recibido por otra vía</button>` : ''}${x.celular ? (x.contacto ? `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(x.celular)}" title="WhatsApp del contacto: ${h(x.contacto.nombre)}">${ic('chat')} ${h(x.celular)}</a>` : `<small class="tenue">${h(x.celular)}</small>`) : ''}</div>
+        ${x.aut ? `<small class="tenue">${h(x.aut)}</small>` : ''}
+      </div></article>`; }).join('')
+      : `<section class="tarjeta"><div class="vacio">${ic('check')}<div>${lista.length ? 'Nadie coincide con esa búsqueda.' : 'No hay nadie pendiente.'}</div></div></section>`;
     $$('#sg-lista [data-m]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.m].msg, 'Mensaje copiado')));
     $$('#sg-lista [data-ka]').forEach((b) => b.addEventListener('click', () => copiarAlterno(lista[b.dataset.ka].link)));
     $$('#sg-lista [data-k]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.k].link, 'Link copiado')));
@@ -476,6 +499,7 @@ function segRecordatoriosPinta(cuerpo, r) {
     $$('#sg-lista [data-ov]').forEach((b) => b.addEventListener('click', () => docRecibidoOtraVia(lista, lista[b.dataset.ov], () => segRecordatorios(cuerpo))));
   };
   $('#sg-q').addEventListener('input', (e) => { uiOp.segQ = e.target.value; pinta(); });
+  $('#seg-orden').addEventListener('change', (e) => { uiOp.segOrden = e.target.value; pinta(); });
   pinta();
 }
 
@@ -556,15 +580,25 @@ async function agregarSinFormulario(login) {
 async function segAtrasados(cuerpo, ajustes) { return leerOp('opLogin', [], async (r) => segAtrasadosPinta(cuerpo, ajustes, r, await Datos.listar('casos'))); }
 function segAtrasadosPinta(cuerpo, ajustes, r, casos) {
   const yo = [ajustes.rol, ...(r.cubre || [])].map((x) => NOMBRE_ROL[x] || x);
-  const todos = casos.filter((c) => c.estado === 'Abierto' && atrasado(c)).sort((a, b) => (limiteDe(a) || '').localeCompare(limiteDe(b) || ''));
+  const todos = casos.filter((c) => c.estado === 'Abierto' && atrasado(c));
   const resp = (c) => pasoDe(c).resp || '';
   const equipo = (c) => /\so\s/.test(resp(c)) || resp(c) === 'Equipo';
   const mio = (c) => yo.some((n) => esMio(resp(c), n));
   const filtros = [['todos', 'Todos', todos.length], ['mias', 'Míos', todos.filter(mio).length], ['equipo', 'Sin dueño · Equipo', todos.filter(equipo).length]];
+  const ordenAtr = (a, b) => {
+    const o = uiOp.atrOrden, la = limiteDe(a) || '', lb = limiteDe(b) || '';
+    if (o === 'recientes') return lb.localeCompare(la);
+    if (o === 'az') return cmpTexto(a.cliente, b.cliente);
+    if (o === 'za') return cmpTexto(b.cliente, a.cliente);
+    if (o === 'resp') return cmpTexto(resp(a), resp(b)) || la.localeCompare(lb);
+    return la.localeCompare(lb);
+  };
   const pinta = () => {
-    const f = uiOp.atrF, lista = todos.filter((c) => (f === 'mias' ? mio(c) : f === 'equipo' ? equipo(c) : true));
+    const f = uiOp.atrF, n = normal(uiOp.atrQ || '');
+    const lista = todos.filter((c) => (f === 'mias' ? mio(c) : f === 'equipo' ? equipo(c) : true)).filter((c) => !n || normal(`${c.cliente} ${c.tramite} ${c.id}`).includes(n)).sort(ordenAtr);
     cuerpo.innerHTML = `
-      <p class="tenue chico" style="margin:0 0 .7rem">Casos que pasaron su fecha límite, del más viejo al más nuevo.${(r.cubre || []).length ? ` En «Míos» también van los de ${h(r.cubre.map((x) => NOMBRE_ROL[x] || x).join(' y '))}, porque los cubres.` : ''}</p>
+      <p class="tenue chico" style="margin:0 0 .7rem">Casos que pasaron su fecha límite.${(r.cubre || []).length ? ` En «Míos» también van los de ${h(r.cubre.map((x) => NOMBRE_ROL[x] || x).join(' y '))}, porque los cubres.` : ''}</p>
+      <div class="herramientas seg-barra"><div class="campo-busqueda">${ic('buscar')}<input id="atr-q" type="search" placeholder="Buscar por nombre, trámite o caso" value="${h(uiOp.atrQ)}"></div>${selectorOrden('atrasados', uiOp.atrOrden)}</div>
       <div class="herramientas"><div class="segmentos" id="atr-f">${filtros.map(([k, t, n]) => `<button data-f="${k}" class="${k === f ? 'activo' : ''}">${h(t)} <small>${n}</small></button>`).join('')}</div></div>
       <section class="tarjeta">${lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Persona</th><th>Atraso</th><th>Responsable</th><th>Caso</th></tr></thead><tbody>
         ${lista.map((c) => { const l = limiteDe(c), dias = l ? Math.floor((Date.now() - new Date(l)) / 864e5) : 0; return `<tr>
@@ -574,19 +608,31 @@ function segAtrasadosPinta(cuerpo, ajustes, r, casos) {
           <td><a href="#caso/${h(c.id)}">${h(c.id)}</a></td></tr>`; }).join('')}
         </tbody></table></div>` : `<div class="vacio">${ic('check')}<div>${f === 'todos' ? '¡Nada atrasado!' : 'Nada atrasado en esta lista.'}</div></div>`}</section>`;
     $$('#atr-f [data-f]').forEach((b) => b.addEventListener('click', () => { uiOp.atrF = b.dataset.f; pinta(); }));
+    $('#seg-orden').addEventListener('change', (e) => { uiOp.atrOrden = e.target.value; pinta(); });
+    $('#atr-q').addEventListener('input', (e) => { uiOp.atrQ = e.target.value; const pos = e.target.selectionStart; pinta(); const q2 = $('#atr-q'); q2.focus(); q2.setSelectionRange(pos, pos); });
   };
   pinta();
 }
 
 async function segPorRevisar(cuerpo) { return leerOp('opPorRevisar', [], (l) => segPorRevisarPinta(cuerpo, l || [])); }
-function segPorRevisarPinta(cuerpo, lista) {
+function segPorRevisarPinta(cuerpo, todas) {
   cuerpo.innerHTML = `
-    <p class="tenue chico" style="margin:0 0 .7rem">Lo que la pestaña «Por revisar» de Operación marca para revisar.</p>
+    <p class="tenue chico seg-nota">Lo que la pestaña «Por revisar» de Operación marca para revisar.</p>
+    <div class="herramientas seg-barra"><div class="campo-busqueda">${ic('buscar')}<input id="rv-q" type="search" placeholder="Buscar por nombre o país" value="${h(uiOp.revQ)}"></div>${selectorOrden('revisar', uiOp.revOrden)}</div>
+    <div id="rv-lista"></div>`;
+  const pinta = () => {
+    const por = { az: (a, b) => cmpTexto(a.nombre, b.nombre), za: (a, b) => cmpTexto(b.nombre, a.nombre), estatus: (a, b) => cmpTexto(a.estatus, b.estatus) || cmpTexto(a.nombre, b.nombre), pais: (a, b) => cmpTexto(a.pais, b.pais) || cmpTexto(a.nombre, b.nombre) };
+    const lista = [...filtraSeg(todas, uiOp.revQ)].sort(por[uiOp.revOrden] || por.az);
+    $('#rv-lista').innerHTML = `
     <section class="tarjeta">${lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Persona</th><th>Estatus</th><th>Notas</th></tr></thead><tbody>
       ${lista.map((x, i) => `<tr><td><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a><br><small class="tenue">${h(x.pais)}${x.grupo ? ' · grupo ' + h(x.grupo) : ''}</small>${x.gl ? `<div class="acciones" style="margin-top:.3rem"><button class="boton chico fantasma" data-g="${i}">Link del grupo</button></div>` : ''}${x.aut ? `<small class="tenue">${h(x.aut)}</small>` : ''}</td>
         <td><span class="pildora">${h(x.estatus)}</span></td><td class="chico">${h(x.notas)}</td></tr>`).join('')}
-      </tbody></table></div>` : `<div class="vacio">${ic('check')}<div>No hay nada por revisar.</div></div>`}</section>`;
-  $$('[data-g]', cuerpo).forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.g].gl, 'Link del grupo copiado')));
+      </tbody></table></div>` : `<div class="vacio">${ic('check')}<div>${todas.length ? 'Nadie coincide con esa búsqueda.' : 'No hay nada por revisar.'}</div></div>`}</section>`;
+    $$('[data-g]', cuerpo).forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.g].gl, 'Link del grupo copiado')));
+  };
+  $('#rv-q').addEventListener('input', (e) => { uiOp.revQ = e.target.value; const pos = e.target.selectionStart; pinta(); });
+  $('#seg-orden').addEventListener('change', (e) => { uiOp.revOrden = e.target.value; pinta(); });
+  pinta();
 }
 
 // Carpetas por vincular (pestaña de Operación del mismo nombre). Solo Roxana e Iván.
