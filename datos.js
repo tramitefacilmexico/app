@@ -5,21 +5,21 @@
 // La dirección del servidor se guarda en este navegador (Ajustes → Conexión) o en config.js.
 
 const Conexion = {
-  get modo() { return localStorage.getItem('tfm-modo') || (window.TFM_CONFIG && TFM_CONFIG.modo) || 'local'; },
+  get modo() { return localStorage.getItem('tfms-modo') || (window.TFM_CONFIG && TFM_CONFIG.modo) || 'local'; },
   get url() {
-    const guardada = localStorage.getItem('tfm-url');
+    const guardada = localStorage.getItem('tfms-url');
     const c = window.TFM_CONFIG || {};
     // La dirección del proyecto viejo de la app (retirado en la etapa A) nunca se usa, aunque esté guardada.
     return guardada && guardada !== c.urlVieja ? guardada : c.url || '';
   },
-  fijar(modo, url) { localStorage.setItem('tfm-modo', modo); if (url !== undefined) localStorage.setItem('tfm-url', url); },
+  fijar(modo, url) { localStorage.setItem('tfms-modo', modo); if (url !== undefined) localStorage.setItem('tfms-url', url); },
 };
 
 const copiaProfunda = (x) => JSON.parse(JSON.stringify(x));
 
 // ---------------- Modo local ----------------
 const DatosLocal = (() => {
-  const CLAVE = 'tfm-prototipo-v1';
+  const CLAVE = 'tfms-prototipo-v1';
   let db = cargar();
   function cargar() {
     try {
@@ -89,7 +89,7 @@ const DatosLocal = (() => {
 class ErrorServidor extends Error { constructor(m, codigo) { super(m); this.codigo = codigo; } }
 
 const DatosGoogle = (() => {
-  let token = localStorage.getItem('tfm-token') || '';
+  let token = localStorage.getItem('tfms-token') || '';
   let cache = null; // { personas, cotizaciones, tramites, extras, ajustes, usuario }
   let cargadoEn = 0;
   let pendientes = 0;
@@ -110,7 +110,8 @@ const DatosGoogle = (() => {
           // Las lecturas que fallan por el Worker se repiten directo a Apps Script (por si el Worker estuviera caído).
           const directa = (window.TFM_CONFIG || {}).urlDirecta;
           const destino = intento > 0 && reintentar && directa ? directa : Conexion.url;
-          r = await fetch(destino, { method: 'POST', body: JSON.stringify({ accion, token, ...datos }) });
+          const llave = (window.TFM_CONFIG || {}).apikey;   // Supabase: la llave pública (anon) acompaña cada llamada; sin ella no se manda ningún encabezado
+          r = await fetch(destino, llave ? { method: 'POST', headers: { 'Content-Type': 'text/plain', Authorization: 'Bearer ' + llave, apikey: llave }, body: JSON.stringify({ accion, token, ...datos }) } : { method: 'POST', body: JSON.stringify({ accion, token, ...datos }) });
         } catch (e) {
           if (!reintentar || intento >= 1) throw new ErrorServidor('Sin conexión con el servidor. Revisa tu internet.', 'red');
           await new Promise((ok) => setTimeout(ok, 800));
@@ -123,18 +124,18 @@ const DatosGoogle = (() => {
         }
       }
       if (!j.ok) {
-        if (j.codigo === 'sesion') { token = ''; localStorage.removeItem('tfm-token'); olvidarTodo(); window.dispatchEvent(new Event('tfm-sesion')); }
+        if (j.codigo === 'sesion') { token = ''; localStorage.removeItem('tfms-token'); olvidarTodo(); window.dispatchEvent(new Event('tfms-sesion')); }
         throw new ErrorServidor(j.error || 'Error desconocido', j.codigo);
       }
       return j;
     } finally { clearTimeout(tope); if (visible) { visible = false; indicador(-1); } }
   }
-  function guardarToken(t) { token = t; localStorage.setItem('tfm-token', t); olvidarTodo(); }
+  function guardarToken(t) { token = t; localStorage.setItem('tfms-token', t); olvidarTodo(); }
 
   // ---- Velocidad (30-nov): copias guardadas en este aparato ----
   // «todo» (prospectos, cotizaciones, casos…) y las lecturas de Operación se guardan aquí, ligadas a la sesión: la pantalla
   // se pinta al momento con lo guardado y se actualiza detrás. Al salir, al cambiar de cuenta o si la sesión vence, se borran.
-  const LLAVE_TODO = 'tfm-copia-todo', LLAVE_OP = 'tfm-copia-op';
+  const LLAVE_TODO = 'tfms-copia-todo', LLAVE_OP = 'tfms-copia-op';
   const huella = () => (token ? token.slice(-12) : '');
   const leerLS = (k) => { try { const x = JSON.parse(localStorage.getItem(k) || 'null'); return x && x.h === huella() ? x : null; } catch (e) { return null; } };
   const escribirLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify({ h: huella(), ...v })); } catch (e) { /* sin espacio: solo en memoria */ } };
@@ -170,7 +171,7 @@ const DatosGoogle = (() => {
       if (!lectura) {
         generacionOp++; enVuelo.clear();
         try { return (await api('op', { op: fn, args }, { silencioso })).data; }
-        finally { generacionOp++; olvidarAfectadas(fn); window.dispatchEvent(new Event('tfm-op-cambio')); }
+        finally { generacionOp++; olvidarAfectadas(fn); window.dispatchEvent(new Event('tfms-op-cambio')); }
       }
       const llave = llaveOp(fn, args);
       if (enVuelo.has(llave)) return enVuelo.get(llave);
@@ -200,7 +201,7 @@ const DatosGoogle = (() => {
       cache = { personas: j.personas, cotizaciones: j.cotizaciones, tramites: j.tramites, extras: j.extras, flujos: j.flujos || [], casos: j.casos || [], contactos: j.contactos || [], ajustes: j.ajustes, usuario: j.usuario, historial: j.historial || [] };
       cargadoEn = Date.now();
       escribirLS(LLAVE_TODO, { en: cargadoEn, c: cache });
-      if (antes && antes !== JSON.stringify(cache)) window.dispatchEvent(new Event('tfm-datos')); // la pantalla puede repintarse
+      if (antes && antes !== JSON.stringify(cache)) window.dispatchEvent(new Event('tfms-datos')); // la pantalla puede repintarse
       return cache;
     }).finally(() => { refrescando = null; });
     return refrescando;
@@ -220,8 +221,8 @@ const DatosGoogle = (() => {
     async instalar(d) { const j = await api('instalar', d); guardarToken(j.token); cache = null; return j.usuario; },
     async entrar(correo, clave) { const j = await api('entrar', { correo, clave }); guardarToken(j.token); cache = null; return j.usuario; },
     async activar(correo, codigo, clave) { const j = await api('activar', { correo, codigo, clave }); guardarToken(j.token); cache = null; return j.usuario; },
-    async cerrarSesiones() { await api('cerrarSesiones'); token = ''; localStorage.removeItem('tfm-token'); olvidarTodo(); },
-    async salir() { try { await api('salir'); } catch (e) { /* igual se cierra aquí */ } token = ''; localStorage.removeItem('tfm-token'); olvidarTodo(); },
+    async cerrarSesiones() { await api('cerrarSesiones'); token = ''; localStorage.removeItem('tfms-token'); olvidarTodo(); },
+    async salir() { try { await api('salir'); } catch (e) { /* igual se cierra aquí */ } token = ''; localStorage.removeItem('tfms-token'); olvidarTodo(); },
     async sesion() { const c = await asegurar(); return { usuario: c.usuario }; },
     async refrescar() { await asegurar(true); },
     async listar(col) { return copiaProfunda((await asegurar())[col] || []); },

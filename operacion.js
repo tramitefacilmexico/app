@@ -77,7 +77,7 @@ async function precargarOp() {
 window.addEventListener('load', () => setTimeout(precargarOp, 150));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') precargarOp(); }); // al volver a la app, lo guardado se renueva (lo reciente de <30 s no se pide)
 let precargaTrasCambio = 0; // después de guardar algo, lo demás se vuelve a precargar detrás (sin estorbar a la pantalla)
-window.addEventListener('tfm-op-cambio', () => { clearTimeout(precargaTrasCambio); precargaTrasCambio = setTimeout(precargarOp, 600); });
+window.addEventListener('tfms-op-cambio', () => { clearTimeout(precargaTrasCambio); precargaTrasCambio = setTimeout(precargarOp, 600); });
 setInterval(() => { if (document.visibilityState === 'visible') precargarOp(); }, 240000); // cada 4 min mientras la app esté a la vista
 
 /** Confirmación con lista de lo que va a pasar (texto con saltos de línea). */
@@ -318,8 +318,8 @@ async function vistaTramites(buscar, ajustes) {
     const vigente = () => f.q === uiOp.tramQ && f.pais === uiOp.tramPais && f.estatus === uiOp.tramEstatus && f.pagina === uiOp.tramPagina;
     try { await leerOp('opTramites', [f], (d) => { if (!vigente()) return; r = d; pintaTodo(); }); } catch (e) { $('#tabla-tram').innerHTML = `<div class="vacio">${h(e.message)}</div>`; }
   };
-  $$('#t-vista [data-v]').forEach((b) => b.addEventListener('click', () => { uiOp.tramVista = b.dataset.v; try { localStorage.setItem('tfm-tram-vista', b.dataset.v); } catch (e) { /* sin almacenamiento */ } if (r) pinta(); }));
-  if (!uiOp.tramVista) { try { uiOp.tramVista = localStorage.getItem('tfm-tram-vista') || 'tabla'; } catch (e) { uiOp.tramVista = 'tabla'; } }
+  $$('#t-vista [data-v]').forEach((b) => b.addEventListener('click', () => { uiOp.tramVista = b.dataset.v; try { localStorage.setItem('tfms-tram-vista', b.dataset.v); } catch (e) { /* sin almacenamiento */ } if (r) pinta(); }));
+  if (!uiOp.tramVista) { try { uiOp.tramVista = localStorage.getItem('tfms-tram-vista') || 'tabla'; } catch (e) { uiOp.tramVista = 'tabla'; } }
   const pintaTodo = () => {
     const opciones = (lista, sel, todos) => `<option value="">${todos}</option>` + lista.map((x) => `<option value="${h(x.v)}" ${x.v === sel ? 'selected' : ''}>${h(x.v)} (${x.n})</option>`).join('');
     $('#t-pais').innerHTML = opciones(r.paises || [], uiOp.tramPais, 'Todos los países');

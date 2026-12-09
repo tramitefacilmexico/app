@@ -1,9 +1,9 @@
 // Permite instalar el prototipo y abrirlo sin conexión. Cambia VERSION al modificar archivos.
-const VERSION = 'tfm-app-67'; // igual que VERSION_APP en app.js
-const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'semilla.js', 'datos.js', 'app.js', 'config.js', 'casos.js', 'formulario-original.js', 'documentos.js', 'operacion.js', 'odoo.js', 'manifest.webmanifest', 'logo.png', 'icono-192.png', 'icono-512.png', 'icono-maskable-512.png', 'apple-touch-icon.png'];
+const VERSION = 'tfms-app-2'; // igual que VERSION_APP en app.js
+const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'semilla.js', 'datos.js', 'app.js', 'config.js', 'llave.js', 'casos.js', 'formulario-original.js', 'documentos.js', 'operacion.js', 'odoo.js', 'manifest.webmanifest', 'logo.png', 'icono-192.png', 'icono-512.png', 'icono-maskable-512.png', 'apple-touch-icon.png'];
 // Al instalar una versión nueva se baja todo sin la copia del navegador (GitHub Pages la guarda ~10 min).
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ARCHIVOS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
-self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION && /^tfms?-app-/.test(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 // Archivos de la app: la copia guardada al momento (abre al instante) y se actualiza detrás; cada versión nueva (VERSION) los renueva todos.
 // Lo de otros sitios: primero la red; sin conexión, la copia.
 self.addEventListener('fetch', (e) => {
