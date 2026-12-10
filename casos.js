@@ -240,7 +240,7 @@ async function vistaCasos(_, ajustes) {
       <div class="acciones"><a class="boton" href="#flujos">${ic('lista')} Pasos por trámite</a><button class="boton primario" id="caso-nuevo">${ic('mas')} Nuevo caso</button></div>
     </div>
     <div class="herramientas">
-      <div class="campo-busqueda">${ic('buscar')}<input id="buscar" type="search" placeholder="Cliente, caso o folio" value="${h(ui.casoTexto)}"></div>
+      <div class="campo-busqueda">${ic('buscar')}<input id="buscar" type="search" placeholder="Cliente, caso, folio o grupo" value="${h(ui.casoTexto)}"></div>
       <select id="f-tramite" style="width:auto"><option value="">Todos los trámites</option>${tramites.map((t) => `<option ${t === ui.casoTramite ? 'selected' : ''}>${h(t)}</option>`).join('')}</select>
       <div class="segmentos" id="filtro">${Object.keys(filtros).map((e) => `<button data-e="${e}">${e} <small>${casos.filter(filtros[e]).length}</small></button>`).join('')}</div>
     </div>
@@ -249,7 +249,7 @@ async function vistaCasos(_, ajustes) {
     $$('#filtro button').forEach((b) => b.classList.toggle('activo', b.dataset.e === ui.casoFiltro));
     const q = normal(ui.casoTexto);
     const lista = casos.filter(filtros[ui.casoFiltro]).filter((c) => !ui.casoTramite || c.tramite === ui.casoTramite)
-      .filter((c) => !q || normal([c.cliente, c.id, c.folio, (contactoDe(c.cliente) || {}).contacto, (contactoDe(c.cliente) || {}).whatsapp].join(' ')).includes(q))
+      .filter((c) => !q || normal([c.cliente, c.id, c.folio, (contactoDe(c.cliente) || {}).contacto, (contactoDe(c.cliente) || {}).whatsapp].join(' ')).includes(q) || (ui.casoGrupo && ui.casoGrupo.has(normal(String(c.cliente || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim()))))
       .sort((a, b) => (limiteDe(a) || '9999').localeCompare(limiteDe(b) || '9999'));
     $('#tabla-casos').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Caso</th><th>Cliente</th><th>Paso actual</th><th>Responsable</th><th>Límite</th>${esAdmin(ajustes.rol) ? '<th></th>' : ''}</tr></thead><tbody>
       ${lista.map((c) => `<tr class="clic" data-ir="#caso/${c.id}">
@@ -263,7 +263,7 @@ async function vistaCasos(_, ajustes) {
     $$('#tabla-casos [data-elimina]').forEach((b) => b.addEventListener('click', async (e) => { e.stopPropagation(); if (await eliminarCaso(b.dataset.elimina, casos)) vistaCasos(_, ajustes); }));
   };
   $('#caso-nuevo').addEventListener('click', () => nuevoCaso());
-  $('#buscar').addEventListener('input', (e) => { ui.casoTexto = e.target.value; pinta(); });
+  $('#buscar').addEventListener('input', (e) => { ui.casoTexto = e.target.value; ui.casoGrupo = null; pinta(); clearTimeout(ui._tg); ui._tg = setTimeout(async () => { const t = ui.casoTexto; const n = await nombresPorGrupo(t); if (t === ui.casoTexto && n.size) { ui.casoGrupo = n; pinta(); } }, 450); });
   $('#f-tramite').addEventListener('change', (e) => { ui.casoTramite = e.target.value; pinta(); });
   $$('#filtro button').forEach((b) => b.addEventListener('click', () => { ui.casoFiltro = b.dataset.e; pinta(); }));
   pinta();

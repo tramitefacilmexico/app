@@ -116,6 +116,20 @@ async function guardaTramite(persona, campo, valor) {
 }
 /** Grupo visible y consistente en todas las pantallas: «👥 Grupo M1234», con el mismo color para el mismo grupo. */
 const chipGrupo = (cod) => { if (!cod) return ''; const c = String(cod); let n = 0; for (let i = 0; i < c.length; i++) n = (n * 31 + c.charCodeAt(i)) % 360; return `<span class="chip-grupo" style="--gh:${n}" title="Grupo ${h(c)}: las personas con este código van juntas">👥 ${/^[MS]\d{3,8}$/i.test(c) ? 'Grupo ' : ''}${h(c)}</span>`; };
+/** Buscar por grupo en Fichas y Casos: pregunta a Trámites (misma búsqueda por código o nombre de grupo) y devuelve los nombres (sin acentos) de quienes lo tienen. */
+const _gruposBusq = new Map();
+async function nombresPorGrupo(q) {
+  const t = normal(q).trim();
+  if (t.length < 3) return new Set();
+  if (_gruposBusq.has(t)) return _gruposBusq.get(t);
+  const nombres = new Set();
+  try {
+    let pag = 1, tot = 1;
+    do { const z = await Datos.operacion('opTramites', { q: String(q).trim(), pais: '', estatus: '', pagina: pag }); (z.filas || []).forEach((x) => { if (x.grupo && normal(x.grupo).includes(t)) nombres.add(normal(String(x.nombre || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim())); }); tot = Math.min(z.paginas || 1, 6); pag++; } while (pag <= tot);
+  } catch (e) { return nombres; } // sin conexión: queda la búsqueda normal
+  _gruposBusq.set(t, nombres);
+  return nombres;
+}
 /** Las personas del mismo grupo quedan una junto a otra (donde aparece la primera). */
 const juntaPorGrupo = (lista, clave = (x) => x.grupo) => { const vistos = new Set(), sal = []; lista.forEach((x) => { const k = clave(x); if (!k) { sal.push(x); return; } if (vistos.has(k)) return; vistos.add(k); lista.filter((y) => clave(y) === k).forEach((y) => sal.push(y)); }); return sal; };
 /** En Links, un grupo es el código más el trámite: dos pedidos con el mismo código pero de trámites distintos no se juntan en un marco. */
@@ -1372,7 +1386,7 @@ function fichasIndice(personas, casos, contactos) {
 function fichasFiltra(ix, omitir) {
   const t = normal(uiFi.q).trim();
   return ix.fichas.filter((f) => {
-    if (t && !f.texto.includes(t)) return false;
+    if (t && !f.texto.includes(t) && !(ix.porGrupo && ix.porGrupo.has(normal(f.p.nombre).trim()))) return false;
     if (omitir !== 'caso' && uiFi.caso !== 'todos' && !({ abiertos: f.abiertos > 0, finalizados: f.cs.length > 0 && !f.abiertos, sin: !f.cs.length }[uiFi.caso])) return false;
     if (omitir !== 'pais' && uiFi.pais !== 'todos' && !(uiFi.pais === 'sin' ? !f.cs.length : f.paises.includes(uiFi.pais))) return false;
     if (omitir !== 'origen' && uiFi.origen !== 'todos' && f.origen !== uiFi.origen) return false;
@@ -1394,7 +1408,7 @@ async function vistaFichas() {
   const bot = (k, v, texto, n) => `<button type="button" data-k="${k}" data-v="${h(v)}" class="${String(uiFi[k]) === String(v) ? 'activo' : ''}">${h(texto)}${n == null ? '' : ` <small>${n}</small>`}</button>`;
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>Fichas</h1><p id="fi-res"></p></div></div>
-    <div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="fi-q" type="search" placeholder="Buscar por nombre, WhatsApp, correo o trámite" value="${h(uiFi.q)}"></div>
+    <div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="fi-q" type="search" placeholder="Nombre, WhatsApp, correo, trámite o grupo" value="${h(uiFi.q)}"></div>
       <label class="fi-orden-l">Ordenar <select id="fi-orden"><option value="az">Nombre A–Z</option><option value="nuevo">Más recientes</option></select></label></div>
     <div class="fi-botones fi-estado" id="fi-estado"></div>
     <section class="tarjeta fi-filtros" id="fi-filtros" hidden></section>
@@ -1472,8 +1486,8 @@ async function vistaFichas() {
   $('#fi-filtros').addEventListener('click', clicFiltro); $('#fi-estado').addEventListener('click', clicFiltro);
   $('#fi-orden').addEventListener('change', (e) => { uiFi.orden = e.target.value; uiFi.pagina = 1; todo(); });
   $('#fi-pie').addEventListener('click', (e) => { const b = e.target.closest('button[data-p]'); if (!b || b.disabled) return; uiFi.pagina = Number(b.dataset.p); pintaLista(); arriba(); });
-  let espera;
-  $('#fi-q').addEventListener('input', (e) => { uiFi.q = e.target.value; uiFi.pagina = 1; clearTimeout(espera); espera = setTimeout(todo, 200); });
+  let espera, espG;
+  $('#fi-q').addEventListener('input', (e) => { uiFi.q = e.target.value; uiFi.pagina = 1; ix.porGrupo = null; clearTimeout(espera); espera = setTimeout(todo, 200); clearTimeout(espG); espG = setTimeout(async () => { const q = uiFi.q; const n = await nombresPorGrupo(q); if (q === uiFi.q) { ix.porGrupo = n.size ? n : null; if (n.size) todo(); } }, 450); });
   todo();
 }
 
