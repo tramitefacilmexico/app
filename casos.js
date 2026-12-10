@@ -342,6 +342,9 @@ async function vistaCaso(id, ajustes) {
     const sig = abierto ? siguientePaso(c) : null;
     const av = avanceDocumentos(c);
     const enlaceForm = urlSegura(c.datos.formLink); const enlaceCarpeta = urlSegura(c.datos.carpeta);
+    // Atajo a las respuestas del formulario: el token sale del ?t= del link; si es un link de grupo (sin ?t=), lleva a la ficha de la persona.
+    const tokForm = (() => { try { return new URL(enlaceForm).searchParams.get('t') || ''; } catch (e) { return ''; } })();
+    const hrefRespuestas = tokForm ? '#ficha/' + encodeURIComponent(tokForm) : (enlaceForm && c.cliente ? '#ficha/n:' + encodeURIComponent(String(c.cliente).trim()) : '');
     const textoSig = sig === -1 ? 'Terminar caso' : sig === c.paso ? 'Hecho por hoy (sigue en seguimiento)' : 'Hecho · siguiente paso';
     main().innerHTML = `
       <div class="pagina-cab">
@@ -378,6 +381,7 @@ async function vistaCaso(id, ajustes) {
                 <label class="campo"><span>Link del formulario del cliente</span><span class="con-boton"><input data-campo="formLink" type="url" inputmode="url" placeholder="https://…" value="${h(c.datos.formLink || '')}">${enlaceForm ? `<a class="boton icono" target="_blank" rel="noopener" href="${h(enlaceForm)}" title="Abrir el formulario">${ic('posponer')}</a><button type="button" class="boton icono" id="copiar-link" title="Copiar link" aria-label="Copiar link">${ic('copiar')}</button>` : ''}</span></label>
                 <label class="campo"><span>Carpeta de Drive del cliente</span><span class="con-boton"><input data-campo="carpeta" type="url" inputmode="url" placeholder="https://drive.google.com/…" value="${h(c.datos.carpeta || '')}">${enlaceCarpeta ? `<a class="boton icono" target="_blank" rel="noopener" href="${h(enlaceCarpeta)}" title="Abrir la carpeta">${ic('posponer')}</a>` : ''}</span></label>
               </div>
+              ${hrefRespuestas ? `<div><a class="boton" id="ver-respuestas" href="${h(hrefRespuestas)}" style="max-width:100%">${ic('info')} ${tokForm ? 'Ver respuestas del formulario' : 'Ver ficha del cliente'}</a></div>` : ''}
               ${abierto && !c.datos.formLink && !SIN_FORMULARIO_PROPIO.includes(c.tramiteId) ? `<div><button type="button" class="boton primario" id="crear-link">${ic('enviar')} Crear link del formulario</button></div>` : ''}
               ${abierto && FORM_ORIGINAL_TRAMITES.test(c.tramiteId) ? `<div><button type="button" class="boton" id="subir-original">${ic('subir')} Subir formulario original</button> <small class="tenue">Para cuando el cliente mandó el PDF y no se le dio link.</small></div>` : ''}
               <p class="tenue chico" style="margin:0">Al crear el link se hacen también su carpeta de Drive y su fila en Trámites. El link sale en los mensajes donde va {link}.${(c.datos.formLink && !enlaceForm) || (c.datos.carpeta && !enlaceCarpeta) ? ' <b class="rojo">Revisa: el link debe empezar con https://</b>' : ''}</p>
