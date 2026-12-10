@@ -157,9 +157,9 @@ function camposDelCaso(c) {
   if (nombres.has('revisa') || nombres.has('redacta')) C.push({ k: 'faltante', t: 'Qué hay que corregir o qué falta', tipo: 'area', si: (f) => f.docsOk === 'No' || !!f.faltante });
   if (nombres.has('grupo')) C.push({ k: 'grupo', t: 'Citas del grupo', tipo: 'sel', ops: ['Juntas', 'Separadas', 'No va en grupo'] });
   if (nombres.has('pago') || nombres.has('ficha')) C.push({ k: 'pago', t: `Pago de la tarifa ${esUSA(c) ? 'consular' : 'oficial'}`, tipo: 'sel', ops: ['La paga el cliente directo', 'La gestiona TFM'] });
-  if (usaCitas) C.push({ k: 'biometricos', t: 'Biométricos · fecha', tipo: 'fecha' }, { k: 'horaBio', t: 'Biométricos · hora', tipo: 'hora' }, { k: 'sedeBio', t: 'Biométricos · sede', tipo: 'sel', ops: SEDES_USA });
-  if (conCita) C.push({ k: 'cita', t: usaCitas ? 'Entrevista · fecha' : 'Fecha de la cita', tipo: 'fecha' });
-  if (usaCitas) C.push({ k: 'horaCita', t: 'Entrevista · hora', tipo: 'hora', si: (f) => !!f.cita }, { k: 'sedeCita', t: 'Entrevista · sede', tipo: 'sel', ops: SEDES_USA, si: (f) => !!f.cita });
+  if (usaCitas) C.push({ k: 'biometricos', t: 'Fecha', tipo: 'fecha', bloque: 'Biométricos' }, { k: 'horaBio', t: 'Hora', tipo: 'hora', bloque: 'Biométricos' }, { k: 'sedeBio', t: 'Sede', tipo: 'sel', ops: SEDES_USA, bloque: 'Biométricos' });
+  if (conCita) C.push({ k: 'cita', t: usaCitas ? 'Fecha' : 'Fecha de la cita', tipo: 'fecha', bloque: usaCitas ? 'Entrevista' : '' });
+  if (usaCitas) C.push({ k: 'horaCita', t: 'Hora', tipo: 'hora', bloque: 'Entrevista' }, { k: 'sedeCita', t: 'Sede', tipo: 'sel', ops: SEDES_USA, bloque: 'Entrevista' });
   if (nombres.has('dhl')) C.push({ k: 'dhl', t: '¿Contrata envío por DHL?', tipo: 'sel', ops: ['Sí', 'No'] });
   if (nombres.has('seguimiento')) C.push({ k: 'resultado', t: 'Resultado', tipo: 'sel', ops: esUSA(c) ? ['Aprobada', 'Negada', 'Proceso administrativo'] : ['Aprobada', 'Negada', 'En proceso'] });
   return C;
@@ -392,10 +392,15 @@ async function vistaCaso(id, ajustes) {
             <div class="tarjeta-cuerpo rejilla">
               <label class="campo ancho"><span>Nombre del viajero</span><input data-campo="_cliente" value="${h(c.cliente)}"></label>
               <label class="campo ancho"><span>WhatsApp del cliente</span><input data-campo="_whatsapp" type="tel" maxlength="40" value="${h(c.whatsapp || '')}"></label>
-              ${campos.map((x) => `<label class="campo ${x.tipo === 'area' ? 'ancho' : ''} ${resaltar === x.k || (falta && falta[0] === x.k) ? 'resaltado' : ''}"><span>${h(x.t)}</span>${
+              ${(() => { const uno = (x) => `<label class="campo ${x.tipo === 'area' ? 'ancho' : ''} ${resaltar === x.k || (falta && falta[0] === x.k) ? 'resaltado' : ''}"><span>${h(x.t)}</span>${
                 x.tipo === 'sel' ? `<select data-campo="${x.k}"><option value="">—</option>${x.ops.map((o) => `<option ${c.datos[x.k] === o ? 'selected' : ''}>${h(o)}</option>`).join('')}</select>`
                 : x.tipo === 'area' ? `<textarea data-campo="${x.k}" rows="3">${h(c.datos[x.k] || '')}</textarea>`
-                : `<input data-campo="${x.k}" type="${x.tipo === 'fecha' ? 'date' : x.tipo === 'hora' ? 'time' : 'text'}" value="${h(c.datos[x.k] || '')}">`}</label>`).join('')}
+                : `<input data-campo="${x.k}" type="${x.tipo === 'fecha' ? 'date' : x.tipo === 'hora' ? 'time' : 'text'}" value="${h(c.datos[x.k] || '')}">`}</label>`;
+                let out = ''; let i = 0;
+                while (i < campos.length) { const b = campos[i].bloque; if (!b) { out += uno(campos[i++]); continue; }
+                  let g = ''; while (i < campos.length && campos[i].bloque === b) g += uno(campos[i++]);
+                  out += `<fieldset class="bloque-cita ${b === 'Entrevista' ? 'entrevista' : 'biometricos'}"><legend>${h(b)}</legend>${g}</fieldset>`; }
+                return out; })()}
               <label class="campo ancho"><span>Notas</span><textarea data-campo="notas" rows="2">${h(c.datos.notas || '')}</textarea></label>
             </div>
           </section>

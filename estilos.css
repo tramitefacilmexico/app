@@ -817,3 +817,10 @@ input, select, textarea, button { max-width: 100%; }
 .pildora, .etq, .chip-grupo { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .boton { max-width: 100%; }
 .leyenda > *, .pagina-cab > *, .tarjeta-cab > *, .acciones > *, .herramientas > * { min-width: 0; }
+
+/* Bloques Biométricos / Entrevista en «Datos del caso» (casos USA) */
+.bloque-cita { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem 1rem; margin: .3rem 0; padding: .9rem 1rem 1rem; border: 1px solid var(--linea); border-left: 4px solid #4aa3ff; border-radius: 12px; background: rgba(255,255,255,.03); min-width: 0; }
+.bloque-cita.entrevista { border-left-color: #f0b84a; }
+.bloque-cita legend { padding: 0 .5rem; font-size: .95rem; font-weight: 700; color: #4aa3ff; }
+.bloque-cita.entrevista legend { color: #f0b84a; }
+@media (max-width: 720px) { .bloque-cita { grid-template-columns: minmax(0, 1fr); } }
