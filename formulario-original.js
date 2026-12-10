@@ -220,7 +220,7 @@ async function subirFormularioOriginal_(io) {
         const ex = dlg.querySelector(`[data-e="${i}"]`); if (ex && ex.value.trim() && v === 'Sí') respuestas[x.id + '_exp'] = ex.value.trim();
         else if (v === 'Sí' && x.exp) respuestas[x.id + '_exp'] = x.exp;
       });
-      if (!respuestas.nombre) { toast('Falta el nombre completo: escríbelo antes de guardar.', 'error'); return; }
+      if (prop.exigeNombre !== false && !respuestas.nombre) { toast('Falta el nombre completo: escríbelo antes de guardar.', 'error'); return; }
       cerrar({ respuestas });
     });
   });

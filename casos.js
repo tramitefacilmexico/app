@@ -383,7 +383,7 @@ async function vistaCaso(id, ajustes) {
               </div>
               ${hrefRespuestas ? `<div><a class="boton" id="ver-respuestas" href="${h(hrefRespuestas)}" style="max-width:100%">${ic('info')} ${tokForm ? 'Ver respuestas del formulario' : 'Ver ficha del cliente'}</a></div>` : ''}
               ${abierto && !c.datos.formLink && !SIN_FORMULARIO_PROPIO.includes(c.tramiteId) ? `<div><button type="button" class="boton primario" id="crear-link">${ic('enviar')} Crear link del formulario</button></div>` : ''}
-              ${abierto && FORM_ORIGINAL_TRAMITES.test(c.tramiteId) ? `<div><button type="button" class="boton" id="subir-original">${ic('subir')} Subir formulario original</button> <small class="tenue">Para cuando el cliente mandó el PDF y no se le dio link.</small></div>` : ''}
+              ${abierto ? `<div><button type="button" class="boton" id="subir-original">${ic('subir')} Subir formulario original</button> <small class="tenue">Para cuando el cliente mandó el PDF y no se le dio link.</small></div>` : ''}
               <p class="tenue chico" style="margin:0">Al crear el link se hacen también su carpeta de Drive y su fila en Trámites. El link sale en los mensajes donde va {link}.${(c.datos.formLink && !enlaceForm) || (c.datos.carpeta && !enlaceCarpeta) ? ' <b class="rojo">Revisa: el link debe empezar con https://</b>' : ''}</p>
               ${av.docs.length ? `<ul class="docs">${av.docs.map((d, i) => { const e = av.est[d.doc] || 'Falta'; return `<li>
                 <div class="doc-texto"><b>${h(d.doc)}</b>${!d.obligatorio ? ' <span class="pildora">Opcional</span>' : ''}${d.depende ? ' <span class="pildora">Según sus respuestas</span>' : ''}${d.nota ? `<small>${h(d.nota)}</small>` : ''}</div>
