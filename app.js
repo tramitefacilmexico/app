@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-31';
+const VERSION_APP = 'tfms-app-32';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -150,8 +150,8 @@ function elegirTramite(tramites) {
   (d, cerrar) => {
     const input = $('#dlg-buscar', d); const lista = $('#dlg-lista', d); let vis = []; let sel = 0;
     const pinta = () => {
-      const q = input.value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-      vis = tramites.filter((t) => t.nombre.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q));
+      const q = consultaBusca(input.value);
+      vis = tramites.filter((t) => coincide(t.nombre, q));
       sel = Math.min(sel, Math.max(0, vis.length - 1));
       lista.innerHTML = vis.map((t, i) => `<li data-i="${i}" class="${i === sel ? 'sel' : ''}"><span><b>${h(t.nombre)}</b><small>${h(t.nota)}</small></span><b>${dinero(t.honorarios)}</b></li>`).join('') || '<li class="tenue">Sin resultados</li>';
     };
@@ -178,8 +178,8 @@ function elegirPersona(personas) {
     const input = $('#dlg-buscar', d); const lista = $('#dlg-lista', d); let vis = []; let sel = 0;
     const indice = personas.map((p) => ({ p, t: normal(`${p.nombre} ${p.whatsapp || ''} ${p.correo || ''} ${textoBuscaContacto(p.nombre)}`) })).sort((a, b) => String(b.p.creado || '').localeCompare(String(a.p.creado || '')));
     const pinta = () => {
-      const palabras = normal(input.value).split(/\s+/).filter(Boolean);
-      const todas = indice.filter((x) => palabras.every((w) => x.t.includes(w)));
+      const cq = consultaBusca(input.value);
+      const todas = indice.filter((x) => coincide(x.t, cq, true));
       vis = todas.slice(0, 30).map((x) => x.p); sel = Math.min(sel, Math.max(0, vis.length - 1));
       lista.innerHTML = vis.map((p, i) => `<li data-i="${i}" class="${i === sel ? 'sel' : ''}"><span><b>${h(p.nombre)}</b><small>${h([p.whatsapp, p.estado, motivoContacto(p.nombre, `${p.nombre} ${p.whatsapp || ''} ${p.correo || ''}`, normal(input.value.trim()))].filter(Boolean).join(' · '))}</small></span></li>`).join('')
         + (todas.length > 30 ? `<li style="pointer-events:none"><span><small>Hay ${todas.length}; escribe más para afinar.</small></span></li>` : todas.length ? '' : '<li style="pointer-events:none"><span><small>Nadie coincide. Usa «Persona nueva».</small></span></li>');
@@ -259,7 +259,7 @@ const telDePersona = (p) => { const ct = p && contactoDe(p.nombre); return (ct &
 /** Contacto de una persona como texto de búsqueda (su nombre y su WhatsApp). */
 const textoBuscaContacto = (nombre) => { const c = contactoDe(nombre); return c ? `${c.contacto || ''} ${c.whatsapp || ''}` : ''; };
 /** Si lo buscado (ya normalizado) coincide por el contacto y no por la persona, dice por qué: «contacto: Pedro, hijo». */
-const motivoContacto = (nombre, propio, t) => (t && !normal(propio).includes(t) && normal(textoBuscaContacto(nombre)).includes(t) ? textoContacto(contactoDe(nombre)) : '');
+const motivoContacto = (nombre, propio, t) => (t && !coincide(propio, t) && coincide(textoBuscaContacto(nombre), t) ? textoContacto(contactoDe(nombre)) : '');
 const textoContacto = (c) => (c && (c.nombre || c.contacto) ? `contacto: ${c.nombre || c.contacto}${c.parentesco ? ', ' + c.parentesco : ''}` : '');
 const linkWhatsApp = (tel, texto) => `https://wa.me/52${String(tel || '').replace(/\D/g, '').slice(-10)}${texto ? '?text=' + encodeURIComponent(texto) : ''}`;
 
@@ -464,6 +464,17 @@ async function vistaInicio(_, ajustes) {
 // ---------- Prospectos (CRM) ----------
 const ui = { crmVista: localStorage.getItem('tfms-ui-crm') || 'lista', crmEstado: 'Activos', crmTexto: '', cotEstado: 'Abiertas', cotTexto: '', precioTexto: '' };
 const normal = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+/** Búsqueda «en desorden» (la misma de Ctrl K, para todas las barras): cada palabra escrita debe aparecer, en cualquier orden,
+ *  sin importar acentos ni mayúsculas y aunque sea solo un pedazo («per gar» encuentra «Garza Pérez»). Los números (WhatsApp, folios)
+ *  también se comparan sin espacios, guiones ni «+52» cuando se escriben 4 dígitos o más. */
+const consultaBusca = (q) => { const n = normal(q).trim(); return { n, pals: n.split(/\s+/).filter(Boolean), dig: n.replace(/\D/g, '') }; };
+/** ¿El texto cumple la búsqueda? `q` puede ser lo escrito o ya un `consultaBusca`; con `yaNormal` el texto ya viene normalizado. */
+const coincide = (texto, q, yaNormal) => {
+  const c = typeof q === 'string' ? consultaBusca(q) : q;
+  if (!c.pals.length) return true;
+  const t = yaNormal ? String(texto || '') : normal(Array.isArray(texto) ? texto.join(' ') : texto);
+  return c.pals.every((w) => t.includes(w)) || (c.dig.length >= 4 && t.replace(/\D/g, '').includes(c.dig));
+};
 
 async function vistaProspectos() {
   titulo(['Prospectos']);
@@ -489,8 +500,8 @@ async function vistaProspectos() {
     <div id="contenido-crm"></div>`;
 
   const filtrados = () => {
-    const t = normal(ui.crmTexto);
-    return personas.filter((p) => !t || normal([p.nombre, p.whatsapp, p.correo, textoBuscaContacto(p.nombre)].join(' ')).includes(t));
+    const t = consultaBusca(ui.crmTexto);
+    return personas.filter((p) => coincide([p.nombre, p.whatsapp, p.correo, textoBuscaContacto(p.nombre)].join(' '), t));
   };
   const motivoCrm = (p) => motivoContacto(p.nombre, [p.nombre, p.whatsapp, p.correo].join(' '), normal(ui.crmTexto));
   const topes = {}; // cuántas se muestran por columna (o en la lista); «Ver más» suma
@@ -814,9 +825,9 @@ async function vistaCotizaciones(_, ajustes) {
     <section class="tarjeta" id="tabla-cot"></section>`;
   const pinta = () => {
     $$('#filtro button').forEach((b) => b.classList.toggle('activo', b.dataset.e === ui.cotEstado));
-    const t = normal(ui.cotTexto);
+    const t = consultaBusca(ui.cotTexto);
     const lista = cots.filter((c) => { const e = estadoEfectivo(c); return ui.cotEstado === 'Todas' || (ui.cotEstado === 'Abiertas' ? ['Borrador', 'Enviada', 'Aceptada', 'Por verificar'].includes(e) : e === ui.cotEstado); })
-      .filter((c) => !t || normal([c.folio, persona(c.personaId)?.nombre, textoBuscaContacto(persona(c.personaId)?.nombre), ...c.renglones.map((r) => r.nombre)].join(' ')).includes(t))
+      .filter((c) => coincide([c.folio, persona(c.personaId)?.nombre, textoBuscaContacto(persona(c.personaId)?.nombre), ...c.renglones.map((r) => r.nombre)].join(' '), t))
       .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.folio.localeCompare(a.folio));
     $('#tabla-cot').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Folio</th><th>Persona</th><th>Trámites</th><th class="num">Honorarios</th><th>Estado</th><th>Vigencia</th>${puedeBorrar ? '<th></th>' : ''}</tr></thead><tbody>
       ${lista.map((c) => { const p = persona(c.personaId); const ef = estadoEfectivo(c); const vence = sumarDias(c.fecha, c.vigenciaDias);
@@ -1137,7 +1148,7 @@ async function vistaPrecios(_, ajustes) {
       <ul class="filas">${extras.map((e) => `<li class="fila" data-extra="${e.id}"><div class="fila-texto"><b>${h(e.nombre)}</b><small>${e.porDia ? 'Por día, por persona' : 'Por persona'}</small></div>
         <span class="moneda-input"><input type="number" min="0" class="e-monto corto" value="${e.monto}" ${dis}></span></li>`).join('')}</ul>
     </section>`;
-  const filtrar = () => { const q = normal(ui.precioTexto); $$('tr[data-buscar]').forEach((tr) => (tr.hidden = q && !tr.dataset.buscar.includes(q))); };
+  const filtrar = () => { const q = consultaBusca(ui.precioTexto); $$('tr[data-buscar]').forEach((tr) => (tr.hidden = !coincide(tr.dataset.buscar, q, true))); };
   $('#buscar').addEventListener('input', (e) => { ui.precioTexto = e.target.value; filtrar(); });
   filtrar();
   if (!puede) return;
@@ -1503,11 +1514,10 @@ async function abrirPaleta() {
     const enTramites = Datos.operacionGuardada && input.value.trim().length >= 2
       ? [{ g: 'Trámites', t: `Buscar «${input.value.trim()}» en Trámites`, i: 'lista', ir: '#tramites/' + encodeURIComponent(input.value.trim()) }] : [];
     // Cada palabra escrita debe aparecer (en cualquier orden); los dígitos se comparan sin espacios, guiones ni «+52».
-    const pals = q.split(/\s+/).filter(Boolean);
-    const dig = q.replace(/\D/g, '');
+    const cq = consultaBusca(input.value), pals = cq.pals;
     const puntua = (d) => {
-      const b = d.busca;
-      if (!pals.every((w) => b.includes(w))) { if (!(dig.length >= 4 && d.dig.includes(dig))) return -1; return 1; }
+      if (!coincide(d.busca, cq, true)) return -1;
+      if (!pals.every((w) => d.busca.includes(w))) return 1; // solo coincidió por los dígitos
       const t = normal(d.t);
       return t === q ? 4 : t.startsWith(q) ? 3 : pals.every((w) => t.includes(w)) ? 2 : 1;
     };

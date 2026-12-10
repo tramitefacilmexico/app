@@ -130,6 +130,14 @@ async function nombresPorGrupo(q) {
   _gruposBusq.set(t, nombres);
   return nombres;
 }
+/** Trámites y Carpetas buscan en el servidor una frase seguida. Para que también encuentren las palabras en desorden («garza juan»):
+ *  se le pide solo la palabra más larga (con todas las páginas) y aquí se afinan las demás palabras y se vuelve a paginar. */
+const _largaDe = (c) => c.pals.slice().sort((a, b) => b.length - a.length)[0] || '';
+const recortaDesorden = (d, q, pagina, tam, texto) => {
+  const filas = (d.filas || []).filter((x) => coincide(texto(x), q)), total = filas.length;
+  const pag = (pagina - 1) * tam >= total ? 1 : pagina;
+  return { ...d, total, pagina: pag, paginas: Math.max(1, Math.ceil(total / tam)), filas: filas.slice((pag - 1) * tam, pag * tam) };
+};
 /** Las personas del mismo grupo quedan una junto a otra (donde aparece la primera). */
 const juntaPorGrupo = (lista, clave = (x) => x.grupo) => { const vistos = new Set(), sal = []; lista.forEach((x) => { const k = clave(x); if (!k) { sal.push(x); return; } if (vistos.has(k)) return; vistos.add(k); lista.filter((y) => clave(y) === k).forEach((y) => sal.push(y)); }); return sal; };
 /** En Links, un grupo es el código más el trámite: dos pedidos con el mismo código pero de trámites distintos no se juntan en un marco. */
@@ -233,7 +241,7 @@ async function vistaLinks(_, ajustes) {
     } catch (e) { errorOp(e); }
   };
   const pinta = () => {
-    const q = normal(uiOp.linkTexto);
+    const q = consultaBusca(uiOp.linkTexto);
     const cuenta = { todos: 0, sin: 0, recibido: 0, vencido: 0, cancelado: 0 };
     links.forEach((l) => { cuenta.todos++; cuenta[catLink(l)]++; });
     const FILTROS = [['Todos', 'Todos', 'todos'], ['Sin enviar', 'Sin enviar', 'sin'], ['Recibidos', 'Formulario recibido', 'recibido'], ['Vencidos', 'Vencidos', 'vencido'], ['Cancelados', 'Cancelados', 'cancelado']];
@@ -242,7 +250,7 @@ async function vistaLinks(_, ajustes) {
     $$('#l-estado button').forEach((x) => x.addEventListener('click', () => { uiOp.linkEstado = x.dataset.e; uiOp.linkPagina = 1; pinta(); }));
     const cat = (FILTROS.find((f) => f[0] === uiOp.linkEstado) || FILTROS[0])[2];
     const orden = { recientes: null, antiguos: (x, y) => y._n - x._n, vence: (x, y) => (fechaMX(x.vence) || '9999').localeCompare(fechaMX(y.vence) || '9999'), az: (x, y) => cmpTexto(x.nombre, y.nombre), za: (x, y) => cmpTexto(y.nombre, x.nombre), pais: (x, y) => cmpTexto(x.pais, y.pais) || cmpTexto(x.nombre, y.nombre) }[uiOp.linkOrden];
-    const todas = links.filter((l) => cat === 'todos' || catLink(l) === cat).filter((l) => !q || normal(`${l.nombre} ${l.pais} ${l.grupo}`).includes(q));
+    const todas = links.filter((l) => cat === 'todos' || catLink(l) === cat).filter((l) => coincide(`${l.nombre} ${l.pais} ${l.grupo}`, q));
     if (orden) todas.sort(orden);
     $('#l-cuenta').textContent = `${todas.length} ${todas.length === 1 ? 'link' : 'links'}`;
     const POR = 25, paginas = Math.max(1, Math.ceil(todas.length / POR)); if (uiOp.linkPagina > paginas) uiOp.linkPagina = paginas;
@@ -362,7 +370,8 @@ async function vistaTramites(buscar, ajustes) {
     const f = { q: uiOp.tramQ, pais: uiOp.tramPais, estatus: uiOp.tramEstatus, pagina: uiOp.tramPagina };
     // Una respuesta vieja (de antes de escribir o cambiar el filtro) no debe repintar: al soltar el foco borraba la búsqueda.
     const vigente = () => f.q === uiOp.tramQ && f.pais === uiOp.tramPais && f.estatus === uiOp.tramEstatus && f.pagina === uiOp.tramPagina;
-    try { await leerOp('opTramites', [f], (d) => { if (!vigente()) return; r = d; pintaTodo(); }); } catch (e) { $('#tabla-tram').innerHTML = `<div class="vacio">${h(e.message)}</div>`; }
+    const cb = consultaBusca(f.q), desorden = cb.pals.length > 1;
+    try { await leerOp('opTramites', [desorden ? { ...f, q: _largaDe(cb), pagina: 1, todo: true } : f], (d) => { if (!vigente()) return; r = desorden ? recortaDesorden(d, cb, f.pagina, 30, (x) => `${x.nombre} ${x.pais} ${x.grupo} ${x.id}`) : d; pintaTodo(); }); } catch (e) { $('#tabla-tram').innerHTML = `<div class="vacio">${h(e.message)}</div>`; }
   };
   $$('#t-vista [data-v]').forEach((b) => b.addEventListener('click', () => { uiOp.tramVista = b.dataset.v; try { localStorage.setItem('tfms-tram-vista', b.dataset.v); } catch (e) { /* sin almacenamiento */ } if (r) pinta(); }));
   if (!uiOp.tramVista) { try { uiOp.tramVista = localStorage.getItem('tfms-tram-vista') || 'tabla'; } catch (e) { uiOp.tramVista = 'tabla'; } }
@@ -513,7 +522,7 @@ async function vistaSeguimiento(sub, ajustes) {
 }
 
 /** Buscador simple sobre una lista ya cargada (por nombre y país). */
-function filtraSeg(lista, q) { const n = normal(q || ''); return n ? lista.filter((x) => normal(`${x.nombre || x.cliente || ''} ${x.pais || ''} ${(x.contacto && x.contacto.nombre) || ''} ${(x.contacto && x.contacto.whatsapp) || ''}`).includes(n)) : lista; }
+function filtraSeg(lista, q) { const n = consultaBusca(q); return n.pals.length ? lista.filter((x) => coincide(`${x.nombre || x.cliente || ''} ${x.pais || ''} ${(x.contacto && x.contacto.nombre) || ''} ${(x.contacto && x.contacto.whatsapp) || ''}`, n)) : lista; }
 
 async function segRecordatorios(cuerpo) { return leerOp('opSeguimiento', [], (r) => segRecordatoriosPinta(cuerpo, r)); }
 /** «Ordenar por» de Seguimiento: mismas opciones en las tres vistas que tienen lista. */
@@ -579,8 +588,8 @@ function segSinFormularioPinta(cuerpo, todas) {
     <div class="herramientas seg-barra"><div class="campo-busqueda">${ic('buscar')}<input id="sf-q" type="search" placeholder="Buscar por nombre o trámite" value="${h(uiOp.sfQ)}"></div>${selectorOrden('sinform', uiOp.sfOrden)}<span class="seg-cuenta tenue chico" id="sf-cuenta" aria-live="polite"></span></div>
     <div id="sf-lista"></div>`;
   const pinta = () => {
-    const n = normal(uiOp.sfQ || ''), filtrada = todas.filter((x) => !n || normal(`${x.nombre} ${x.pais}`).includes(n)), lista = juntaPorGrupo([...filtrada].sort(por[uiOp.sfOrden] || por.vence));
-    $('#sf-cuenta').textContent = todas.length ? (n ? `${filtrada.length} de ${todas.length}` : `${todas.length} ${todas.length === 1 ? 'persona' : 'personas'}`) : '';
+    const n = consultaBusca(uiOp.sfQ), filtrada = todas.filter((x) => coincide(`${x.nombre} ${x.pais}`, n)), lista = juntaPorGrupo([...filtrada].sort(por[uiOp.sfOrden] || por.vence));
+    $('#sf-cuenta').textContent = todas.length ? (n.pals.length ? `${filtrada.length} de ${todas.length}` : `${todas.length} ${todas.length === 1 ? 'persona' : 'personas'}`) : '';
     $('#sf-lista').innerHTML = lista.length ? `<div class="seg-lista">${lista.map((x) => { const i = todas.indexOf(x), d = diasPlazo(x), venc = x.estado === 'Vencido', tono = venc ? 'rojo' : x.estado === 'En proceso' ? 'calma' : (d !== null && d <= 2 ? 'ambar' : 'calma');
       return `<article class="seg-ficha ${tono}">
       <div class="seg-talon" title="${venc ? 'El link ya venció' : d !== null ? `Al link le quedan ${d} ${d === 1 ? 'día' : 'días'}` : 'Sin fecha de vencimiento'}">${venc ? `${ic('reloj')}<span>Vencido</span>` : `<b>${d !== null ? Math.max(d, 0) : '—'}</b><span>${d === 1 ? 'día' : 'días'} de plazo</span>`}</div>
@@ -608,8 +617,8 @@ function segPorAtenderPinta(cuerpo, todas) {
     <div class="herramientas seg-barra"><div class="campo-busqueda">${ic('buscar')}<input id="pa-q" type="search" placeholder="Buscar por nombre, trámite o caso" value="${h(uiOp.paQ)}"></div>${selectorOrden('poratender', uiOp.paOrden)}<span class="seg-cuenta tenue chico" id="pa-cuenta" aria-live="polite"></span></div>
     <div id="pa-lista"></div>`;
   const pinta = () => {
-    const n = normal(uiOp.paQ || ''), filtrada = todas.filter((c) => !n || normal(`${c.cliente} ${c.tramite} ${c.id}`).includes(n)), lista = [...filtrada].sort(por[uiOp.paOrden] || por.antiguos);
-    $('#pa-cuenta').textContent = todas.length ? (n ? `${filtrada.length} de ${todas.length}` : `${todas.length} ${todas.length === 1 ? 'caso' : 'casos'}`) : '';
+    const n = consultaBusca(uiOp.paQ), filtrada = todas.filter((c) => coincide(`${c.cliente} ${c.tramite} ${c.id}`, n)), lista = [...filtrada].sort(por[uiOp.paOrden] || por.antiguos);
+    $('#pa-cuenta').textContent = todas.length ? (n.pals.length ? `${filtrada.length} de ${todas.length}` : `${todas.length} ${todas.length === 1 ? 'caso' : 'casos'}`) : '';
     $('#pa-lista').innerHTML = lista.length ? `<div class="seg-lista">${lista.map((c) => { const d = dias(c), tono = d >= 7 ? 'rojo' : d >= 3 ? 'ambar' : 'calma';
       return `<article class="seg-ficha ${tono}">
       <div class="seg-talon" title="${d >= 0 ? `El formulario llegó hace ${d} ${d === 1 ? 'día' : 'días'}` : 'Sin fecha'}"><b>${d >= 0 ? d : '—'}</b><span>${d === 1 ? 'día' : 'días'}</span></div>
@@ -716,8 +725,8 @@ function segAtrasadosPinta(cuerpo, ajustes, r, casos) {
     return la.localeCompare(lb);
   };
   const pinta = () => {
-    const f = uiOp.atrF, n = normal(uiOp.atrQ || '');
-    const lista = todos.filter((c) => (f === 'mias' ? mio(c) : f === 'equipo' ? equipo(c) : true)).filter((c) => !n || normal(`${c.cliente} ${c.tramite} ${c.id}`).includes(n)).sort(ordenAtr);
+    const f = uiOp.atrF, n = consultaBusca(uiOp.atrQ);
+    const lista = todos.filter((c) => (f === 'mias' ? mio(c) : f === 'equipo' ? equipo(c) : true)).filter((c) => coincide(`${c.cliente} ${c.tramite} ${c.id}`, n)).sort(ordenAtr);
     cuerpo.innerHTML = `
       <p class="tenue chico" style="margin:0 0 .7rem">Casos que pasaron su fecha límite.${(r.cubre || []).length ? ` En «Míos» también van los de ${h(r.cubre.map((x) => NOMBRE_ROL[x] || x).join(' y '))}, porque los cubres.` : ''}</p>
       <div class="herramientas seg-barra"><div class="campo-busqueda">${ic('buscar')}<input id="atr-q" type="search" placeholder="Buscar por nombre, trámite o caso" value="${h(uiOp.atrQ)}"></div>${selectorOrden('atrasados', uiOp.atrOrden)}</div>
@@ -775,7 +784,15 @@ async function segCarpetas(cuerpo) {
     <div id="car-lista" class="pila" style="gap:.6rem"><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>`;
   let r = null;
   const cargar = async () => {
-    try { await leerOp('opCarpetasPendientes', [{ q: uiOp.carQ, ver: uiOp.carVer, pagina: uiOp.carPagina }], (d) => { r = d; pinta(); }); }
+    const cb = consultaBusca(uiOp.carQ);
+    try {
+      if (cb.pals.length > 1) { // palabras en desorden: se piden todas las páginas de la palabra más larga y aquí se afinan
+        const base = { q: _largaDe(cb), ver: uiOp.carVer }; let z = await Datos.operacion('opCarpetasPendientes', { ...base, pagina: 1 }); const filas = [...(z.filas || [])];
+        for (let pg = 2; pg <= Math.min(z.paginas || 1, 15); pg++) filas.push(...((await Datos.operacion('opCarpetasPendientes', { ...base, pagina: pg })).filas || []));
+        if (cb.n !== consultaBusca(uiOp.carQ).n) return; // se siguió escribiendo: esta respuesta ya no vale
+        r = recortaDesorden({ ...z, filas }, cb, uiOp.carPagina, 20, (p) => `${p.nombre} ${p.pais}`); pinta();
+      } else await leerOp('opCarpetasPendientes', [{ q: uiOp.carQ, ver: uiOp.carVer, pagina: uiOp.carPagina }], (d) => { r = d; pinta(); });
+    }
     catch (e) { $('#car-lista').innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; }
   };
   const pinta = () => {
@@ -1090,10 +1107,10 @@ function admMensajesPinta(cuerpo, r) {
     <div class="herramientas"><div class="campo-busqueda">${ic('buscar')}<input id="msg-q" type="search" placeholder="Buscar en los mensajes" value="${h(uiOp.msgQ)}"></div></div>
     <div id="msg-l"></div>`;
   const pinta = () => {
-    const q = normal(uiOp.msgQ), el = $('#msg-l', cuerpo); let grp = '';
+    const q = consultaBusca(uiOp.msgQ), el = $('#msg-l', cuerpo); let grp = '';
     el.innerHTML = '';
     (r.secciones || []).forEach((s) => {
-      const items = s.items.filter((x) => !q || normal(`${s.tit} ${x.titulo} ${x.desc} ${x.texto}`).includes(q));
+      const items = s.items.filter((x) => coincide(`${s.tit} ${x.titulo} ${x.desc} ${x.texto}`, q));
       if (!items.length) return;
       if (s.grp !== grp) { grp = s.grp; el.insertAdjacentHTML('beforeend', `<h3 class="chico tenue" style="margin:1rem 0 .4rem">${h(grp)}</h3>`); }
       const det = document.createElement('details'); det.className = 'tarjeta'; det.style.cssText = 'padding:.6rem .9rem;margin-bottom:.5rem';
@@ -1105,7 +1122,7 @@ function admMensajesPinta(cuerpo, r) {
         return z;
       } }))); };
       det.addEventListener('toggle', () => { if (det.open) arma(); });
-      if (q) { det.open = true; arma(); }
+      if (q.pals.length) { det.open = true; arma(); }
       el.appendChild(det);
     });
     if (!el.firstChild) el.innerHTML = '<section class="tarjeta"><div class="vacio">Sin resultados.</div></section>';
@@ -1125,7 +1142,7 @@ function admPlantillasPinta(cuerpo, r) {
       <select id="pla-f" style="width:auto">${[['', 'Todas'], ['Aprobada', 'Aprobada'], ['Borrador', 'Borrador']].map(([v, t]) => `<option value="${v}" ${v === uiOp.plaF ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div id="pla-l"></div>`;
   const pinta = () => {
-    const q = normal(uiOp.plaQ), lista = todas.filter((x) => (!uiOp.plaF || x.estado === uiOp.plaF) && (!q || normal(`${x.nombre} ${x.texto}`).includes(q)));
+    const q = consultaBusca(uiOp.plaQ), lista = todas.filter((x) => (!uiOp.plaF || x.estado === uiOp.plaF) && coincide(`${x.nombre} ${x.texto}`, q));
     const el = $('#pla-l', cuerpo);
     el.innerHTML = `<p class="tenue chico">${lista.length} de ${todas.length} plantillas</p>`;
     lista.forEach((x) => {
@@ -1193,8 +1210,8 @@ async function vistaChina(_, ajustes) {
   const pinta = () => {
     $('#ch-f').innerHTML = [['mias', 'Mis tareas'], ['todos', 'Todos'], ['vencidos', 'Vencidos'], ['fin', 'Terminados']].map(([k, t]) => `<button data-f="${k}" class="${k === uiOp.chF ? 'activo' : ''}">${t} <small>${D.casos.filter(filtra(k)).length}</small></button>`).join('');
     $$('#ch-f [data-f]').forEach((b) => b.addEventListener('click', () => { uiOp.chF = b.dataset.f; uiOp.chAbierto = ''; pinta(); }));
-    const q = normal(uiOp.chQ);
-    const lista = D.casos.filter(filtra(uiOp.chF)).filter((x) => !q || normal(`${x.cliente} ${x.pedido} ${x.tel}`).includes(q))
+    const q = consultaBusca(uiOp.chQ);
+    const lista = D.casos.filter(filtra(uiOp.chF)).filter((x) => coincide(`${x.cliente} ${x.pedido} ${x.tel}`, q))
       .sort((a, b) => ((a.estatus === 'VENCIDO' ? 0 : 1) - (b.estatus === 'VENCIDO' ? 0 : 1)) || ((a.limiteMs || 9e15) - (b.limiteMs || 9e15)));
     const el = $('#ch-lista');
     if (!lista.length) { el.innerHTML = `<section class="tarjeta"><div class="vacio">${ic('check')}<div>${uiOp.chF === 'mias' ? 'No tienes tareas pendientes.' : 'No hay casos aquí.'}</div></div></section>`; return; }
@@ -1384,9 +1401,9 @@ function fichasIndice(personas, casos, contactos) {
 
 /** Filtros: «omitir» deja fuera uno para contar cuántas habría con cada botón de ese filtro. */
 function fichasFiltra(ix, omitir) {
-  const t = normal(uiFi.q).trim();
+  const t = normal(uiFi.q).trim(), cf = consultaBusca(uiFi.q);
   return ix.fichas.filter((f) => {
-    if (t && !f.texto.includes(t) && !(ix.porGrupo && ix.porGrupo.has(normal(f.p.nombre).trim()))) return false;
+    if (t && !coincide(f.texto, cf, true) && !(ix.porGrupo && ix.porGrupo.has(normal(f.p.nombre).trim()))) return false;
     if (omitir !== 'caso' && uiFi.caso !== 'todos' && !({ abiertos: f.abiertos > 0, finalizados: f.cs.length > 0 && !f.abiertos, sin: !f.cs.length }[uiFi.caso])) return false;
     if (omitir !== 'pais' && uiFi.pais !== 'todos' && !(uiFi.pais === 'sin' ? !f.cs.length : f.paises.includes(uiFi.pais))) return false;
     if (omitir !== 'origen' && uiFi.origen !== 'todos' && f.origen !== uiFi.origen) return false;
