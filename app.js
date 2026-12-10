@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-32';
+const VERSION_APP = 'tfms-app-33';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1251,26 +1251,15 @@ async function vistaAjustes(_, ajustes) {
       <div class="tarjeta-cab"><h2>Respaldos</h2><span class="pildora">${ic('escudo')} Diario, 3 a. m.</span></div>
       <div class="tarjeta-cuerpo pila" style="gap:.6rem">
         <p style="margin:0">Último respaldo: <b>${ajustes.ultimoRespaldo ? new Date(ajustes.ultimoRespaldo).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }) : 'todavía ninguno'}</b></p>
-        <p class="tenue chico" style="margin:0">Copia completa de la hoja en la carpeta «Respaldos · App TFM» de Drive; se guardan 30 días.</p>
-        <div class="acciones"><button id="respaldar" class="boton">${ic('escudo')} Respaldar ahora</button><button id="exportar" class="boton fantasma">${ic('bajar')} Descargar JSON</button>
-          <button id="ejemplos" class="boton fantasma">${ic('mas')} Cargar ejemplos ficticios</button></div>
-      </div>
-    </section>` : '';
-
-  const operacion = google && admin ? `
-    <section class="tarjeta">
-      <div class="tarjeta-cab"><h2>Importar de Operación</h2><span class="pildora">Solo lectura</span></div>
-      <div class="tarjeta-cuerpo pila" style="gap:.6rem">
-        <p class="tenue chico" style="margin:0">Trae los casos de los tableros de Operación con su paso actual, su link del formulario y su carpeta, y crea el prospecto si no existe (por WhatsApp). No cambia nada en Operación. Se puede repetir: actualiza los casos que no se hayan cambiado aquí. Antes de importar se hace un respaldo.</p>
-        <div class="acciones"><button id="op-revisar" class="boton">${ic('buscar')} Revisar qué se importaría</button></div>
-        <div id="op-resultado"></div>
+        <p class="tenue chico" style="margin:0">Copia completa de la base de datos en la carpeta «Respaldos Supabase PRODUCCION» de Drive.</p>
+        <div class="acciones"><button id="exportar" class="boton fantasma">${ic('bajar')} Descargar JSON</button></div>
       </div>
     </section>` : '';
 
   main().innerHTML = `
-    <div class="pagina-cab"><div><h1>Ajustes</h1><p>${google ? 'Conectado a la hoja de Google.' : 'Prototipo local: nada sale de este navegador.'}</p></div></div>
+    <div class="pagina-cab"><div><h1>Ajustes</h1><p>${google ? 'Conectado a la base de datos.' : 'Prototipo local: nada sale de este navegador.'}</p></div></div>
     <div class="ajustes-tarjetas">
-      ${preferencias}${cuenta}${datosLocal}${respaldos}${google && admin ? tarjetaEtapas() + tarjetaImportarOdoo() + tarjetaCorreos() : ''}${operacion}${conexion}
+      ${preferencias}${cuenta}${datosLocal}${respaldos}${conexion}
     </div>
     ${google && admin ? '<section class="tarjeta" id="usuarios" style="margin-bottom:1.2rem"><div class="vacio">Cargando cuentas…</div></section>' : ''}
     <section class="tarjeta">
@@ -1316,32 +1305,6 @@ async function vistaAjustes(_, ajustes) {
   $('#f-clave').addEventListener('submit', async (e) => {
     e.preventDefault(); const f = e.target;
     await Datos.cambiarClave(f.actual.value, f.nueva.value); f.reset(); toast('Contraseña cambiada');
-  });
-  $('#respaldar')?.addEventListener('click', async (e) => { e.target.disabled = true; try { const r = await Datos.respaldar(); toast(`Listo: ${r.respaldo}`); render(); } finally { e.target.disabled = false; } });
-  const listaOp = (titulo, xs) => (xs.length ? `<p style="margin:.4rem 0 .2rem"><b>${h(titulo)} (${xs.length})</b></p><ul class="chico" style="margin:0;padding-left:1.1rem">${xs.map((x) => `<li>${h(typeof x === 'string' ? x : `${x.caso}: ${x.motivo}`)}</li>`).join('')}</ul>` : '');
-  const pintarOp = (r, hecho) => {
-    const cambios = r.nuevos.length + r.actualizados.length;
-    $('#op-resultado').innerHTML = `${hecho ? `<p style="margin:0"><b>Listo.</b> Respaldo previo: ${h(r.respaldo || '')}</p>` : ''}
-      ${listaOp(hecho ? 'Casos importados' : 'Casos nuevos', r.nuevos)}${listaOp('Casos que se actualizan', r.actualizados)}${listaOp('Prospectos nuevos', r.personasNuevas)}
-      ${listaOp('Sin cambios', r.sinCambio)}${listaOp('No se importan', r.saltados)}
-      ${!hecho && cambios ? `<div class="acciones" style="margin-top:.6rem"><button id="op-aplicar" class="boton">${ic('bajar')} Importar ${cambios} caso(s)</button></div>` : ''}
-      ${!cambios && !hecho ? '<p class="tenue chico" style="margin:.4rem 0 0">No hay nada nuevo que importar.</p>' : ''}`;
-    $('#op-aplicar')?.addEventListener('click', async (e) => {
-      if (!(await confirmar({ titulo: '¿Importar de Operación?', texto: `Se crean o actualizan ${cambios} caso(s) en la app. Operación no cambia.`, boton: 'Importar' }))) return;
-      e.target.disabled = true;
-      try { const j = await Datos.importarOperacion(true); toast('Importación terminada'); pintarOp(j, true); } catch (err) { toast(err.message, 'error'); e.target.disabled = false; }
-    });
-  };
-  conectarImportarOdoo();
-  conectarCorreos();
-  conectarEtapas();
-  $('#op-revisar')?.addEventListener('click', async (e) => {
-    e.target.disabled = true; $('#op-resultado').innerHTML = '<p class="tenue chico" style="margin:0">Leyendo Operación…</p>';
-    try { pintarOp(await Datos.importarOperacion(false), false); } catch (err) { $('#op-resultado').innerHTML = ''; toast(err.message, 'error'); } finally { e.target.disabled = false; }
-  });
-  $('#ejemplos')?.addEventListener('click', async () => {
-    if (!(await confirmar({ titulo: '¿Cargar ejemplos ficticios?', texto: 'Agrega 7 prospectos y 3 cotizaciones inventados. Solo funciona si todavía no hay ninguno.', boton: 'Cargar' }))) return;
-    await Datos.cargarEjemplos(); toast('Ejemplos cargados'); render();
   });
   if (admin) pintarUsuarios(ajustes);
 }

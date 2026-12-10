@@ -66,7 +66,7 @@ async function leerOp(fn, args, pintar) {
 function precargasOp(rol) {
   const rapido = [['opLogin'], ['opEnlaces'], ['opSeguimiento'], ['opPorRevisar'], ['opClientes', ''], ['opPanel', 'panelCasos', []]];
   const lento = [['opTramites', { q: '', pais: '', estatus: '', pagina: 1 }]];
-  if (esAdmin(rol)) lento.push(['opCarpetasPendientes', { q: '', ver: 'pendientes', pagina: 1 }], ['opAusencias'], ['opCorte'], ['opResumen'], ['opTarifas'], ['opPaginaVieja']);
+  if (esAdmin(rol)) lento.push(['opCarpetasPendientes', { q: '', ver: 'pendientes', pagina: 1 }], ['opAusencias'], ['opCorte'], ['opResumen'], ['opTarifas']);
   // Trámites (la más lenta) va sola: lo demás no espera a que termine.
   return esAdmin(rol) ? [rapido, lento.slice(1), lento.slice(0, 1)] : [rapido, lento];
 }
@@ -353,7 +353,7 @@ async function vistaTramites(buscar, ajustes) {
   const casos = await Datos.listar('casos');
   const casoDe = (idOp) => casos.find((k) => k.operacionId === idOp);
   main().innerHTML = `
-    <div class="pagina-cab"><div><h1>Trámites</h1><p>Cada persona con su estatus, notas y carpeta, como en la pestaña «Trámites» de Operación.</p></div>
+    <div class="pagina-cab"><div><h1>Trámites</h1><p>Cada persona con su estatus, notas y carpeta.</p></div>
       ${esAdmin(ajustes.rol) ? `<div class="acciones"><button class="boton" id="t-exporta">${ic('bajar')} Exportar</button><button class="boton" id="ver-borrados">${ic('renovar')} Borrados</button></div>` : ''}</div>
     <div class="herramientas">
       <div class="campo-busqueda">${ic('buscar')}<input id="t-buscar" type="search" placeholder="Nombre, contacto, país, grupo o ID" value="${h(uiOp.tramQ)}"></div>
@@ -362,7 +362,7 @@ async function vistaTramites(buscar, ajustes) {
       <div class="segmentos" id="t-vista" role="group" aria-label="Tipo de vista"><button data-v="tabla" title="Tabla">${ic('lista')} Tabla</button><button data-v="tarjetas" title="Tarjetas">${ic('tablero')} Tarjetas</button></div>
     </div>
     <div id="t-lote"></div>
-    <section class="tarjeta" id="tabla-tram"><div class="vacio">Cargando Trámites de Operación…</div></section>`;
+    <section class="tarjeta" id="tabla-tram"><div class="vacio">Cargando Trámites…</div></section>`;
   let r = null;
   const marcadas = uiOp.tramMarca || (uiOp.tramMarca = new Map()); // varias personas (aunque estén en otras páginas) para cambiarles el estatus juntas
   const llaveT = (t) => t.fila + '|' + t.nombre;
@@ -403,10 +403,10 @@ async function vistaTramites(buscar, ajustes) {
           <div class="acciones" style="margin-top:.3rem;flex-wrap:wrap"><a class="boton chico" href="${h(hrefPersona(t.nombre))}">${ic('info')} Ficha</a>${t.token ? `<a class="boton chico fantasma" href="#ficha/${h(t.token)}">Respuestas</a>` : ''}${r.admin ? `<details class="menu-mas"><summary class="boton chico fantasma" title="Más acciones" aria-label="Más acciones">⋯</summary><div class="menu-mas-lista"><button class="boton chico peligro" data-borra="${i}">${ic('basura')} Borrar de Trámites</button></div></details>` : ''}${t.carpeta ? `<a class="boton chico fantasma" href="${h(urlSegura(t.carpeta))}" target="_blank" rel="noopener">Carpeta</a>` : ''}${r.admin && t.carpeta ? `<button class="boton chico fantasma" data-revc="${i}" title="Quita las carpetas que ya no existen">Revisar carpetas</button>` : ''}${t.gl ? `<button class="boton chico fantasma" data-gl="${i}">Link del grupo</button>` : ''}</div>
           ${r.admin && (t.pago || t.monto) ? `<small class="tenue">Pago: ${h(t.pago || '')} ${t.monto ? '$' + h(t.monto) : ''}</small>` : ''}${t.aut ? `<br><small class="tenue">${h(t.aut)}</small>` : ''}`,
       etq: etiquetasT(t, k),
-      est: (t.caso ? `${etiquetaEstatusOp(t.estatus)}<br><small class="tenue">Lo lleva el caso${k ? ` <a href="#caso/${h(k.id)}">${h(k.id)}</a>` : ` ${h(t.caso.id)} (Operación)`}: avánzalo ahí.</small>` : `<select data-est="${i}" style="width:auto">${ESTATUS_OP.concat(ESTATUS_OP.includes(t.estatus) ? [] : [t.estatus]).map((e) => `<option ${e === t.estatus ? 'selected' : ''}>${h(e)}</option>`).join('')}</select>`),
+      est: (t.caso ? `${etiquetaEstatusOp(t.estatus)}<br><small class="tenue">Lo lleva el caso${k ? ` <a href="#caso/${h(k.id)}">${h(k.id)}</a>` : ` ${h(t.caso.id)}`}: avánzalo ahí.</small>` : `<select data-est="${i}" style="width:auto">${ESTATUS_OP.concat(ESTATUS_OP.includes(t.estatus) ? [] : [t.estatus]).map((e) => `<option ${e === t.estatus ? 'selected' : ''}>${h(e)}</option>`).join('')}</select>`),
       id: `<input type="text" data-idc="${i}" value="${h(t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo" autocomplete="off" style="min-width:11rem">`,
       notas: `<textarea data-notas="${i}" rows="2" style="min-width:14rem">${h(t.notas || '')}</textarea>`,
-      caso: `${k ? `<a href="#caso/${h(k.id)}">${h(k.id)}</a><br><small class="tenue">${h(k.estado === 'Abierto' ? pasoDe(k).que : k.estado)}</small>` : t.caso ? `<small class="tenue">${h(t.caso.id)} (Operación)</small>` : ''}` }; };
+      caso: `${k ? `<a href="#caso/${h(k.id)}">${h(k.id)}</a><br><small class="tenue">${h(k.estado === 'Abierto' ? pasoDe(k).que : k.estado)}</small>` : t.caso ? `<small class="tenue">${h(t.caso.id)}</small>` : ''}` }; };
     const vista = uiOp.tramVista === 'tarjetas' ? 'tarjetas' : 'tabla';
     $$('#t-vista [data-v]').forEach((b) => b.classList.toggle('activo', b.dataset.v === vista));
     $('#tabla-tram').innerHTML = (filas.length ? (vista === 'tarjetas'
@@ -511,7 +511,7 @@ async function vistaSeguimiento(sub, ajustes) {
   if (!vistas.some((v) => v[0] === uiOp.seg)) uiOp.seg = 'recordatorios';
   titulo(['Seguimiento']);
   main().innerHTML = `
-    <div class="pagina-cab"><div><h1>Seguimiento</h1><p>A quién recordarle algo, qué va atrasado y qué falta revisar, como en Operación.</p></div></div>
+    <div class="pagina-cab"><div><h1>Seguimiento</h1><p>A quién recordarle algo, qué va atrasado y qué falta revisar.</p></div></div>
     <div class="herramientas"><div class="segmentos" id="seg-vistas">${vistas.map(([k, t]) => `<button data-v="${k}" class="${k === uiOp.seg ? 'activo' : ''}">${h(t)}</button>`).join('')}</div></div>
     <div id="seg-cuerpo"><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>`;
   $$('#seg-vistas [data-v]').forEach((b) => b.addEventListener('click', () => { location.hash = '#seguimiento/' + b.dataset.v; }));
@@ -748,14 +748,14 @@ function segAtrasadosPinta(cuerpo, ajustes, r, casos) {
 async function segPorRevisar(cuerpo) { return leerOp('opPorRevisar', [], (l) => segPorRevisarPinta(cuerpo, l || [])); }
 function segPorRevisarPinta(cuerpo, todas) {
   cuerpo.innerHTML = `
-    <p class="tenue chico seg-nota">Lo que la pestaña «Por revisar» de Operación marca para revisar.</p>
+    <p class="tenue chico seg-nota">Lo que está marcado para revisar.</p>
     <div class="herramientas seg-barra"><div class="campo-busqueda">${ic('buscar')}<input id="rv-q" type="search" placeholder="Buscar por nombre o país" value="${h(uiOp.revQ)}"></div>${selectorOrden('revisar', uiOp.revOrden)}</div>
     <div id="rv-lista"></div>`;
   const pinta = () => {
     const por = { az: (a, b) => cmpTexto(a.nombre, b.nombre), za: (a, b) => cmpTexto(b.nombre, a.nombre), estatus: (a, b) => cmpTexto(a.estatus, b.estatus) || cmpTexto(a.nombre, b.nombre), pais: (a, b) => cmpTexto(a.pais, b.pais) || cmpTexto(a.nombre, b.nombre) };
     const lista = [...filtraSeg(todas, uiOp.revQ)].sort(por[uiOp.revOrden] || por.az);
     $('#rv-lista').innerHTML = lista.length ? `<div class="seg-lista">${lista.map((x, i) => `<article class="seg-ficha ambar">
-      <div class="seg-talon" title="Marcada para revisar en Operación">${ic('info')}<span>Revisar</span></div>
+      <div class="seg-talon" title="Marcada para revisar">${ic('info')}<span>Revisar</span></div>
       <div class="seg-cuerpo">
         <div class="seg-cab"><div class="seg-quien"><a href="${h(hrefPersona(x.nombre))}"><b>${h(x.nombre)}</b></a>${x.grupo ? chipGrupo(x.grupo) : ''}<small class="tenue">${h(x.pais)}</small></div><span class="pildora">${h(x.estatus)}</span></div>
         ${x.notas ? `<blockquote class="seg-msg" title="Toca para ver la nota completa">${h(x.notas)}</blockquote>` : ''}
@@ -869,7 +869,7 @@ function segAusenciasPinta(cuerpo, r) {
     const m = r.cobertura || {}, c = r.correo || {};
     cuerpo.innerHTML = `
       <section class="tarjeta" style="padding:1rem 1.1rem;margin-bottom:.8rem"><b>Ausencias: quién cubre a quién</b>
-        <p class="tenue chico" style="margin:.3rem 0 .7rem">Quien cubre ve las tareas de la otra persona en «Míos» de Atrasados y en Operación. Quítalo cuando regrese.</p>
+        <p class="tenue chico" style="margin:.3rem 0 .7rem">Quien cubre ve las tareas de la otra persona en «Míos» de Atrasados. Quítalo cuando regrese.</p>
         ${roles.map((a) => `<label class="campo" style="display:flex;gap:.6rem;align-items:center;margin:.35rem 0"><span style="min-width:8rem">${h(nom(a))} no está:</span>
           <select data-aus="${h(a)}" style="width:auto"><option value="">No, sí está</option>${roles.filter((x) => x !== a).map((x) => `<option value="${h(x)}" ${m[a] === x ? 'selected' : ''}>Cubre ${h(nom(x))}</option>`).join('')}</select></label>`).join('')}
       </section>
@@ -894,34 +894,8 @@ function segAusenciasPinta(cuerpo, r) {
 // ---------- Fase 3: administración (todo solo Roxana e Iván; el servidor lo exige con opSoloAdmin_) ----------
 MENU.splice(MENU.findIndex((m) => m[0] === 'seguimiento') + 1, 0, ['administracion', 'Administración', 'escudo', true]);
 Object.assign(uiOp, { adm: 'corte', msgQ: '', plaQ: '', plaF: '', actDias: 7, actSel: '' });
-const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['mensajes', 'Mensajes'], ['plantillas', 'Plantillas'], ['pagina', 'Página de Operación']];
+const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['mensajes', 'Mensajes'], ['plantillas', 'Plantillas']];
 
-// Fase 5: apagar (o volver a encender) la página vieja de Operación y el Panel. Los formularios de clientes no cambian.
-async function admPagina(cuerpo) {
-  // Se pinta al momento; la lista de cuentas (quién ya tiene la suya) se agrega cuando llegue.
-  let us = null, ultimo = null; const n = vistaN;
-  Datos.usuarios().then((x) => { us = x; if (ultimo && n === vistaN && cuerpo.isConnected) admPaginaPinta(cuerpo, ultimo, us); }).catch(() => null);
-  return leerOp('opPaginaVieja', [], (r) => { ultimo = r; admPaginaPinta(cuerpo, r, us); });
-}
-function admPaginaPinta(cuerpo, r, usuarios) {
-  const roles = usuarios ? new Set(usuarios.filter((u) => u.activo !== false).map((u) => u.rol)) : null;
-  const sinCuenta = roles ? ROLES_TFM.filter((x) => !roles.has(x)).map((x) => NOMBRE_ROL[x] || x) : [];
-  cuerpo.innerHTML = `
-    <section class="tarjeta" style="padding:1rem 1.1rem">
-      <b>La página de Operación y el Panel de China integral están ${r.apagada ? '<span class="pildora rojo">APAGADOS</span>' : '<span class="pildora mio">ENCENDIDOS</span>'}</b>
-      <p class="tenue chico" style="margin:.4rem 0 .8rem">${r.apagada
-        ? 'Quien abra la página vieja ve un aviso «se mudó a la app» con el enlace. Puedes volver a encenderla en cualquier momento, sin publicar nada.'
-        : 'Todo lo que se hacía ahí ya está en la app. Al apagarlos, quien abra la página vieja verá un aviso con el enlace a la app. Los formularios de los clientes, sus links y las carpetas no cambian. Se puede volver a encender aquí mismo.'}</p>
-      ${!r.apagada && sinCuenta.length ? `<p class="chico" style="margin:0 0 .8rem;color:var(--ambar)">Antes de apagar: ${h(sinCuenta.join(', '))} todavía no ${sinCuenta.length === 1 ? 'tiene' : 'tienen'} cuenta en la app (Ajustes → Cuentas del equipo).</p>` : ''}
-      <button class="boton ${r.apagada ? 'primario' : 'peligro'}" id="pv-b">${r.apagada ? 'Volver a encender la página de Operación' : 'Apagar la página de Operación y el Panel'}</button>
-    </section>`;
-  $('#pv-b', cuerpo).addEventListener('click', async (ev) => {
-    const apagar = !r.apagada, boton = ev.currentTarget;
-    if (!(await confirmarLista({ titulo: apagar ? '¿Apagar la página de Operación y el Panel?' : '¿Volver a encender la página de Operación?', lineas: apagar ? ['Quien la abra verá «se mudó a la app» con el enlace.', 'Los formularios de clientes, links y carpetas no cambian.', 'Se puede volver a encender aquí mismo.', ...(sinCuenta.length ? [`OJO: ${sinCuenta.join(', ')} aún sin cuenta en la app.`] : [])] : ['Vuelve a funcionar como antes, para todos.'], boton: apagar ? 'Apagar' : 'Encender', peligro: apagar }))) return;
-    boton.disabled = true;
-    try { await Datos.operacion('opPaginaVieja', apagar); toast(apagar ? 'Página de Operación apagada' : 'Página de Operación encendida'); admPagina(cuerpo); } catch (e) { errorOp(e); boton.disabled = false; }
-  });
-}
 const pesos = (n) => { const x = Number(n || 0); return '$' + x.toLocaleString('en-US', Number.isInteger(x) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 
 async function vistaAdministracion(sub, ajustes) {
@@ -929,12 +903,12 @@ async function vistaAdministracion(sub, ajustes) {
   if (!esAdmin(ajustes.rol)) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${ic('candado')}<div>Esta sección es solo para Roxana e Iván.</div></div></section>`; return; }
   if (sub && VISTAS_ADM.some((v) => v[0] === sub)) uiOp.adm = sub;
   main().innerHTML = `
-    <div class="pagina-cab"><div><h1>Administración</h1><p>Corte de pago, resumen, tarifas, actividad del equipo y textos de WhatsApp, como en Operación.</p></div></div>
+    <div class="pagina-cab"><div><h1>Administración</h1><p>Corte de pago, resumen, tarifas, actividad del equipo y textos de WhatsApp.</p></div></div>
     <div class="herramientas"><div class="segmentos" id="adm-vistas">${VISTAS_ADM.map(([k, t]) => `<button data-v="${k}" class="${k === uiOp.adm ? 'activo' : ''}">${h(t)}</button>`).join('')}</div></div>
     <div id="adm-cuerpo"><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>`;
   $$('#adm-vistas [data-v]').forEach((b) => b.addEventListener('click', () => { location.hash = '#administracion/' + b.dataset.v; }));
   const cuerpo = $('#adm-cuerpo');
-  try { await ({ corte: admCorte, resumen: admResumen, tarifas: admTarifas, actividad: admActividad, mensajes: admMensajes, plantillas: admPlantillas, pagina: admPagina })[uiOp.adm](cuerpo); }
+  try { await ({ corte: admCorte, resumen: admResumen, tarifas: admTarifas, actividad: admActividad, mensajes: admMensajes, plantillas: admPlantillas })[uiOp.adm](cuerpo); }
   catch (e) { cuerpo.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message || String(e))}</div></section>`; }
 }
 
@@ -1052,7 +1026,7 @@ function admActividadPinta(cuerpo, r) {
     const sel = (r.personas || []).find((p) => p.nombre === uiOp.actSel), e = r.embudo || { creados: 0, enviados: 0, pendientes: 0, vencidos: 0, cancelados: 0, paises: [] };
     const pct = (a, b) => (b ? Math.round((100 * a) / b) + ' %' : '—');
     cuerpo.innerHTML = `
-      <p class="tenue chico" style="margin:0 0 .7rem">Lo que cada persona hizo desde la página de Operación y desde la app. Pulsa un nombre para ver sus últimos movimientos. Las ausencias están en Seguimiento → <a href="#seguimiento/ausencias">Ausencias</a>.</p>
+      <p class="tenue chico" style="margin:0 0 .7rem">Lo que cada persona hizo en la app. Pulsa un nombre para ver sus últimos movimientos. Las ausencias están en Seguimiento → <a href="#seguimiento/ausencias">Ausencias</a>.</p>
       <div class="herramientas"><div class="segmentos" id="act-d">${[7, 30].map((d) => `<button data-d="${d}" class="${d === dias ? 'activo' : ''}">Últimos ${d} días</button>`).join('')}</div><button class="boton" id="act-x">${ic('bajar')} Exportar la tabla</button></div>
       <section class="tarjeta" style="margin-bottom:.8rem">${tablaAdm(['Persona', ...cols.map((c) => c[1]), 'Días por paso'], (r.personas || []).map((p) => `<tr><td><button class="boton chico ${p.nombre === uiOp.actSel ? 'primario' : 'fantasma'}" data-p="${h(p.nombre)}">${h(p.nombre)}</button></td>${cols.map((c) => `<td style="text-align:right">${h(p[c[0]])}</td>`).join('')}<td style="text-align:right">${p.diasPaso === null ? '—' : h(p.diasPaso)}</td></tr>`), (i) => i > 0)}</section>
       ${sel ? `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem"><b>Últimos movimientos de ${h(sel.nombre)}</b>${sel.ultimas.length ? `<ul class="chico" style="margin:.4rem 0 0;padding-left:1.1rem">${sel.ultimas.map((u) => `<li>${h(u.f + ' · ' + u.t)}</li>`).join('')}</ul>` : '<p class="tenue chico">Sin movimientos en este periodo.</p>'}</section>` : ''}
@@ -1103,7 +1077,7 @@ function tarjetaTexto(x, { vars = [], ayuda = {}, filas = 3, max = 1500, conRest
 async function admMensajes(cuerpo) { return leerOp('opMensajes', [], (r) => admMensajesPinta(cuerpo, r)); }
 function admMensajesPinta(cuerpo, r) {
   cuerpo.innerHTML = `
-    <p class="tenue chico" style="margin:0 0 .7rem">Todos los mensajes de WhatsApp que genera Operación. Edita el texto y pulsa «Guardar»: se usa desde ese momento en los links, el Seguimiento y los tableros. Lo que va entre llaves, como {nombre}, se llena solo.</p>
+    <p class="tenue chico" style="margin:0 0 .7rem">Todos los mensajes de WhatsApp que genera la app. Edita el texto y pulsa «Guardar»: se usa desde ese momento en los links, el Seguimiento y los tableros. Lo que va entre llaves, como {nombre}, se llena solo.</p>
     <div class="herramientas"><div class="campo-busqueda">${ic('buscar')}<input id="msg-q" type="search" placeholder="Buscar en los mensajes" value="${h(uiOp.msgQ)}"></div></div>
     <div id="msg-l"></div>`;
   const pinta = () => {
@@ -1189,7 +1163,7 @@ function segundoToque(b, textoConf, textoNormal, ms = 4000) {
 async function vistaChina(_, ajustes) {
   titulo(['China integral']);
   main().innerHTML = `
-    <div class="pagina-cab"><div><h1>China integral</h1><p>Los casos de China integral (el Panel de Operación): cada paso, sus datos, el link del formulario y las guías de envia.com.</p></div>
+    <div class="pagina-cab"><div><h1>China integral</h1><p>Los casos de China integral: cada paso, sus datos, el link del formulario y las guías de envia.com.</p></div>
       <div class="acciones"><button class="boton" id="ch-act">${ic('renovar')} Actualizar</button><button class="boton primario" id="ch-nuevo">${ic('mas')} Nuevo caso</button></div></div>
     <div id="ch-form"></div>
     <div class="herramientas"><div class="segmentos" id="ch-f"></div><div class="campo-busqueda">${ic('buscar')}<input id="ch-q" type="search" placeholder="Nombre, pedido o teléfono" value="${h(uiOp.chQ)}"></div></div>

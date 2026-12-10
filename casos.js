@@ -3,7 +3,7 @@
 
 const SEDES_USA = ['Ciudad Juárez', 'Guadalajara', 'Hermosillo', 'Matamoros', 'Mérida', 'Ciudad de México', 'Monterrey', 'Nogales', 'Nuevo Laredo', 'Tijuana'];
 const RESPONSABLES = ['Roxana', 'Lisette', 'Iván', 'Amelia', 'Lisette o Amelia', 'Amelia o Alex', 'Cliente'];
-const HORARIO = { ini: 9, fin: 18, corte: 15 }; // igual que Operación: lunes a viernes, 9 a 18 h, corte 15 h
+const HORARIO = { ini: 9, fin: 18, corte: 15 }; // lunes a viernes, 9 a 18 h, corte 15 h
 
 // ---------- Plazos (misma notación que Operación) ----------
 const esHabil = (d) => d.getDay() >= 1 && d.getDay() <= 5;
@@ -180,7 +180,7 @@ function llenarMensaje(c) {
 /** El WhatsApp al que se escribe por este caso: el del contacto si lo hay; si no, el del caso. */
 const telDeCaso = (c) => { const ct = contactoDe(c.cliente); return (ct && ct.whatsapp) || c.whatsapp || ''; };
 function quienSoy(ajustes) {
-  return NOMBRE_ROL[ajustes.rol] || (ajustes.usuario && ajustes.usuario.nombre) || ajustes.rol; // las tareas se reparten por rol, como en Operación
+  return NOMBRE_ROL[ajustes.rol] || (ajustes.usuario && ajustes.usuario.nombre) || ajustes.rol; // las tareas se reparten por rol
 }
 const esMio = (resp, yo) => { const p = normal(String(yo).split(' ')[0]); return !!p && normal(resp).split(/\s+o\s+|\s+/).includes(p); };
 /** El nombre propio y el de quienes estén ausentes y esta persona cubre (Seguimiento → Ausencias). */

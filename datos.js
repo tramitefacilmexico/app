@@ -40,16 +40,13 @@ const DatosLocal = (() => {
   }
   return {
     modo: 'local',
-    async operacion() { throw new Error('Las pantallas de Operación solo funcionan conectado a Google (Ajustes → Conexión).'); },
-    async casoNuevo() { throw new Error('Crear un caso a mano solo funciona conectado a Google (Ajustes → Conexión).'); },
-    async contactoGuardar() { throw new Error('El contacto solo se guarda conectado a Google (Ajustes → Conexión).'); },
-    async importarOdoo() { throw new Error('Importar de Odoo solo funciona conectado a Google (Ajustes → Conexión).'); },
-    async correosFormularios() { throw new Error('Traer correos solo funciona conectado a Google (Ajustes → Conexión).'); },
-    async etapasOdoo() { throw new Error('Cambiar las etapas solo funciona conectado a Google (Ajustes → Conexión).'); },
-    async casoLink() { throw new Error('Crear el link solo funciona conectado a Google (Ajustes → Conexión).'); },
+    async operacion() { throw new Error('Esta pantalla solo funcionan conectado al servidor.'); },
+    async casoNuevo() { throw new Error('Crear un caso a mano solo funciona conectado al servidor.'); },
+    async contactoGuardar() { throw new Error('El contacto solo se guarda conectado al servidor.'); },
+    async casoLink() { throw new Error('Crear el link solo funciona conectado al servidor.'); },
     async casoElimina() { throw new Error('Eliminar un caso solo funciona conectado al servidor.'); },
-    async formLee() { throw new Error('Subir el formulario original solo funciona conectado a Google (Ajustes → Conexión).'); },
-    async formGuarda() { throw new Error('Subir el formulario original solo funciona conectado a Google (Ajustes → Conexión).'); },
+    async formLee() { throw new Error('Subir el formulario original solo funciona conectado al servidor.'); },
+    async formGuarda() { throw new Error('Subir el formulario original solo funciona conectado al servidor.'); },
     async sesion() { return { usuario: { nombre: db.ajustes.rol, rol: db.ajustes.rol, simulado: true } }; },
     async listar(col) { return copiaProfunda(db[col] || []); },
     async obtener(col, id) { const x = (db[col] || []).find((o) => o.id === id); return x ? copiaProfunda(x) : null; },
@@ -263,7 +260,6 @@ const DatosGoogle = (() => {
     async guardarUsuario(u) { return api('guardarUsuario', { usuario: u }); },
     async nuevoCodigo(id) { return api('nuevoCodigo', { id }); },
     async cambiarClave(actual, nueva) { return api('cambiarClave', { actual, nueva }); },
-    async respaldar() { const j = await api('respaldar'); await asegurar(true); return j; },
     /** Llama una función de Operación (las mismas de su página): la app y Operación son el mismo servidor (App.gs). */
     // Ya no espera a «todo»: solo hace falta la sesión. Las lecturas se guardan (ver operacionGuardada) y se reintentan una vez;
     // cualquier otra función cambia algo en Operación, así que después se olvidan las lecturas guardadas.
@@ -293,31 +289,6 @@ const DatosGoogle = (() => {
         await Promise.all([uno(), uno(), uno()]); // de 3 en 3 para no cargar al servidor
         guardarCopiasOp();
       }
-    },
-    async importarOperacion(aplicar) {
-      const j = await api('importarOperacion', { aplicar: !!aplicar });
-      if (aplicar && cache) ['personas', 'cotizaciones', 'tramites', 'extras', 'flujos', 'casos'].forEach((k) => { if (j[k]) cache[k] = j[k]; });
-      return j;
-    },
-    async importarOdoo(personas, aplicar) {
-      const j = await api('importarProspectos', { personas, aplicar: !!aplicar });
-      if (aplicar && cache) ['personas', 'cotizaciones', 'tramites', 'extras', 'flujos', 'casos'].forEach((k) => { if (j[k]) cache[k] = j[k]; });
-      return j;
-    },
-    async correosFormularios(aplicar) {
-      const j = await api('correosFormularios', { aplicar: !!aplicar });
-      if (aplicar && cache && j.personas) cache.personas = j.personas;
-      return j;
-    },
-    async etapasOdoo(aplicar) {
-      const j = await api('etapasOdoo', { aplicar: !!aplicar });
-      if (aplicar && cache && j.personas) cache.personas = j.personas;
-      return j;
-    },
-    async cargarEjemplos() {
-      const s = semillaTFM();
-      const j = await api('cargarEjemplos', { datos: { personas: s.personas, cotizaciones: s.cotizaciones } });
-      cache = { ...cache, personas: j.personas, cotizaciones: j.cotizaciones, ajustes: j.ajustes };
     },
   };
 })();
