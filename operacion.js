@@ -917,18 +917,45 @@ const tablaAdm = (enc, filas, der = () => false) => `<div class="tabla-envoltura
 
 // Corte de pago: lo «No Pagado» de Trámites; al cerrar, lo elegido pasa a «Pagado» con la fecha de hoy (opCorteCierra).
 async function admCorte(cuerpo, dado) { return dado ? admCortePinta(cuerpo, dado) : leerOp('opCorte', [], (r) => admCortePinta(cuerpo, r)); }
+const fechaHoraCorta = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; return d.toLocaleString('es-MX', { timeZone: 'America/Mexico_City', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }); };
+// Selector con búsqueda (palabras en cualquier orden) de los trámites que no están en la lista del corte; los quitados salen primero.
+function elegirTramiteCorte(otros) {
+  return abrirDialogo(`
+    <div class="dialogo-cab"><h2>Agregar trámite al corte</h2><p>Elige uno de los que están en Trámites. Solo entra a la lista del corte; no se cambia nada en Trámites.</p></div>
+    <div class="dialogo-cuerpo" style="padding:0 1.2rem">
+      <label class="campo"><span>Buscar por nombre, país o grupo</span><input id="ca-q" type="search" autocomplete="off" placeholder="Ej. juan perez"></label>
+      <div id="ca-lista" style="max-height:min(50vh,22rem);overflow-y:auto;overflow-x:hidden"></div>
+    </div>
+    <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button></div>`,
+  (d, cerrar) => {
+    const q = $('#ca-q', d), lista = $('#ca-lista', d);
+    const pinta = () => {
+      const cb = consultaBusca(q.value);
+      const f = (cb.pals.length ? otros.filter((x) => coincide(`${x.nombre} ${x.pais} ${x.grupo || ''}`, cb)) : otros);
+      const ver = f.slice(0, 60);
+      lista.innerHTML = ver.length ? ver.map((x, i) => `<button type="button" class="boton fantasma" data-i="${i}" style="display:flex;width:100%;gap:.5rem;justify-content:space-between;align-items:center;text-align:left;white-space:normal;height:auto;padding:.5rem .4rem;border-bottom:1px solid var(--linea)"><span style="min-width:0;overflow-wrap:anywhere"><b>${h(x.nombre)}</b> <small class="tenue">${h(x.pais)}${x.grupo ? ' · Grupo ' + h(x.grupo) : ''}${x.estatus ? ' · ' + h(x.estatus) : ''}${x.pago ? ' · ' + h(x.pago) : ' · sin pago anotado'}</small>${x.quitado ? ' <span class="pildora ambar">quitado del corte</span>' : ''}</span><b style="flex:none">${x.monto === null ? 'sin monto' : pesos(x.monto)}</b></button>`).join('') + (f.length > ver.length ? `<p class="tenue chico" style="margin:.4rem 0 0">Hay ${f.length - ver.length} más: escribe más del nombre para acotar.</p>` : '')
+        : '<p class="tenue chico" style="margin:.4rem 0 0">No hay trámites que coincidan. Los que ya están «Pagado» no aparecen.</p>';
+      $$('[data-i]', lista).forEach((b) => b.addEventListener('click', () => cerrar(ver[Number(b.dataset.i)])));
+    };
+    q.addEventListener('input', pinta); pinta(); q.focus();
+  });
+}
 function admCortePinta(cuerpo, r) {
   const p = r.pendientes || [], re = r.reembolsos || [], ult = r.ultimo, hayAlgo = p.length || re.length;
   const fechaCorta = (f) => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(f || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
   cuerpo.innerHTML = `
-    <p class="tenue chico" style="margin:0 0 .7rem">Lo que está «No Pagado» en Trámites, más los reembolsos que Iván pagó y Roxana le devuelve. Al cerrar el corte, lo que dejes marcado pasa a «Pagado» con la fecha de hoy y queda un registro.</p>
+    <p class="tenue chico" style="margin:0 0 .7rem">Lo que está «No Pagado» en Trámites (menos lo que quites de la lista, más lo que agregues a mano), más los reembolsos que Iván pagó y Roxana le devuelve. Al cerrar el corte, lo que dejes marcado pasa a «Pagado» con la fecha de hoy y queda un registro.</p>
     <div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:.8rem">${kpiAdm('Pendiente de pago', pesos((r.total || 0) + (r.totalReembolsos || 0)), re.length ? `Trámites ${pesos(r.total)} · Reembolsos ${pesos(r.totalReembolsos)}` : '')}${kpiAdm('Trámites pendientes', p.length)}${kpiAdm('Reembolsos pendientes', re.length ? pesos(r.totalReembolsos) : '—', re.length ? `${re.length} concepto${re.length === 1 ? '' : 's'}` : '')}${kpiAdm('Último corte', ult ? ult.fecha : '—', ult ? `${ult.n} trámites${Number(ult.nReem) ? ' + ' + ult.nReem + ' reembolsos' : ''} · ${ult.total} · ${ult.quien}` : '')}</div>
     ${!hayAlgo ? `<section class="tarjeta" style="margin-bottom:.8rem"><div class="vacio">${ic('check')}<div>No hay nada pendiente: todo está pagado.</div></div></section>` : ''}
-    ${p.length ? `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem"><b>Por país</b><div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.4rem">${(r.porPais || []).map((x) => `<span class="pildora">${h(x.pais)} · ${x.n} · ${pesos(x.total)}</span>`).join('')}</div></section>
+    ${p.length ? `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem"><b>Por país</b><div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.4rem">${(r.porPais || []).map((x) => `<span class="pildora">${h(x.pais)} · ${x.n} · ${pesos(x.total)}</span>`).join('')}</div></section>` : ''}
     <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem">
-      <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center"><b>Trámites en este corte</b><span class="acciones"><button class="boton chico" id="ct-todos">Marcar todos</button><button class="boton chico" id="ct-nada">Quitar todos</button></span></div>
-      <div id="ct-lista" style="margin-top:.5rem">${p.map((x) => `<label style="display:flex;gap:.6rem;align-items:center;justify-content:space-between;padding:.4rem 0;border-bottom:1px solid var(--linea)"><span style="display:flex;gap:.6rem;align-items:center"><input type="checkbox" checked data-f="${h(x.fila)}" style="width:auto"><span><b>${h(x.nombre)}</b> <small class="tenue">${h(x.pais)}${x.grupo ? ' · Grupo ' + h(x.grupo) : ''}${x.estatus ? ' · ' + h(x.estatus) : ''}</small></span></span>${x.monto === null ? '<span class="pildora rojo">sin monto</span>' : `<b>${pesos(x.monto)}</b>`}</label>`).join('')}</div>
-    </section>` : ''}
+      <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center"><b>Trámites en este corte</b><span class="acciones" style="flex-wrap:wrap">${p.length ? '<button class="boton chico" id="ct-todos">Marcar todos</button><button class="boton chico" id="ct-nada">Desmarcar todos</button>' : ''}<button class="boton chico" id="ct-agregar">${ic('mas')} Agregar trámite</button></span></div>
+      ${p.length ? `<div id="ct-lista" style="margin-top:.5rem">${p.map((x) => `<div style="display:flex;gap:.5rem .8rem;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:.4rem 0;border-bottom:1px solid var(--linea)"><label style="display:flex;gap:.6rem;align-items:center;flex:1 1 14rem;min-width:0"><input type="checkbox" checked data-f="${h(x.fila)}" style="width:auto;flex:none"><span style="min-width:0;overflow-wrap:anywhere"><b>${h(x.nombre)}</b> <small class="tenue">${h(x.pais)}${x.grupo ? ' · Grupo ' + h(x.grupo) : ''}${x.estatus ? ' · ' + h(x.estatus) : ''}</small>${x.aMano ? ' <span class="pildora ambar">agregado a mano</span>' : ''}</span></label><span style="display:flex;gap:.5rem;align-items:center;margin-left:auto">${x.monto === null ? '<span class="pildora rojo">sin monto</span>' : `<b>${pesos(x.monto)}</b>`}<button class="boton chico fantasma" data-ctq="${h(x.fila)}" aria-label="Quitar de la lista del corte a ${h(x.nombre)}">Quitar de la lista</button></span></div>`).join('')}</div>`
+      : '<p class="tenue chico" style="margin:.5rem 0 0">No hay trámites en la lista. Usa «Agregar trámite» para elegir uno de Trámites.</p>'}
+      <p class="tenue chico" style="margin:.6rem 0 0">«Quitar de la lista» solo lo saca de este corte: el trámite y su pago en Trámites no cambian. Queda anotado quién y cuándo, y se puede volver a agregar.</p>
+    </section>
+    ${(r.quitados || []).length ? `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem"><b>Quitados de la lista (${r.quitados.length})</b><br><small class="tenue">No cuentan en el total. Si fue sin querer, vuelve a agregarlos.</small>
+      <div style="margin-top:.4rem">${r.quitados.map((x) => `<div style="display:flex;gap:.5rem .8rem;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:.4rem 0;border-bottom:1px solid var(--linea)"><span style="flex:1 1 14rem;min-width:0;overflow-wrap:anywhere"><b>${h(x.nombre)}</b> <small class="tenue">${h(x.pais)}${x.grupo ? ' · Grupo ' + h(x.grupo) : ''}${x.monto === null ? '' : ' · ' + pesos(x.monto)}</small><br><small class="tenue">Quitó ${h(x.quien || '—')}${x.cuando ? ' · ' + h(fechaHoraCorta(x.cuando)) : ''}</small></span><button class="boton chico" data-cta="${h(x.fila)}" aria-label="Volver a agregar a ${h(x.nombre)}">Volver a agregar</button></div>`).join('')}</div></section>` : ''}
     <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem" id="ct-reem">
       <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center"><span><b>Reembolsos para Iván</b><br><small class="tenue">Gastos que Iván pagó por Trámite Fácil y Roxana le devuelve${re.length ? ' · ' + pesos(r.totalReembolsos) : ''}</small></span><button class="boton chico" id="rb-nuevo">${ic('mas')} Agregar reembolso</button></div>
       ${re.length ? `<div id="rb-lista" style="margin-top:.5rem">${re.map((x) => `<div style="display:flex;gap:.6rem;align-items:center;justify-content:space-between;padding:.45rem 0;border-bottom:1px solid var(--linea)"><label style="display:flex;gap:.6rem;align-items:center;flex:1;min-width:0"><input type="checkbox" checked data-r="${h(x.id)}" style="width:auto"><span style="min-width:0"><b>${h(x.concepto)}</b><br><small class="tenue">${h(fechaCorta(x.fecha))}${x.nota ? ' · ' + h(x.nota) : ''}</small></span></label><span style="display:flex;gap:.4rem;align-items:center"><b>${pesos(x.monto)}</b><button class="boton chico fantasma" data-rbe="${h(x.id)}" aria-label="Editar reembolso">Editar</button><button class="boton chico fantasma" data-rbq="${h(x.id)}" aria-label="Quitar reembolso">Quitar</button></span></div>`).join('')}</div>`
@@ -959,6 +986,20 @@ function admCortePinta(cuerpo, r) {
     const x = reemPorId[b.dataset.rbq];
     if (await confirmarLista({ titulo: 'Quitar este reembolso', lineas: [`${x.concepto} · ${pesos(x.monto)}`], nota: 'Deja de contar en el corte. Si fue un error, vuelve a agregarlo.', boton: 'Quitar', peligro: true })) guardaReembolso('opReembolsoQuita', [x.id], 'Reembolso quitado');
   }));
+  // Trámites: quitar de la lista / agregar (solo la lista del corte; Trámites no cambia)
+  const quitaFila = async (fn, x, msg) => { try { const res = await Datos.operacion(fn, x.fila, x.nombre); toast(msg); admCorte(cuerpo, res.corte); } catch (err) { errorOp(err); admCorte(cuerpo); } };
+  const porFilaTodas = Object.fromEntries(p.concat(r.quitados || []).map((x) => [String(x.fila), x]));
+  $$('[data-ctq]', cuerpo).forEach((b) => b.addEventListener('click', async () => {
+    const x = porFilaTodas[b.dataset.ctq];
+    if (await confirmarLista({ titulo: 'Quitar de la lista del corte', lineas: [`${x.nombre} · ${x.pais}${x.monto === null ? '' : ' · ' + pesos(x.monto)}`], nota: 'Solo sale de este corte. El trámite y su pago no se tocan, y puedes volver a agregarlo.', boton: 'Quitar de la lista', peligro: true })) quitaFila('opCorteQuita', x, 'Quitado de la lista del corte');
+  }));
+  $$('[data-cta]', cuerpo).forEach((b) => b.addEventListener('click', () => quitaFila('opCorteAgrega', porFilaTodas[b.dataset.cta], 'Agregado a la lista del corte')));
+  $('#ct-agregar', cuerpo).addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget; btn.disabled = true;
+    let otros; try { otros = (await Datos.operacion('opCorteOtros')).filas || []; } catch (err) { errorOp(err); btn.disabled = false; return; }
+    btn.disabled = false;
+    const x = await elegirTramiteCorte(otros); if (x) quitaFila('opCorteAgrega', x, 'Agregado a la lista del corte');
+  });
   if (!hayAlgo) return;
   const porFila = Object.fromEntries(p.map((x) => [String(x.fila), x]));
   const cajas = $$('#ct-lista input[type=checkbox]', cuerpo), cajasR = $$('#rb-lista input[type=checkbox]', cuerpo);

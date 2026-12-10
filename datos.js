@@ -146,7 +146,7 @@ const DatosGoogle = (() => {
   let generacionOp = 0;
   const enVuelo = new Map(); // la misma lectura pedida dos veces a la vez viaja una sola vez
   // Funciones de Operación que solo leen (se pueden guardar, repetir y precargar). opPaginaVieja y opResumenAnio solo leen sin su último dato.
-  const LECTURAS_OP = ['opLogin', 'opEnlaces', 'opTramites', 'opSeguimiento', 'opPorRevisar', 'opCarpetasPendientes', 'opAusencias', 'opCorte', 'opResumen',
+  const LECTURAS_OP = ['opLogin', 'opEnlaces', 'opTramites', 'opSeguimiento', 'opPorRevisar', 'opCarpetasPendientes', 'opAusencias', 'opCorte', 'opCorteOtros', 'opResumen',
     'opTarifas', 'opActividad', 'opMensajes', 'opPlantillas', 'opClientes', 'opBorrados'];
   // Ni se guardan ni borran lo guardado: la ficha de una persona (cada apertura queda en la bitácora) y sus partes.
   const NEUTRAS_OP = ['opFicha', 'opPerfil', 'opArchivos', 'opHistorial', 'opVersion'];
