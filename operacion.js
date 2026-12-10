@@ -1551,6 +1551,23 @@ async function vistaFicha(token, ajustes) {
     <div id="fi-id"></div>
     <div id="fi-c"></div>`;
   pintaContacto($('#fi-ct'), f.nombre);
+  // «Ver caso»: solo si hay caso de este formulario (mismo ?t= en su link) o, si no, de esta persona. Inverso de «Ver respuestas del formulario» en Casos.
+  (async () => {
+    try {
+      const todos = await Datos.listar('casos');
+      const tokDe = (k) => { try { return new URL((k.datos && k.datos.formLink) || '').searchParams.get('t') || ''; } catch (e) { return ''; } };
+      const porLink = porNombre ? [] : todos.filter((k) => tokDe(k) === token);
+      const lista = (porLink.length ? porLink : todos.filter((k) => normal(String(k.cliente).replace(/\s*\(persona.*\)$/, '')) === normal(f.nombre)))
+        .sort((x, y) => String(y.creado || '').localeCompare(String(x.creado || '')));
+      const ac = $('.pagina-cab .acciones'); if (!lista.length || !ac || $('#fi-ver-caso')) return;
+      const un = lista.length === 1;
+      ac.insertAdjacentHTML('afterbegin', `<a class="boton" id="fi-ver-caso" href="#caso/${h(lista[0].id)}" title="${un ? 'Abrir el caso de este formulario' : `Abrir el más reciente (${lista.length} casos)`}">${ic('maletin')} Ver caso${un ? '' : ' (' + lista.length + ')'}</a>`);
+      if (!un) $('#fi-ver-caso').addEventListener('click', async (e) => {
+        e.preventDefault();
+        await abrirDialogo(`<div class="dialogo-cab"><h2>Casos de ${h(f.nombre)}</h2></div><div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.5rem">${lista.map((k) => `<a class="boton" style="max-width:100%;white-space:normal;text-align:left" href="#caso/${h(k.id)}" data-cerrar>${h(k.id)} · ${h(k.tramite)} <small class="tenue">${h(k.estado)}</small></a>`).join('')}</div><div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cerrar</button></div>`, () => {});
+      });
+    } catch (e) { /* sin casos: no sale el botón */ }
+  })();
   $('#fi-nuevo-caso').addEventListener('click', async () => {
     const ct = contactoDe(f.nombre); const pre = { cliente: f.nombre, whatsapp: (ct && ct.whatsapp) || '' };
     try { // link y carpeta que ya tiene (activos); si el perfil falla, se abre igual sin ellos
