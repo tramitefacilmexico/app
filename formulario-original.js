@@ -104,7 +104,7 @@ function mensajePdfSinDatos(info) {
 const PDF_LIB_URL = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
 const PDF_LIB_SRI = 'sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI';
 /** Trámites cuyo formulario original sabe leer el servidor (AppFormulario.gs → FORM_MAPAS_). */
-const FORM_ORIGINAL_TRAMITES = /^(visa-usa|visa-canada|visa-china-e|evisa-tailandia)/;
+const FORM_ORIGINAL_TRAMITES = /^(visa-usa|visa-canada|visa-china-e|evisa-tailandia|apec)/;
 const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
 const PDFJS_SRI = 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e';
 const PDFJS_WORKER_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
