@@ -1524,6 +1524,45 @@ async function pintaContacto(caja, nombre) {
   });
 }
 
+/** Parte un nombre completo en «nombres» y «apellidos» para prellenar (se puede cambiar): con 3 palabras o más, las dos últimas son los apellidos. */
+function partirNombre(t) {
+  t = String(t || '').replace(/\s+(falta|faltan|sin|pendiente|revisar)\b.*$/i, ''); // notas pegadas al nombre: no se prellenan
+  const w = String(t || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean), part = new Set(['de', 'del', 'la', 'las', 'los', 'y', 'san', 'santa']);
+  if (w.length < 2) return { nombres: w.join(' '), apellidos: '' };
+  let n = w.length >= 3 ? w.length - 2 : 1;
+  while (n > 1 && part.has(normal(w[n - 1]))) n--; // «de la Luz»: la partícula va con lo que sigue
+  return { nombres: w.slice(0, n).join(' '), apellidos: w.slice(n).join(' ') };
+}
+/** «Corregir nombre» de una ficha, tenga o no link: nombres y apellidos por separado. El servidor (opCorrigeFicha) lo lleva a la ficha, sus casos, su fila de Trámites, su link y sus contactos, y guarda el nombre anterior para poder revertir. Devuelve { nombre } o null. */
+async function corregirNombreFicha(actual) {
+  const ini = partirNombre(actual);
+  const d = await abrirDialogo(`
+    <form id="f-cn"><div class="dialogo-cab"><h2>Corregir el nombre</h2><p>Como aparece en el pasaporte. Se cambia también en sus casos, su link, su fila de Trámites y sus contactos.</p></div>
+    <div class="dialogo-cuerpo pila" style="gap:.7rem">
+      <div class="tenue chico" style="overflow-wrap:anywhere">Ahora: <b>${h(actual)}</b></div>
+      <label class="campo"><span>Nombres</span><input name="nombres" required maxlength="80" autocomplete="off" value="${h(ini.nombres)}"></label>
+      <label class="campo"><span>Apellidos</span><input name="apellidos" required maxlength="80" autocomplete="off" value="${h(ini.apellidos)}"></label>
+      <div class="aviso-linea" id="cn-vista" style="overflow-wrap:anywhere"></div>
+      <p class="tenue chico" style="margin:0">Si el nombre actual trae notas pegadas (por ejemplo «falta info laboral»), se quitan del nombre y quedan escritas en las notas de la ficha.</p>
+    </div>
+    <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario" id="cn-ok">Corregir</button></div></form>`,
+  (dlg, cerrar) => {
+    const f = $('#f-cn', dlg), vista = $('#cn-vista', dlg);
+    const pinta = () => { const n = `${f.nombres.value} ${f.apellidos.value}`.replace(/\s+/g, ' ').trim(); vista.innerHTML = `Quedará: <b>${h(n)}</b>`; };
+    f.addEventListener('input', pinta); pinta(); f.nombres.focus();
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const b = $('#cn-ok', dlg); b.disabled = true; b.textContent = 'Corrigiendo…';
+      try {
+        const r = await Datos.operacion('opCorrigeFicha', actual, f.nombres.value, f.apellidos.value);
+        if (r && r.ok === false) throw new Error(r.error || 'No se pudo.');
+        toast(r.msg || 'Nombre corregido', r.avisos && r.avisos.length ? 'error' : undefined); cerrar(r);
+      } catch (err) { errorOp(err); b.disabled = false; b.textContent = 'Corregir'; }
+    });
+  });
+  return d;
+}
+
 async function vistaFicha(token, ajustes) {
   const porNombre = String(token || '').startsWith('n:'); // abierta desde Trámites, Links…: puede no tener formulario
   titulo(['Fichas', '#fichas'], ['Ficha']);
@@ -1545,7 +1584,7 @@ async function vistaFicha(token, ajustes) {
   const textoSec = (s) => s.titulo + '\n' + s.campos.map((c) => `${c.label}: ${c.textos.join(' · ')}`).join('\n');
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>${h(f.nombre || '(sin nombre)')}</h1><p>${porNombre ? 'Todo lo de esta persona' : h(f.pais) + (f.tipo ? ' · ' + h(f.tipo) : '')}</p></div>
-      <div class="acciones"><button class="boton primario" id="fi-nuevo-caso">${ic('mas')} Nuevo caso</button>${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button><button class="boton" id="fi-alt" title="Si el principal no le abre">Link alterno</button>` : ''}</div></div>
+      <div class="acciones"><button class="boton primario" id="fi-nuevo-caso">${ic('mas')} Nuevo caso</button><button class="boton" id="fi-nombre" title="Corrige el nombre de la ficha y el de sus casos, link y fila de Trámites">${ic('info')} Corregir nombre</button>${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button><button class="boton" id="fi-alt" title="Si el principal no le abre">Link alterno</button>` : ''}</div></div>
     <div class="herramientas"><div class="segmentos" id="fi-tabs">${porNombre ? '' : '<button data-t="resp">Respuestas</button>'}<button data-t="todo">Todo de la persona</button><button data-t="arch">Archivos</button><button data-t="hist">Historial</button></div></div>
     <div id="fi-ct"></div>
     <div id="fi-id"></div>
@@ -1578,6 +1617,12 @@ async function vistaFicha(token, ajustes) {
     nuevoCaso(pre);
   });
   $('#fi-alt')?.addEventListener('click', () => copiarAlterno(f.formulario));
+  $('#fi-nombre').addEventListener('click', async () => {
+    const r = await corregirNombreFicha(f.nombre);
+    if (!r) return;
+    try { await Datos.refrescar(); } catch (_) {}
+    if (porNombre) location.hash = '#ficha/n:' + encodeURIComponent(r.nombre); else render();
+  });
   $('#fi-link')?.addEventListener('click', () => copiarTexto(f.formulario, 'Link copiado'));
   const lPerfil = () => (perfil && perfilDe === f.nombre ? perfil : pidePerfil(f.nombre));
   const c = $('#fi-c');

@@ -824,3 +824,7 @@ input, select, textarea, button { max-width: 100%; }
 .bloque-cita legend { padding: 0 .5rem; font-size: .95rem; font-weight: 700; color: #4aa3ff; }
 .bloque-cita.entrevista legend { color: #f0b84a; }
 @media (max-width: 720px) { .bloque-cita { grid-template-columns: minmax(0, 1fr); } }
+
+/* Ficha: nombres largos (con notas pegadas) se parten dentro de su cuadro */
+.pagina-cab h1 { overflow-wrap: anywhere; min-width: 0; }
+#f-cn .campo input { width: 100%; box-sizing: border-box; }
