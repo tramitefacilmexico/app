@@ -1488,27 +1488,33 @@ async function pintaContacto(caja, nombre) {
   const c = contactoDe(nombre), otros = solicitantesDe(nombre);
   caja.innerHTML = `<section class="tarjeta" style="padding:.6rem 1rem;margin-bottom:.7rem">
     <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;justify-content:space-between">
-      <div class="chico"><b>Contacto</b> ${c ? `<a href="${h(hrefPersona(c.contacto))}">${h(c.contacto)}</a>${c.parentesco ? ' · ' + h(c.parentesco) : ''}${c.origen === 'Formulario' ? ' <small class="tenue">(lo puso el cliente en el formulario)</small>' : ''}` : '<span class="tenue">Es quien nos escribe (sin otro contacto)</span>'}</div>
-      <div class="acciones">${c && c.whatsapp ? `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(c.whatsapp)}">${ic('chat')} ${h(c.whatsapp)}</a>` : ''}<button class="boton chico fantasma" id="ct-edita">${c ? 'Cambiar contacto' : 'Agregar contacto'}</button></div></div>
+      <div class="chico"><b>Contacto</b> ${c ? `<a href="${h(hrefPersona(c.contacto))}" style="overflow-wrap:anywhere">${h(c.contacto)}</a>${c.parentesco ? ' · ' + h(c.parentesco) : ''}${c.origen === 'Formulario' ? ' <small class="tenue">(lo puso el cliente en el formulario)</small>' : ''}` : '<span class="tenue">Es quien nos escribe (sin otro contacto)</span>'}</div>
+      <div class="acciones">${c && c.whatsapp ? `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(c.whatsapp)}">${ic('chat')} ${h(c.whatsapp)}</a>` : ''}<button class="boton chico fantasma" id="ct-edita">${c ? 'Editar contacto' : 'Agregar contacto'}</button></div></div>
     ${otros.length ? `<div class="chico" style="margin-top:.4rem"><b>Es el contacto de:</b> ${otros.map((o) => `<a href="${h(hrefPersona(o))}">${h(o)}</a>`).join(' · ')}</div>` : ''}</section>`;
   $('#ct-edita', caja).addEventListener('click', async () => {
+    const ini = partirNombre(c ? c.contacto : '');
     const d = await abrirDialogo(`
-      <form id="f-ct"><div class="dialogo-cab"><h2>Contacto de ${h(nombre)}</h2><p>Quien nos escribe cuando no es la misma persona a la que se le hace el trámite (hijo, mamá o papá, un grupo…). Los recordatorios y mensajes van a su WhatsApp.</p></div>
+      <form id="f-ct"><div class="dialogo-cab"><h2 style="overflow-wrap:anywhere">Contacto de ${h(nombre)}</h2><p>Quien nos escribe cuando no es la misma persona a la que se le hace el trámite (hijo, mamá o papá, un grupo…). Los recordatorios y mensajes van a su WhatsApp.</p></div>
       <div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.6rem">
-        <label class="campo"><span>Nombre del contacto</span><input name="contacto" maxlength="160" autocomplete="off" value="${h(c ? c.contacto : '')}"></label>
+        <label class="campo"><span>Nombres del contacto</span><input name="nombres" maxlength="80" autocomplete="off" value="${h(ini.nombres)}"></label>
+        <label class="campo"><span>Apellidos del contacto</span><input name="apellidos" maxlength="80" autocomplete="off" value="${h(ini.apellidos)}"></label>
+        <div class="aviso-linea" id="ct-vista" style="overflow-wrap:anywhere"></div>
         <label class="campo"><span>WhatsApp del contacto</span><input name="whatsapp" type="tel" inputmode="tel" maxlength="40" value="${h(c ? c.whatsapp : '')}" placeholder="10 dígitos"></label>
         <label class="campo"><span>Parentesco</span><input name="parentesco" maxlength="60" value="${h(c ? c.parentesco : '')}" placeholder="hijo, madre, padre, esposa, amigo…"></label>
         <p class="tenue chico" style="margin:0">Si el contacto también es solicitante, escribe su nombre completo igual que en Trámites: así se ven juntos.</p>
       </div>
       <div class="dialogo-pie">${c ? '<button type="button" class="boton fantasma" data-quitar>Quitar contacto</button>' : ''}<button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Guardar</button></div></form>`,
     (dlg, cerrar) => {
-      const f = $('#f-ct', dlg);
+      const f = $('#f-ct', dlg), vista = $('#ct-vista', dlg);
+      const completo = () => `${f.nombres.value} ${f.apellidos.value}`.replace(/\s+/g, ' ').trim();
+      const pinta = () => { const n = completo(); vista.innerHTML = n ? `Quedará: <b>${h(n)}</b>` : 'Sin nombre'; };
+      f.addEventListener('input', pinta); pinta();
       const guarda = async (vacio) => {
         const b = $('.dialogo-pie .primario', dlg); b.disabled = true;
-        try { await Datos.contactoGuardar({ solicitante: nombre, contacto: vacio ? '' : f.contacto.value, whatsapp: f.whatsapp.value, parentesco: f.parentesco.value }); toast(vacio ? 'Contacto quitado' : 'Contacto guardado'); cerrar(true); }
+        try { await Datos.contactoGuardar({ solicitante: nombre, contacto: vacio ? '' : completo(), whatsapp: f.whatsapp.value, parentesco: f.parentesco.value }); toast(vacio ? 'Contacto quitado' : 'Contacto guardado'); cerrar(true); }
         catch (e) { errorOp(e); b.disabled = false; }
       };
-      f.addEventListener('submit', (e) => { e.preventDefault(); if (!f.contacto.value.trim()) return toast('Escribe el nombre del contacto', 'error'); guarda(false); });
+      f.addEventListener('submit', (e) => { e.preventDefault(); if (!completo()) return toast('Escribe el nombre del contacto', 'error'); guarda(false); });
       $('[data-quitar]', dlg)?.addEventListener('click', () => guarda(true));
     });
     if (d) pintaContacto(caja, nombre);

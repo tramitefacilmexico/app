@@ -1,8 +1,52 @@
 /** Formulario original (PDF llenable) subido a mano: saca el valor de cada casilla en el navegador, sin IA y sin costo. */
-async function leerCamposPdf(PDFLib, bytes) {
-  const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+/** Texto de un valor crudo del PDF (cadena, hex o nombre). */
+function textoCrudoPdf_(PDFLib, o) {
+  if (!o) return '';
+  try {
+    if (o instanceof PDFLib.PDFString || o instanceof PDFLib.PDFHexString || o instanceof PDFLib.PDFName) return o.decodeText ? o.decodeText() : String(o.asString ? o.asString() : '');
+    if (o instanceof PDFLib.PDFArray) return o.asArray().map((x) => textoCrudoPdf_(PDFLib, x)).filter(String).join(', ');
+    if (o instanceof PDFLib.PDFNumber) return String(o.asNumber());
+  } catch (e) { /* ilegible */ }
+  return '';
+}
+/** Respaldo 1: valor guardado en /V aunque el campo sea de un tipo raro, venga heredado o con texto enriquecido. */
+function valorCrudoPdf_(PDFLib, f) {
+  try {
+    const ac = f.acroField;
+    let o = ac.dict.get(PDFLib.PDFName.of('V'));
+    if (!o && ac.getInheritableAttribute) o = ac.getInheritableAttribute(PDFLib.PDFName.of('V'));
+    if (o && ac.dict.context) o = ac.dict.context.lookup(o) || o;
+    const t = textoCrudoPdf_(PDFLib, o);
+    return /^off$/i.test(t) ? '' : t;
+  } catch (e) { return ''; }
+}
+/** Respaldo 2: algunos visores escriben el texto solo en la apariencia (dibujo) de la casilla, sin tocar /V. */
+function valorDeApariencia_(PDFLib, f) {
+  try {
+    const out = [];
+    f.acroField.getWidgets().forEach((w) => {
+      const ap = w.dict.lookup(PDFLib.PDFName.of('AP'));
+      const n = ap && ap.lookup ? ap.lookup(PDFLib.PDFName.of('N')) : null;
+      if (!n || !n.getContents) return;
+      let bytes;
+      try { bytes = PDFLib.decodePDFRawStream(n).decode(); } catch (e) { bytes = n.getContents(); }
+      const txt = Array.from(bytes).map((c) => String.fromCharCode(c)).join('');
+      const bloque = txt.match(/BT[\s\S]*?ET/g) || [];
+      bloque.forEach((b) => {
+        (b.match(/\((?:\\.|[^\\)])*\)\s*Tj/g) || []).forEach((m) => out.push(m.replace(/\)\s*Tj$/, '').slice(1).replace(/\\([()\\])/g, '$1').replace(/\\r|\\n/g, ' ')));
+        (b.match(/<[0-9A-Fa-f\s]+>\s*Tj/g) || []).forEach((m) => { const h = m.replace(/>\s*Tj$/, '').slice(1).replace(/\s+/g, ''); let r = ''; for (let k = 0; k + 1 < h.length; k += 2) r += String.fromCharCode(parseInt(h.substr(k, 2), 16)); out.push(r); });
+        (b.match(/\[[^\]]*\]\s*TJ/g) || []).forEach((m) => out.push((m.match(/\((?:\\.|[^\\)])*\)/g) || []).map((x) => x.slice(1, -1).replace(/\\([()\\])/g, '$1')).join('')));
+      });
+    });
+    return out.join(' ').trim();
+  } catch (e) { return ''; }
+}
+/** Lee las casillas del PDF. Con `info` (objeto) deja un diagnóstico: { casillas, conTexto, paginas, cifrado }. */
+async function leerCamposPdf(PDFLib, bytes, info) {
+  const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
   const salida = [];
-  doc.getForm().getFields().forEach((f) => {
+  const campos = doc.getForm().getFields();
+  campos.forEach((f) => {
     let v = '';
     try {
       if (f instanceof PDFLib.PDFCheckBox) v = f.isChecked() ? 'Sí' : '';
@@ -10,9 +54,22 @@ async function leerCamposPdf(PDFLib, bytes) {
       else if (f instanceof PDFLib.PDFDropdown || f instanceof PDFLib.PDFOptionList) v = (f.getSelected() || []).join(', ');
       else if (f instanceof PDFLib.PDFRadioGroup) v = f.getSelected() || '';
     } catch (e) { /* una casilla ilegible se ignora */ }
+    if (!String(v).trim() && !(f instanceof PDFLib.PDFCheckBox) && !(f instanceof PDFLib.PDFRadioGroup)) v = valorCrudoPdf_(PDFLib, f);
+    if (!String(v).trim() && f instanceof PDFLib.PDFTextField) v = valorDeApariencia_(PDFLib, f);
     salida.push({ n: f.getName(), v: String(v) });
   });
+  if (info) {
+    info.casillas = campos.length;
+    info.conTexto = salida.filter((x) => String(x.v).trim() && !/^seleccione$/i.test(String(x.v).trim())).length;
+    info.paginas = doc.getPageCount();
+    info.cifrado = !!doc.isEncrypted;
+  }
   return salida;
+}
+/** Mensaje claro según lo que trae el PDF (para no adivinar). */
+function mensajePdfSinDatos(info) {
+  if (!info || !info.casillas) return 'Ese PDF ya no tiene casillas para llenar: parece una foto, un escaneo o un PDF «aplanado» (por ejemplo, impreso a PDF o guardado desde WhatsApp o un visor). No puedo leer sus respuestas. Captura las respuestas a mano (abre el PDF con «Ver el PDF» para copiarlas) o pídele al cliente el archivo original sin imprimir.';
+  return 'Ese PDF sí es el formulario (' + info.casillas + ' casillas), pero ninguna trae respuestas escritas: puede ser el formulario vacío, o el visor donde se llenó no guardó las respuestas dentro del archivo. Pídele al cliente que lo llene y lo guarde de nuevo (con Adobe Acrobat Reader o Chrome) o captura las respuestas a mano (abre el PDF con «Ver el PDF»).';
 }
 
 // ---------- Pantalla de la app (solo en el navegador) ----------
@@ -55,8 +112,16 @@ async function subirFormularioOriginal_(io) {
         paso('1/3 Abriendo el PDF…');
         const bytes = new Uint8Array(await f.arrayBuffer());
         const lib = await conLimite(cargarPdfLib(), 30000, 'No pude cargar el lector de PDF en 30 segundos. Revisa tu internet y vuelve a intentar.');
-        const campos = await conLimite(leerCamposPdf(lib, bytes), 30000, 'El PDF tardó demasiado en leerse.');
-        if (!campos.some((x) => String(x.v).trim())) throw new Error('Ese PDF no trae datos escritos en sus casillas (¿es una foto o un escaneo?). Por ahora solo leo el formulario llenado en la computadora; si es un escaneo, captura las respuestas a mano.');
+        const info = {};
+        const campos = await conLimite(leerCamposPdf(lib, bytes, info), 30000, 'El PDF tardó demasiado en leerse.');
+        console.log('[formulario original] diagnóstico', JSON.stringify(info));
+        if (!info.conTexto) {
+          const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+          est.innerHTML = '';
+          const sp = document.createElement('span'); sp.textContent = 'No se pudo: ' + mensajePdfSinDatos(info) + ' ';
+          const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Ver el PDF';
+          est.append(sp, a); est.style.color = 'var(--rojo)'; e.target.disabled = false; e.target.value = ''; return;
+        }
         paso('2/3 Buscando cada respuesta en el servidor (puede tardar hasta un minuto)…');
         const prop = await conLimite(io.lee(campos), 120000, 'El servidor no respondió en 2 minutos. No se guardó nada.');
         paso('3/3 Listo.');
@@ -107,4 +172,4 @@ async function subirFormularioOriginal_(io) {
     return true;
   } catch (err) { console.error('[formulario original]', err); toast(err.message, 'error'); return false; }
 }
-if (typeof module !== 'undefined') module.exports = { leerCamposPdf };
+if (typeof module !== 'undefined') module.exports = { leerCamposPdf, mensajePdfSinDatos };
