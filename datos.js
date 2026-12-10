@@ -225,7 +225,8 @@ const DatosGoogle = (() => {
     async cerrarSesiones() { await api('cerrarSesiones'); token = ''; localStorage.removeItem('tfms-token'); olvidarTodo(); },
     async salir() { try { await api('salir'); } catch (e) { /* igual se cierra aquí */ } token = ''; localStorage.removeItem('tfms-token'); olvidarTodo(); },
     async sesion() { const c = await asegurar(); return { usuario: c.usuario }; },
-    async refrescar() { await asegurar(true); },
+    // Si ya había una carga en camino (empezó antes del cambio), se espera y se vuelve a pedir: así no se queda con datos viejos.
+    async refrescar() { if (refrescando) { try { await refrescando; } catch (e) { /* se pide de nuevo */ } } await pedirTodo(false); },
     async listar(col) { return copiaProfunda((await asegurar())[col] || []); },
     async obtener(col, id) { const x = ((await asegurar())[col] || []).find((o) => o.id === id); return x ? copiaProfunda(x) : null; },
     async guardar(col, obj, descripcion) {

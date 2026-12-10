@@ -1621,7 +1621,8 @@ async function vistaFicha(token, ajustes) {
     const r = await corregirNombreFicha(f.nombre);
     if (!r) return;
     try { await Datos.refrescar(); } catch (_) {}
-    if (porNombre) location.hash = '#ficha/n:' + encodeURIComponent(r.nombre); else render();
+    const destino = '#ficha/n:' + encodeURIComponent(r.nombre || '');
+    if (porNombre && r.nombre && location.hash !== destino) location.hash = destino; else render();
   });
   $('#fi-link')?.addEventListener('click', () => copiarTexto(f.formulario, 'Link copiado'));
   const lPerfil = () => (perfil && perfilDe === f.nombre ? perfil : pidePerfil(f.nombre));
