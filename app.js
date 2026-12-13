@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-40';
+const VERSION_APP = 'tfms-app-41';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -306,6 +306,19 @@ function avisoRespaldo(aj) {
   return `<section class="tarjeta" style="border:2px solid #c0392b;margin-bottom:12px"><div class="tarjeta-cab"><h2>⚠️ El respaldo diario no se hizo</h2></div><p style="padding:0 16px 14px">${r.ok === false ? 'Falló: ' + h(String(r.error || '').slice(0, 160)) : 'El último respaldo fue hace ' + Math.round(edad) + ' horas.'} Avisa a quien administra la app.</p></section>`;
 }
 
+// Alertas de la subida de documentos y del formulario (solo Roxana e Iván): archivos atascados, Drive sin permiso o sin espacio, fallos del navegador de clientes.
+function avisoSalud(aj) {
+  if (!aj || !esAdmin(aj.rol)) return '';
+  const val = (x) => { try { return typeof x === 'string' ? JSON.parse(x) : x; } catch (e) { return null; } };
+  const d = val(aj.alertaDocumentos), dr = val(aj.alertaDrive), er = val(aj.alertaErrores), partes = [];
+  if (dr && dr.error) partes.push(`<b>Drive:</b> ${h(String(dr.error))} Mientras tanto los archivos de los clientes se guardan y se pasan a Drive cuando vuelva.`);
+  if (d && d.atascados) partes.push(`<b>${d.atascados} archivo${d.atascados > 1 ? 's' : ''} de clientes no ${d.atascados > 1 ? 'han' : 'ha'} podido pasar a Drive</b> (se reintenta solo cada 6 horas).`);
+  if (d && d.storageMB > 600) partes.push(`Hay ${d.storageMB} MB de archivos esperando en Storage (el plan gratis llega a 1,000 MB).`);
+  if (er && er.total) partes.push(`<b>${er.total} fallo${er.total > 1 ? 's' : ''} en el formulario de clientes en las últimas 24 h.</b> Último: ${h(String((er.ultimos && er.ultimos[0] && er.ultimos[0].detalle) || ''))}`);
+  if (!partes.length) return '';
+  return `<section class="tarjeta" style="border:2px solid #c0392b;margin-bottom:12px"><div class="tarjeta-cab"><h2>⚠️ Revisa el formulario de clientes</h2></div><div style="padding:0 16px 14px">${partes.map((p) => `<p>${p}</p>`).join('')}</div></section>`;
+}
+
 // ---------- Rutas ----------
 const rutas = {
   inicio: vistaInicio, prospectos: vistaProspectos, persona: vistaPersona,
@@ -366,7 +379,7 @@ async function vistaInicio(_, ajustes) {
   const total = personas.length || 1;
 
   main().innerHTML = `
-    ${avisoRespaldo(ajustes)}
+    ${avisoRespaldo(ajustes)}${avisoSalud(ajustes)}
     <div class="pagina-cab">
       <div><h1>${saludo}</h1><p>${new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })} · ${pendientes.length ? `tienes <b>${pendientes.length}</b> seguimiento${pendientes.length > 1 ? 's' : ''} pendiente${pendientes.length > 1 ? 's' : ''}` : 'todo al día'}</p></div>
       <div class="acciones"><button class="boton" id="del-chatbot">${ic('chat')} Del chatbot</button><a class="boton" href="#persona/nuevo">${ic('mas')} Nuevo prospecto</a></div>
