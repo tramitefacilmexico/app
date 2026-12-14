@@ -333,6 +333,7 @@ async function vistaCaso(id, ajustes) {
   const yo = quienSoy(ajustes);
   c.datos = c.datos || {}; c.pila = c.pila || []; c.bitacora = c.bitacora || [];
   let sucio = false;
+  let perfilId = null;
 
   const pinta = (resaltar) => {
     const p = pasoDe(c); const abierto = c.estado === 'Abierto';
@@ -353,6 +354,7 @@ async function vistaCaso(id, ajustes) {
         <div class="acciones"><a class="boton fantasma" href="#casos">${ic('atras')} Casos</a>
           ${telDeCaso(c) ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(telDeCaso(c))}">${ic('chat')} WhatsApp${contactoDe(c.cliente) ? ' del contacto' : ''}</a>` : ''}</div>
       </div>
+      <div id="caso-id"></div>
       <div class="columnas">
         <div class="pila">
           ${abierto ? `<section class="tarjeta paso-actual">
@@ -425,6 +427,8 @@ async function vistaCaso(id, ajustes) {
         </div>
       </div>`;
     conectar();
+    // «ID / correo» como en Fichas (misma barra y misma ruta de guardado); el perfil se pide una sola vez.
+    barraIdCorreo($('#caso-id'), c.cliente, () => (perfilId || (perfilId = Datos.operacion('opPerfil', c.cliente))));
   };
 
   const anotar = (que) => c.bitacora.push({ fecha: new Date().toISOString(), quien: yo, que });

@@ -114,6 +114,23 @@ async function guardaTramite(persona, campo, valor) {
   if (x.error) throw new Error(x.error);
   if (x.conflicto) { const e = new Error(`${x.quien || 'Alguien más'} ya lo había cambiado${x.actual ? ` a «${x.actual}»` : ''}. No se guardó.`); e.actual = x.actual || ''; throw e; }
 }
+/** Barra «ID / correo» (la misma en Fichas, respuestas de formulario y detalle del caso). `getPerfil` devuelve la promesa de opPerfil(nombre). */
+async function barraIdCorreo(bar, nombre, getPerfil) {
+  if (!bar) return;
+  try {
+    const p = await getPerfil();
+    if (!p.tramites.length) { bar.innerHTML = ''; return; }
+    bar.innerHTML = `<section class="tarjeta" style="padding:.6rem 1rem;margin-bottom:.7rem">${p.tramites.map((t, i) => `<label style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.2rem 0"><b class="chico" style="min-width:9rem">ID / correo${p.tramites.length > 1 ? ' · ' + h(t.pais || 'Sin país') : ''}</b><input type="text" data-fh="${i}" value="${h(t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo" autocomplete="off" style="flex:1;min-width:11rem"></label>`).join('')}</section>`;
+    $$('[data-fh]', bar).forEach((el) => el.addEventListener('blur', async () => {
+      const t = p.tramites[el.dataset.fh]; const valor = el.value.trim(); const antes = t.id || '';
+      if (valor === antes) return;
+      el.disabled = true;
+      try { await guardaTramite({ fila: t.fila, nombre, pais: t.pais, antes }, 'id', valor); t.id = valor; toast('Guardado'); }
+      catch (e) { errorOp(e); if ('actual' in e) t.id = e.actual; el.value = t.id || ''; }
+      finally { el.disabled = false; }
+    }));
+  } catch (e) { bar.innerHTML = ''; }
+}
 /** Grupo visible y consistente en todas las pantallas: «👥 Grupo M1234», con el mismo color para el mismo grupo. */
 const chipGrupo = (cod) => { if (!cod) return ''; const c = String(cod); let n = 0; for (let i = 0; i < c.length; i++) n = (n * 31 + c.charCodeAt(i)) % 360; return `<span class="chip-grupo" style="--gh:${n}" title="Grupo ${h(c)}: las personas con este código van juntas">👥 ${/^[MS]\d{3,8}$/i.test(c) ? 'Grupo ' : ''}${h(c)}</span>`; };
 /** Buscar por grupo en Fichas y Casos: pregunta a Trámites (misma búsqueda por código o nombre de grupo) y devuelve los nombres (sin acentos) de quienes lo tienen. */
@@ -1666,22 +1683,7 @@ async function vistaFicha(token, ajustes) {
   const lPerfil = () => (perfil && perfilDe === f.nombre ? perfil : pidePerfil(f.nombre));
   const c = $('#fi-c');
   /** «ID / correo» siempre a la vista: mismo dato y misma ruta de guardado (opTramitesGuardaLote) que en Trámites. */
-  const pintaId = async () => {
-    const bar = $('#fi-id');
-    try {
-      const p = await lPerfil();
-      if (!p.tramites.length) { bar.innerHTML = ''; return; }
-      bar.innerHTML = `<section class="tarjeta" style="padding:.6rem 1rem;margin-bottom:.7rem">${p.tramites.map((t, i) => `<label style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.2rem 0"><b class="chico" style="min-width:9rem">ID / correo${p.tramites.length > 1 ? ' · ' + h(t.pais || 'Sin país') : ''}</b><input type="text" data-fh="${i}" value="${h(t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo" autocomplete="off" style="flex:1;min-width:11rem"></label>`).join('')}</section>`;
-      $$('[data-fh]', bar).forEach((el) => el.addEventListener('blur', async () => {
-        const t = p.tramites[el.dataset.fh]; const valor = el.value.trim(); const antes = t.id || '';
-        if (valor === antes) return;
-        el.disabled = true;
-        try { await guardaTramite({ fila: t.fila, nombre: f.nombre, pais: t.pais, antes }, 'id', valor); t.id = valor; toast('Guardado'); }
-        catch (e) { errorOp(e); if ('actual' in e) t.id = e.actual; el.value = t.id || ''; }
-        finally { el.disabled = false; }
-      }));
-    } catch (e) { bar.innerHTML = ''; }
-  };
+  const pintaId = () => barraIdCorreo($('#fi-id'), f.nombre, lPerfil);
   const tabs = {
     resp: async () => {
       /** «Notas adicionales» es texto libre: se muestra como texto simple (sin número de pregunta, sin botones de copiar). */
