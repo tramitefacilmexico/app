@@ -128,7 +128,7 @@ async function barraIdCorreo(bar, nombre, getPerfil, opts) {
     const etiqueta = ({ t, n, de, aqui }) => {
       const base = 'ID / correo' + (tot > 1 ? ' · ' + h(t.pais || 'Sin país') : '');
       if (de < 2) return `<b class="chico" style="min-width:9rem">${base}${aqui && tot > 1 ? ' <span class="pildora mio">este caso</span>' : ''}</b>`;
-      const det = [n === 1 ? 'más reciente' : n + '.º más reciente', t.estatus, t.grupo, t.fila ? 'fila ' + t.fila : ''].filter(Boolean).map(h).join(' · ');
+      const det = [t.fecha ? 'creado ' + t.fecha : n === 1 ? 'más reciente' : n + '.º más reciente', t.estatus, t.grupo].filter(Boolean).map(h).join(' · ');
       return `<span style="min-width:9rem"><b class="chico">${base} (${n} de ${de})</b>${aqui ? ' <span class="pildora mio">país del caso</span>' : ''}<br><small class="tenue">${det}</small></span>`;
     };
     bar.innerHTML = `<section class="tarjeta" style="padding:.6rem 1rem;margin-bottom:.7rem">${orden.map((o) => `<label style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.3rem 0">${etiqueta(o)}<input type="text" data-fh="${o.i}" value="${h(o.t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo${tot > 1 ? ' ' + h(o.t.pais || '') + (o.de > 1 ? ' ' + o.n + ' de ' + o.de : '') : ''}" autocomplete="off" style="flex:1;min-width:11rem"></label>`).join('')}</section>`;
