@@ -434,7 +434,12 @@ async function vistaCaso(id, ajustes) {
   const anotar = (que) => c.bitacora.push({ fecha: new Date().toISOString(), quien: yo, que });
   async function guardar(descripcion) {
     resumirCaso(c);
-    c = await Datos.guardar('casos', c, descripcion);
+    try { c = await Datos.guardar('casos', c, descripcion); }
+    catch (e) {
+      // Conflicto: Datos ya trajo lo último del servidor; se carga aquí también para que el siguiente intento no choque con la copia vieja.
+      if (e && e.codigo === 'conflicto') { const fresco = await Datos.obtener('casos', c.id); if (fresco) { c = fresco; c.datos = c.datos || {}; c.pila = c.pila || []; c.bitacora = c.bitacora || []; sucio = false; pinta(); throw new Error('Alguien más cambió este caso. Ya se cargó la última versión: revisa y vuelve a intentarlo.'); } }
+      throw e;
+    }
     c.datos = c.datos || {}; sucio = false;
   }
   function leerCampos() {
