@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-44';
+const VERSION_APP = 'tfms-app-45';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -480,7 +480,7 @@ const normal = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[�
 /** Búsqueda «en desorden» (la misma de Ctrl K, para todas las barras): cada palabra escrita debe aparecer, en cualquier orden,
  *  sin importar acentos ni mayúsculas y aunque sea solo un pedazo («per gar» encuentra «Garza Pérez»). Los números (WhatsApp, folios)
  *  también se comparan sin espacios, guiones ni «+52» cuando se escriben 4 dígitos o más. */
-const consultaBusca = (q) => { const n = normal(q).trim(); return { n, pals: n.split(/\s+/).filter(Boolean), dig: n.replace(/\D/g, '') }; };
+const consultaBusca = (q) => { const n = normal(q).trim(); return { n, pals: n.split(/\s+/).filter(Boolean), dig: /^[\d\s+\-().]+$/.test(n) ? n.replace(/\D/g, '') : '' }; }; // los dígitos sueltos solo cuentan si lo escrito es un número (si no, «M0071» encontraba «K0071»)
 /** ¿El texto cumple la búsqueda? `q` puede ser lo escrito o ya un `consultaBusca`; con `yaNormal` el texto ya viene normalizado. */
 const coincide = (texto, q, yaNormal) => {
   const c = typeof q === 'string' ? consultaBusca(q) : q;
