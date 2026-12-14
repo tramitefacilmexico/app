@@ -126,10 +126,10 @@ async function barraIdCorreo(bar, nombre, getPerfil, opts) {
     const lugar = {}; const orden = p.tramites.map((t, i) => { const k = t.pais || ''; lugar[k] = (lugar[k] || 0) + 1; return { t, i, n: lugar[k], de: cuenta[k], aqui: !!pf && paisParecido(t.pais, pf) }; });
     orden.sort((x, y) => (y.aqui - x.aqui));
     const etiqueta = ({ t, n, de, aqui }) => {
-      const base = 'ID / correo' + (tot > 1 ? ' · ' + h(t.pais || 'Sin país') : '');
-      if (de < 2) return `<b class="chico" style="min-width:9rem">${base}${aqui && tot > 1 ? ' <span class="pildora mio">este caso</span>' : ''}</b>`;
-      const det = [t.fecha ? 'creado ' + t.fecha : t.pagado ? 'pagado ' + t.pagado : n === 1 ? 'más reciente' : n + '.º más reciente', t.estatus, t.grupo].filter(Boolean).map(h).join(' · ');
-      return `<span style="min-width:9rem"><b class="chico">${base} (${n} de ${de})</b>${aqui ? ' <span class="pildora mio">país del caso</span>' : ''}<br><small class="tenue">${det}</small></span>`;
+      const base = 'ID / correo' + (t.pais || tot > 1 ? ' · ' + h(t.pais || 'Sin país') : '');
+      // Siempre dice de cuándo es el trámite: «creado» (por el link) o «pagado»; el lugar en la lista solo si hay varios del mismo país y no hay fecha.
+      const det = [t.fecha ? 'creado ' + t.fecha : t.pagado ? 'pagado ' + t.pagado : de > 1 ? (n === 1 ? 'más reciente' : n + '.º más reciente') : '', t.estatus, t.grupo].filter(Boolean).map(h).join(' · ');
+      return `<span style="min-width:9rem"><b class="chico">${base}${de > 1 ? ` (${n} de ${de})` : ''}</b>${aqui && tot > 1 ? ' <span class="pildora mio">' + (de > 1 ? 'país del caso' : 'este caso') + '</span>' : ''}${det ? `<br><small class="tenue">${det}</small>` : ''}</span>`;
     };
     bar.innerHTML = `<section class="tarjeta" style="padding:.6rem 1rem;margin-bottom:.7rem">${orden.map((o) => `<label style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.3rem 0">${etiqueta(o)}<input type="text" data-fh="${o.i}" value="${h(o.t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo${tot > 1 ? ' ' + h(o.t.pais || '') + (o.de > 1 ? ' ' + o.n + ' de ' + o.de : '') : ''}" autocomplete="off" style="flex:1;min-width:11rem"></label>`).join('')}</section>`;
     $$('[data-fh]', bar).forEach((el) => el.addEventListener('blur', async () => {
