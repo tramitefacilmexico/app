@@ -428,7 +428,7 @@ async function vistaCaso(id, ajustes) {
       </div>`;
     conectar();
     // «ID / correo» como en Fichas (misma barra y misma ruta de guardado); el perfil se pide una sola vez.
-    barraIdCorreo($('#caso-id'), c.cliente, () => (perfilId || (perfilId = Datos.operacion('opPerfil', c.cliente))));
+    barraIdCorreo($('#caso-id'), c.cliente, () => (perfilId || (perfilId = Datos.operacion('opPerfil', c.cliente))), { pais: c.tramite });
     pintaGrupo();
   };
 

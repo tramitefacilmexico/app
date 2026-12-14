@@ -115,12 +115,23 @@ async function guardaTramite(persona, campo, valor) {
   if (x.conflicto) { const e = new Error(`${x.quien || 'Alguien más'} ya lo había cambiado${x.actual ? ` a «${x.actual}»` : ''}. No se guardó.`); e.actual = x.actual || ''; throw e; }
 }
 /** Barra «ID / correo» (la misma en Fichas, respuestas de formulario y detalle del caso). `getPerfil` devuelve la promesa de opPerfil(nombre). */
-async function barraIdCorreo(bar, nombre, getPerfil) {
+async function barraIdCorreo(bar, nombre, getPerfil, opts) {
   if (!bar) return;
   try {
     const p = await getPerfil();
     if (!p.tramites.length) { bar.innerHTML = ''; return; }
-    bar.innerHTML = `<section class="tarjeta" style="padding:.6rem 1rem;margin-bottom:.7rem">${p.tramites.map((t, i) => `<label style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.2rem 0"><b class="chico" style="min-width:9rem">ID / correo${p.tramites.length > 1 ? ' · ' + h(t.pais || 'Sin país') : ''}</b><input type="text" data-fh="${i}" value="${h(t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo" autocomplete="off" style="flex:1;min-width:11rem"></label>`).join('')}</section>`;
+    const tot = p.tramites.length, pf = (opts && opts.pais) || '';
+    // Varios trámites del mismo país: cada renglón dice cuál es (el más reciente va primero en p.tramites), con estatus, grupo y fila. Los del país del caso abierto van arriba.
+    const cuenta = {}; p.tramites.forEach((t) => { cuenta[t.pais || ''] = (cuenta[t.pais || ''] || 0) + 1; });
+    const lugar = {}; const orden = p.tramites.map((t, i) => { const k = t.pais || ''; lugar[k] = (lugar[k] || 0) + 1; return { t, i, n: lugar[k], de: cuenta[k], aqui: !!pf && paisParecido(t.pais, pf) }; });
+    orden.sort((x, y) => (y.aqui - x.aqui));
+    const etiqueta = ({ t, n, de, aqui }) => {
+      const base = 'ID / correo' + (tot > 1 ? ' · ' + h(t.pais || 'Sin país') : '');
+      if (de < 2) return `<b class="chico" style="min-width:9rem">${base}${aqui && tot > 1 ? ' <span class="pildora mio">este caso</span>' : ''}</b>`;
+      const det = [n === 1 ? 'más reciente' : n + '.º más reciente', t.estatus, t.grupo, t.fila ? 'fila ' + t.fila : ''].filter(Boolean).map(h).join(' · ');
+      return `<span style="min-width:9rem"><b class="chico">${base} (${n} de ${de})</b>${aqui ? ' <span class="pildora mio">país del caso</span>' : ''}<br><small class="tenue">${det}</small></span>`;
+    };
+    bar.innerHTML = `<section class="tarjeta" style="padding:.6rem 1rem;margin-bottom:.7rem">${orden.map((o) => `<label style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.3rem 0">${etiqueta(o)}<input type="text" data-fh="${o.i}" value="${h(o.t.id || '')}" maxlength="200" placeholder="ID o correo" aria-label="ID / correo${tot > 1 ? ' ' + h(o.t.pais || '') + (o.de > 1 ? ' ' + o.n + ' de ' + o.de : '') : ''}" autocomplete="off" style="flex:1;min-width:11rem"></label>`).join('')}</section>`;
     $$('[data-fh]', bar).forEach((el) => el.addEventListener('blur', async () => {
       const t = p.tramites[el.dataset.fh]; const valor = el.value.trim(); const antes = t.id || '';
       if (valor === antes) return;
