@@ -429,6 +429,34 @@ async function vistaCaso(id, ajustes) {
     conectar();
     // «ID / correo» como en Fichas (misma barra y misma ruta de guardado); el perfil se pide una sola vez.
     barraIdCorreo($('#caso-id'), c.cliente, () => (perfilId || (perfilId = Datos.operacion('opPerfil', c.cliente))));
+    pintaGrupo();
+  };
+
+  // «Ir al grupo»: si la persona del caso tiene código de grupo en Trámites, un botón lleva a Casos con ese grupo buscado (los casos de todos los del grupo). Sin grupo, no sale.
+  let grupoCaso = null, grupoPedido = false;
+  const pintaGrupo = () => {
+    const ac = $('.pagina-cab .acciones'); if (!ac) return;
+    const viejo = $('#ir-grupo'); if (viejo) viejo.remove();
+    if (!grupoCaso) return;
+    const b = document.createElement('button'); b.className = 'boton'; b.id = 'ir-grupo'; b.type = 'button';
+    b.title = 'Ver los casos de todos los del grupo ' + grupoCaso;
+    b.innerHTML = `${ic('personas')} Ir al grupo ${h(grupoCaso)}`;
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      ui.casoTexto = grupoCaso; ui.casoFiltro = 'Todos'; ui.casoTramite = ''; ui.casoGrupo = null;
+      try { const n = await nombresPorGrupo(grupoCaso); if (n.size) ui.casoGrupo = n; } catch (e) { /* queda la búsqueda por texto */ }
+      location.hash = '#casos';
+    });
+    ac.insertBefore(b, ac.children[1] || null);
+  };
+  const buscaGrupo = async () => {
+    if (grupoPedido) return; grupoPedido = true;
+    try {
+      const nom = String(c.cliente || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim(); if (!nom) return;
+      const z = await Datos.operacion('opTramites', { q: nom, pais: '', estatus: '', pagina: 1 });
+      const fila = (z.filas || []).find((x) => x.grupo && normal(String(x.nombre || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim()) === normal(nom));
+      if (fila) { grupoCaso = String(fila.grupo); pintaGrupo(); }
+    } catch (e) { /* sin conexión: simplemente no sale el botón */ }
   };
 
   const anotar = (que) => c.bitacora.push({ fecha: new Date().toISOString(), quien: yo, que });
@@ -511,6 +539,7 @@ async function vistaCaso(id, ajustes) {
     });
   }
   pinta();
+  buscaGrupo();
 }
 
 // ---------- Pasos por trámite (flujos) ----------
