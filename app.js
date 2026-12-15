@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-53';
+const VERSION_APP = 'tfms-app-54';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -270,6 +270,7 @@ function titulo(...migas) {
   document.title = `${migas[migas.length - 1][0]} · Trámite Fácil México`;
 }
 async function pintarMarco(seccion, ajustes) {
+  document.body.dataset.rol = (ajustes && ajustes.rol) || '';
   if (typeof Avisos !== 'undefined') Avisos.campana();
   const personas = await Datos.listar('personas');
   const pend = personas.filter((p) => p.siguiente && p.siguiente <= hoyISO() && !CERRADOS_CRM.includes(p.estado)).length;
