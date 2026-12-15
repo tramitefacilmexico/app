@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-51';
+const VERSION_APP = 'tfms-app-52';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -378,16 +378,18 @@ async function vistaInicio(_, ajustes) {
   const hora = new Date().getHours();
   const saludo = hora < 12 ? 'Buenos días' : hora < 19 ? 'Buenas tardes' : 'Buenas noches';
   const total = personas.length || 1;
+  const casosAtras = casos.filter((c) => c.estado === 'Abierto' && atrasado(c)).length;
 
   main().innerHTML = `
     ${avisoRespaldo(ajustes)}${avisoSalud(ajustes)}
     <div class="pagina-cab">
-      <div><h1>${saludo}</h1><p>${new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })} · ${pendientes.length ? `tienes <b>${pendientes.length}</b> seguimiento${pendientes.length > 1 ? 's' : ''} pendiente${pendientes.length > 1 ? 's' : ''}` : 'todo al día'}</p></div>
+      <div><h1>${saludo}</h1><p>${new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })} · ${pendientes.length || casosAtras ? [pendientes.length ? `<b>${pendientes.length}</b> seguimiento${pendientes.length > 1 ? 's' : ''} pendiente${pendientes.length > 1 ? 's' : ''}` : '', casosAtras ? `<b>${casosAtras}</b> caso${casosAtras > 1 ? 's' : ''} atrasado${casosAtras > 1 ? 's' : ''}` : ''].filter(Boolean).join(' y ').replace(/^/, 'tienes ') : 'todo al día'}</p></div>
       <div class="acciones"><button class="boton" id="del-chatbot">${ic('chat')} Del chatbot</button><a class="boton" href="#persona/nuevo">${ic('mas')} Nuevo prospecto</a></div>
     </div>
     <div class="kpis">
       <a class="tarjeta kpi" href="#prospectos"><span class="kpi-icono tono-lila">${ic('personas')}</span><b>${personas.filter((p) => p.estado === 'Prospecto').length}</b><span>En «Prospecto»</span></a>
-      <a class="tarjeta kpi" href="#prospectos"><span class="kpi-icono ${pendientes.length ? 'tono-rojo' : 'tono-exito'}">${ic('reloj')}</span><b>${pendientes.length}</b><span>Seguimientos para hoy o atrasados</span></a>
+      <a class="tarjeta kpi" href="#prospectos"><span class="kpi-icono ${pendientes.length ? 'tono-rojo' : 'tono-exito'}">${ic('reloj')}</span><b>${pendientes.length}</b><span>Seguimientos de prospectos para hoy o atrasados</span></a>
+      <a class="tarjeta kpi" href="#casos"><span class="kpi-icono ${casosAtras ? 'tono-rojo' : 'tono-exito'}">${ic('reloj')}</span><b>${casosAtras}</b><span>Casos atrasados</span></a>
       <a class="tarjeta kpi" href="#cotizaciones"><span class="kpi-icono tono-info">${ic('enviar')}</span><b>${dinero(enviadas.reduce((s, c) => s + totales(c).total, 0)).replace(' MXN', '')}</b><span>${enviadas.length} cotizaci${enviadas.length === 1 ? 'ón enviada' : 'ones enviadas'}</span></a>
       <a class="tarjeta kpi" href="#cotizaciones"><span class="kpi-icono tono-exito">${ic('dinero')}</span><b>${dinero(pagadasMes.reduce((s, c) => s + totales(c).total, 0)).replace(' MXN', '')}</b><span>Cobrado este mes${aceptadas.length ? ` · ${aceptadas.length} por cobrar` : ''}</span></a>
     </div>

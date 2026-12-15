@@ -107,7 +107,7 @@ main { padding: 1.8rem 2rem 4rem; max-width: 1280px; width: 100%; margin: 0 auto
 .pegajoso { position: sticky; top: 84px; }
 
 /* ---------- KPIs ---------- */
-.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.2rem; }
+.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.2rem; }
 .kpi { display: flex; flex-direction: column; gap: .7rem; padding: 1.05rem 1.15rem; color: var(--texto); transition: transform .15s, box-shadow .15s; }
 .kpi:hover { transform: translateY(-2px); box-shadow: var(--sombra-2); }
 .kpi-icono { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; }
