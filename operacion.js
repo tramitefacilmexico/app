@@ -255,7 +255,7 @@ async function vistaLinks(_, ajustes) {
           p.carpeta ? `su carpeta de Drive con ${p.archivos} archivo(s) (va a la papelera de Drive; se recupera durante 30 días)` : '(no tiene carpeta de Drive)'];
         if (p.filaTramites) lineas.push('su fila en Trámites' + (p.tramitesConDatos ? ', CON sus pagos y notas' : ''));
         if (p.avance) lineas.push(`un formulario A MEDIAS${p.avance.nombre ? ` (con datos de «${p.avance.nombre}»)` : ''}: se pierde lo que ya escribieron`);
-        if (p.casoPanel) lineas.push(`su caso del panel de China integral (${p.pedido}), con su historial y sus eventos del calendario`);
+        if (p.casoPanel) lineas.push(`su caso del panel de China integral (${p.pedido}), con su historial`);
         if (p.casosTableros && p.casosTableros.length) lineas.push(`sus casos: ${p.casosTableros.join(', ')}, con su historial`);
         const nota = (p.panelCompartido ? `El caso del panel ${p.pedido} se queda porque otras personas del mismo pedido siguen en el sistema.\n` : '')
           + (p.esPrueba ? '' : '⚠ NO parece una prueba: el nombre no empieza con «Prueba». Verifica que sea la persona correcta.\n') + 'Lo de las hojas NO se puede deshacer; solo la carpeta de Drive se recupera.';
@@ -1232,7 +1232,7 @@ function segundoToque(b, textoConf, textoNormal, ms = 4000) {
 async function vistaChina(_, ajustes) {
   titulo(['China integral']);
   main().innerHTML = `
-    <div class="pagina-cab"><div><h1>China integral</h1><p>Los casos de China integral: cada paso, sus datos, el link del formulario y las guías de envia.com.</p></div>
+    <div class="pagina-cab"><div><h1>China integral</h1><p>Los casos de China integral: cada paso, sus datos y el link del formulario.</p></div>
       <div class="acciones"><button class="boton" id="ch-act">${ic('renovar')} Actualizar</button><button class="boton primario" id="ch-nuevo">${ic('mas')} Nuevo caso</button></div></div>
     <div id="ch-form"></div>
     <div class="herramientas"><div class="segmentos" id="ch-f"></div><div class="campo-busqueda">${ic('buscar')}<input id="ch-q" type="search" placeholder="Nombre, pedido o teléfono" value="${h(uiOp.chQ)}"></div></div>
@@ -1312,7 +1312,6 @@ async function vistaChina(_, ajustes) {
       if (x.sig) det.insertAdjacentHTML('beforeend', `<p class="tenue chico" style="margin:0 0 .6rem">Después de este paso sigue: ${h(x.sig)}</p>`);
       const req = (D.porPaso[x.paso] || []).filter((k) => (k === 'mens' ? x.datos.entrega === 'Mensajería' : k === 'faltante' ? (x.paso === '3_revisa' && x.datos.docsOk === 'No') || (x.paso === '2_form' && !!x.datos.faltante) : true));
       if (req.length) { const cr = document.createElement('div'); cr.className = 'rejilla'; cr.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.6rem'; req.forEach((k) => cr.appendChild(campo(x, k))); det.appendChild(cr); }
-      if (x.paso === '9_guia' || x.paso === '18a_guia_regreso') det.appendChild(bloqueGuia(x));
     }
     const otros = Object.keys(D.campos).filter((k) => !(D.porPaso[x.paso] || []).includes(k) && k !== 'faltante');
     const dt = document.createElement('details'); dt.style.margin = '.7rem 0';
@@ -1348,34 +1347,6 @@ async function vistaChina(_, ajustes) {
     });
     acc.appendChild(hb); det.appendChild(acc); det.appendChild(hl);
     return det;
-  };
-  // Guía con envia.com: 1) ver tarifas (no cobra) 2) elegir 3) generar (descuenta del saldo de envia.com; se confirma con el precio).
-  const bloqueGuia = (x) => {
-    const tipo = x.paso === '9_guia' ? 'ida' : 'regreso', ya = x.datos[tipo === 'ida' ? 'guia' : 'guiaReg'];
-    const m = (x.datos.notas || '').match(new RegExp('Etiqueta guía de ' + tipo + ' \\([^)]*\\): (\\S+)'));
-    const b = document.createElement('section'); b.className = 'tarjeta'; b.style.cssText = 'padding:.8rem 1rem;margin-top:.7rem;background:var(--superficie-2)';
-    b.innerHTML = `<b>Guía de ${tipo} con envia.com</b>
-      <p class="tenue chico" style="margin:.3rem 0">${ya ? `Ya hay una guía anotada: ${h(ya)}. Si generas otra, se cobra otra vez.` : 'Si prefieres otra paquetería, también puedes escribir la guía a mano en los datos. Primero revisa que el domicilio del cliente esté completo (en «Otros datos»).'}</p>
-      ${ya && m ? `<a class="boton chico" href="${h(urlSegura(m[1]))}" target="_blank" rel="noopener">Abrir la etiqueta (PDF)</a>` : ''}
-      <div class="acciones" style="margin-top:.5rem"><button class="boton primario chico" data-tar>${ya ? 'Ver tarifas para otra guía' : 'Ver tarifas'}</button></div><div data-ops style="margin-top:.5rem"></div>`;
-    const bt = $('[data-tar]', b), ops = $('[data-ops]', b);
-    bt.addEventListener('click', async () => {
-      bt.disabled = true; bt.textContent = 'Consultando tarifas…'; ops.innerHTML = '';
-      let r;
-      try { r = await panel('panelCotiza', x.pedido); } catch (e) { errorOp(e); bt.disabled = false; bt.textContent = 'Ver tarifas'; return; }
-      bt.disabled = false; bt.textContent = 'Ver tarifas de nuevo';
-      ops.innerHTML = `${r.prueba ? '<p><span class="pildora">CUENTA DE PRUEBAS: no se cobra</span></p>' : ''}<p class="tenue chico" style="margin:0 0 .3rem">Tarifas, de la más barata. Elige una:</p>
-        <div class="acciones" style="flex-wrap:wrap">${r.opciones.map((o, i) => `<button class="boton chico" data-op="${i}">${h(o.etiqueta)}</button>`).join('')}</div>`;
-      $$('[data-op]', ops).forEach((ob) => ob.addEventListener('click', async () => {
-        const i = +ob.dataset.op, o = r.opciones[i];
-        const ok = await confirmarLista({ titulo: `Generar la guía de ${tipo}`, lineas: [o.etiqueta, `Pedido ${x.pedido} · ${x.cliente}`], nota: r.prueba ? 'Cuenta de pruebas: no se cobra.' : `Se cobra $${Number(o.precio).toFixed(2)} de tu saldo de envia.com.${ya ? ' Ya hay una guía anotada: esta sería otra.' : ''}`, boton: r.prueba ? 'Generar guía' : `Generar y cobrar $${Number(o.precio).toFixed(2)}`, peligro: !r.prueba });
-        if (!ok) return;
-        $$('[data-op]', ops).forEach((q) => { q.disabled = true; }); ob.textContent = 'Generando la guía…';
-        try { const z = await panel('panelGenera', x.pedido, i, o.carrier, o.service, !!ya); Object.assign(x, z.caso); toast('Guía generada: ' + z.guia); pinta(); }
-        catch (e) { errorOp(e); $$('[data-op]', ops).forEach((q) => { q.disabled = false; }); ob.textContent = o.etiqueta; }
-      }));
-    });
-    return b;
   };
   $('#ch-q').addEventListener('input', (e) => { uiOp.chQ = e.target.value; if (D) pinta(); });
   $('#ch-act').addEventListener('click', () => { toast('Actualizando…'); cargar(); });

@@ -83,7 +83,7 @@ const Avisos = (() => {
   // ---------- La campanita: lista de avisos dentro de la app ----------
   const E = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const linkOk = (u) => (/^https:\/\/[^\s"'<>]+$/i.test(String(u || '')) ? String(u) : '');
-  const ICONO = { cliente_envio: '📥', cliente_docs: '📎', cliente_corrige: '✏️', caso_avanza: '➡️', caso_retrocede: '↩️', solicitud_capturada: '✅', caso_atrasado: '⏰' };
+  const ICONO = { cliente_envio: '📥', cliente_docs: '📎', cliente_corrige: '✏️', caso_avanza: '➡️', caso_retrocede: '↩️', solicitud_capturada: '✅', caso_atrasado: '⏰', chat_nuevo: '💬', chat_asesor: '🙋', resumen_dia: '📋', logistica_china: '📦', sistema: '⚠️' };
   const cuando = (iso) => { const d = new Date(iso), seg = (Date.now() - d) / 1000; if (seg < 60) return 'ahora'; if (seg < 3600) return 'hace ' + Math.floor(seg / 60) + ' min'; if (seg < 86400) return 'hace ' + Math.floor(seg / 3600) + ' h'; return d.toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
   const completo = (iso) => new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
   let noLeidas = 0, iniciada = false, temporizador = 0;
@@ -102,6 +102,7 @@ const Avisos = (() => {
   /** El contenido de un aviso: lo mismo que decían los correos. */
   function detalleHtml(a) {
     const d = a.detalle || {}, t = a.tipo;
+    if (['chat_nuevo', 'chat_asesor', 'resumen_dia', 'logistica_china', 'sistema'].includes(t)) return `${d.texto ? `<p style="white-space:pre-wrap;margin:.2rem 0">${E(d.texto)}</p>` : ''}${(d.filas || []).length ? `<table style="width:100%;border-collapse:collapse">${d.filas.map((f) => `<tr><td style="padding:.3rem .6rem .3rem 0;border-top:1px solid var(--linea);vertical-align:top"><b>${E(f[0])}</b></td><td style="padding:.3rem 0;border-top:1px solid var(--linea)">${E(f[1])}</td></tr>`).join('')}</table>` : ''}${d.enlace && linkOk(d.enlace.url) ? `<div class="acciones" style="margin-top:.6rem"><a class="boton" target="_blank" rel="noopener" href="${E(linkOk(d.enlace.url))}">${E(d.enlace.texto || 'Abrir')}</a></div>` : ''}`;
     if (t === 'cliente_envio') return `<table>${fila('Persona', `<b>${E(d.nombre)}</b>`)}${fila('Trámite', E(d.paisTxt))}${fila('Pedido o grupo', E(d.pedido))}${fila('Documentos', (d.faltan || []).length ? `<b style="color:var(--peligro,#b3261e)">Faltan:</b>${lis(d.faltan)}` : '<b style="color:var(--exito,#2f7a1f)">Completos</b>')}</table>${enlaces(d)}`;
     if (t === 'cliente_docs') return `<table>${fila('Persona', `<b>${E(d.nombre)}</b>`)}${fila('Trámite', E(d.paisTxt))}${(d.archivos || []).length ? fila('Subió', lis(d.archivos)) : ''}${fila('Otros documentos (lo que escribió)', E(d.otros))}${fila('Aún faltan', (d.faltan || []).length ? lis(d.faltan) : '<span style="color:var(--exito,#2f7a1f)">ninguno, ya están todos</span>')}</table>${enlaces(d)}`;
     if (t === 'cliente_corrige') {
