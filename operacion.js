@@ -30,7 +30,7 @@ function pedirValor({ titulo, texto = '', etiqueta, valor = '', opciones = null,
   (d, cerrar) => { const f = $('#dlg-f', d); f.v.focus(); f.addEventListener('submit', (e) => { e.preventDefault(); cerrar(f.v.value.trim()); }); });
 }
 /**
- * Lectura de Operación «mostrar lo guardado y actualizar detrás»: si este aparato ya tiene una copia, pinta con ella al momento
+ * Lectura de Operación «mostrar lo guardado y actualizar detrás»: si este dispositivo ya tiene una copia, pinta con ella al momento
  * y pide la nueva; si cambió, vuelve a pintar (cuando nadie esté escribiendo y si sigue en la misma pantalla).
  * Sin copia, espera la respuesta como antes. Devuelve la primera versión pintada.
  */

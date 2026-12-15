@@ -1,4 +1,4 @@
-// Avisos en el aparato (Web Push, gratis). Cada persona los activa en su computadora o celular desde Ajustes → «Avisos».
+// Avisos en el dispositivo (Web Push, gratis). Cada persona los activa en su computadora o celular desde Ajustes → «Avisos».
 // El servidor es la función `push` de Supabase (`migracion/push/`); el aviso lo muestra el service worker (sw.js), incluso con la app cerrada.
 const Avisos = (() => {
   const urlPush = () => String((window.TFM_CONFIG || {}).url || '').replace(/\/functions\/v1\/app\/?$/, '/functions/v1/push');
@@ -41,7 +41,7 @@ const Avisos = (() => {
   /** Pinta la tarjeta dentro de #avisos-push. `toast` es el de la app. */
   async function pintar(caja, toast) {
     const h = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const cab = (sub) => `<div class="tarjeta-cab"><h2>Avisos en este aparato</h2><span class="sub">${sub}</span></div>`;
+    const cab = (sub) => `<div class="tarjeta-cab"><h2>Avisos en este dispositivo</h2><span class="sub">${sub}</span></div>`;
     const dentro = (html) => { caja.innerHTML = html; };
     if (esIOS() && !instalada()) {
       dentro(cab('iPhone / iPad') + `<div class="tarjeta-cuerpo pila" style="gap:.6rem"><p style="margin:0">En iPhone y iPad los avisos solo funcionan con la app agregada a la <b>pantalla de inicio</b> (iOS 16.4 o más nuevo):</p>
@@ -56,34 +56,34 @@ const Avisos = (() => {
     if (error) { dentro(cab('Sin conexión') + `<div class="tarjeta-cuerpo pila" style="gap:.6rem"><p style="margin:0">${h(error)}</p><div class="acciones"><button class="boton" id="av-reintentar">Reintentar</button></div></div>`); caja.querySelector('#av-reintentar').addEventListener('click', () => pintar(caja, toast)); return; }
     if (!suscrito) {
       const bloqueado = Notification.permission === 'denied';
-      dentro(cab('Apagados en este aparato') + `<div class="tarjeta-cuerpo pila" style="gap:.6rem">
-        <p style="margin:0">Recibe un aviso en este aparato cuando un cliente envíe su formulario, alguien avance un caso, se capture una solicitud o un caso se atrase, aunque la app esté cerrada.</p>
+      dentro(cab('Apagados en este dispositivo') + `<div class="tarjeta-cuerpo pila" style="gap:.6rem">
+        <p style="margin:0">Recibe un aviso en este dispositivo cuando un cliente envíe su formulario, alguien avance un caso, se capture una solicitud o un caso se atrase, aunque la app esté cerrada.</p>
         ${bloqueado ? '<p class="tenue chico" style="margin:0">Los avisos están <b>bloqueados</b> para este sitio. Permítelos en los ajustes del navegador (el candado junto a la dirección) y vuelve a intentar.</p>' : ''}
         <div class="acciones"><button class="boton primario" id="av-activar">Activar avisos</button></div>
-        <p class="tenue chico" style="margin:0">Se activa aparato por aparato: hazlo en tu computadora y en tu celular. En iPhone la app debe estar en la pantalla de inicio.</p></div>`);
+        <p class="tenue chico" style="margin:0">Se activa dispositivo por dispositivo: hazlo en tu computadora y en tu celular. En iPhone la app debe estar en la pantalla de inicio.</p></div>`);
       caja.querySelector('#av-activar').addEventListener('click', async (e) => {
         e.target.disabled = true;
-        try { await activar(); toast('Avisos activados en este aparato'); } catch (err) { toast(err.message, 'error'); }
+        try { await activar(); toast('Avisos activados en este dispositivo'); } catch (err) { toast(err.message, 'error'); }
         pintar(caja, toast);
       });
       return;
     }
     const grupos = {}; est.tipos.forEach((t) => { (grupos[t.grupo] = grupos[t.grupo] || []).push(t); });
-    dentro(cab(`Activos en este aparato${est.aparatos > 1 ? ' · ' + est.aparatos + ' aparatos tuyos' : ''}`) + `<div class="tarjeta-cuerpo pila" style="gap:.7rem">
-      <p style="margin:0">Elige cuáles avisos quieres recibir (vale para todos tus aparatos):</p>
+    dentro(cab(`Activos en este dispositivo${est.aparatos > 1 ? ' · ' + est.aparatos + ' dispositivos tuyos' : ''}`) + `<div class="tarjeta-cuerpo pila" style="gap:.7rem">
+      <p style="margin:0">Elige cuáles avisos quieres recibir (vale para todos tus dispositivos):</p>
       ${Object.keys(grupos).map((g) => `<div class="pila" style="gap:.35rem"><b>${h(g)}</b>${grupos[g].map((t) => `<label class="acciones" style="gap:.5rem;align-items:center"><input type="checkbox" data-tipo="${h(t.id)}" ${t.activo ? 'checked' : ''}> <span>${h(t.texto)}</span></label>`).join('')}</div>`).join('')}
-      <div class="acciones"><button class="boton" id="av-prueba">Enviarme un aviso de prueba</button><button class="boton fantasma" id="av-apagar">Desactivar en este aparato</button></div></div>`);
+      <div class="acciones"><button class="boton" id="av-prueba">Enviarme un aviso de prueba</button><button class="boton fantasma" id="av-apagar">Desactivar en este dispositivo</button></div></div>`);
     caja.querySelectorAll('input[data-tipo]').forEach((c) => c.addEventListener('change', async () => {
       const prefs = {}; caja.querySelectorAll('input[data-tipo]').forEach((x) => { prefs[x.dataset.tipo] = x.checked; });
       try { await llama('prefs', { prefs }); toast('Avisos guardados'); } catch (err) { toast(err.message, 'error'); c.checked = !c.checked; }
     }));
     caja.querySelector('#av-prueba').addEventListener('click', async (e) => { e.target.disabled = true; try { await llama('prueba'); toast('Aviso de prueba enviado'); } catch (err) { toast(err.message, 'error'); } e.target.disabled = false; });
-    caja.querySelector('#av-apagar').addEventListener('click', async () => { try { await desactivar(); toast('Avisos desactivados en este aparato'); } catch (err) { toast(err.message, 'error'); } pintar(caja, toast); });
+    caja.querySelector('#av-apagar').addEventListener('click', async () => { try { await desactivar(); toast('Avisos desactivados en este dispositivo'); } catch (err) { toast(err.message, 'error'); } pintar(caja, toast); });
   }
   // ---------- La campanita: lista de avisos dentro de la app ----------
   const E = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const linkOk = (u) => (/^https:\/\/[^\s"'<>]+$/i.test(String(u || '')) ? String(u) : '');
-  const ICONO = { cliente_envio: '📥', cliente_docs: '📎', cliente_corrige: '✏️', caso_avanza: '➡️', caso_retrocede: '↩️', solicitud_capturada: '✅', caso_atrasado: '⏰', chat_nuevo: '💬', chat_asesor: '🙋', resumen_dia: '📋', logistica_china: '📦', sistema: '⚠️' };
+  const ICONO = { cliente_envio: '📥', cliente_docs: '📎', cliente_corrige: '✏️', caso_avanza: '➡️', caso_retrocede: '↩️', solicitud_capturada: '✅', caso_atrasado: '⏰', cita_proxima: '📅', chat_nuevo: '💬', chat_asesor: '🙋', resumen_dia: '📋', logistica_china: '📦', sistema: '⚠️' };
   const cuando = (iso) => { const d = new Date(iso), seg = (Date.now() - d) / 1000; if (seg < 60) return 'ahora'; if (seg < 3600) return 'hace ' + Math.floor(seg / 60) + ' min'; if (seg < 86400) return 'hace ' + Math.floor(seg / 3600) + ' h'; return d.toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
   const completo = (iso) => new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
   let noLeidas = 0, iniciada = false, temporizador = 0;
@@ -111,6 +111,7 @@ const Avisos = (() => {
         ? `<table style="width:100%;margin-top:.5rem;border-collapse:collapse"><tr style="text-align:left"><th style="padding:.3rem .5rem">Campo</th><th style="padding:.3rem .5rem">Antes</th><th style="padding:.3rem .5rem">Ahora</th></tr>${d.cambios.map((c) => `<tr><td style="padding:.3rem .5rem;border-top:1px solid var(--linea)"><b>${E(c.titulo)}</b></td><td style="padding:.3rem .5rem;border-top:1px solid var(--linea);color:var(--peligro,#b3261e)">${vacio(c.antes)}</td><td style="padding:.3rem .5rem;border-top:1px solid var(--linea);color:var(--exito,#2f7a1f)"><b>${vacio(c.ahora)}</b></td></tr>`).join('')}</table>`
         : '<p>Guardó las secciones sin modificar ninguna respuesta.</p>'}${enlaces(d)}`;
     }
+    if (t === 'cita_proxima') return `<table style="width:100%;border-collapse:collapse"><tr style="text-align:left"><th style="padding:.3rem .5rem">Persona</th><th style="padding:.3rem .5rem">Cita</th><th style="padding:.3rem .5rem">Fecha</th><th style="padding:.3rem .5rem">Sede</th></tr>${(d.citas || []).map((c) => `<tr><td style="padding:.3rem .5rem"><a href="#caso/${E(c.id)}">${E(c.cliente)}</a></td><td style="padding:.3rem .5rem">${E(c.que)}</td><td style="padding:.3rem .5rem">${E(String(c.fecha || '').split('-').reverse().join('/'))} ${E(c.hora || '')}</td><td style="padding:.3rem .5rem">${E(c.sede || '')}</td></tr>`).join('')}</table>`;
     if (t === 'caso_atrasado') return `<table style="width:100%;border-collapse:collapse"><tr style="text-align:left"><th style="padding:.3rem .5rem">Caso</th><th style="padding:.3rem .5rem">Paso</th><th style="padding:.3rem .5rem">Le toca a</th><th style="padding:.3rem .5rem">Límite</th></tr>${(d.casos || []).map((c) => `<tr><td style="padding:.3rem .5rem;border-top:1px solid var(--linea)"><a href="#caso/${E(c.id)}" data-abrir>${E(c.cliente)}</a> · ${E(c.pais)}</td><td style="padding:.3rem .5rem;border-top:1px solid var(--linea)">${E(c.paso)}</td><td style="padding:.3rem .5rem;border-top:1px solid var(--linea)">${E(c.responsable)}</td><td style="padding:.3rem .5rem;border-top:1px solid var(--linea)">${c.limite ? E(completo(c.limite)) : ''}</td></tr>`).join('')}</table>`;
     const c = d.caso || {};
     return `<table>${fila('Quién', `<b>${E(d.actor)}</b>`)}${fila('Persona', `<b>${E(c.cliente)}</b>`)}${fila('Trámite', E(c.tramite) + (c.pais ? ' · ' + E(c.pais) : ''))}${fila('Caso', E(c.id))}${d.terminado ? fila('Resultado', '<b>Caso terminado</b>') : t === 'caso_retrocede' ? fila('Volvió de', E(c.pasoAntes)) + fila('Paso actual', `<b>${E(c.paso)}</b>`) : t === 'solicitud_capturada' ? fila('Paso que se pasó', E(c.pasoAntes)) + fila('Paso actual', `<b>${E(c.paso)}</b>`) : fila('Paso anterior', E(c.pasoAntes)) + fila('Paso actual', `<b>${E(c.paso)}</b>`)}${fila('Le toca a', E(c.responsable))}</table>`;

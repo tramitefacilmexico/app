@@ -832,7 +832,7 @@ async function vistaCotizaciones(_, ajustes) {
   const conteo = (e) => (e === 'Todas' ? cots.length : e === 'Abiertas' ? abiertas.length : cots.filter((c) => estadoEfectivo(c) === e).length);
   main().innerHTML = `
     <div class="pagina-cab">
-      <div><h1>Cotizaciones</h1><p>${abiertas.length} abiertas · ${dinero(abiertas.reduce((s, c) => s + totales(c).total, 0))} en juego</p></div>
+      <div><h1>Cotizaciones</h1><p>${abiertas.length} abiertas · ${dinero(abiertas.reduce((s, c) => s + totales(c).total, 0))} en total</p></div>
       <a class="boton primario" href="#cotizacion/nueva">${ic('mas')} Nueva cotización</a>
     </div>
     <div class="herramientas">
@@ -1249,7 +1249,7 @@ async function vistaAjustes(_, ajustes) {
       <form id="f-clave" class="tarjeta-cuerpo rejilla">
         <label class="campo"><span>Contraseña actual</span><input type="password" name="actual" autocomplete="current-password" required></label>
         <label class="campo"><span>Nueva (mínimo 8)</span><input type="password" name="nueva" autocomplete="new-password" minlength="8" required></label>
-        <div class="ancho acciones" style="justify-content:space-between"><span class="acciones"><button type="button" id="salir2" class="boton fantasma">${ic('salir')} Cerrar sesión</button>${Datos.modo === 'google' ? `<button type="button" id="salir-todos" class="boton fantasma" title="Cierra tu sesión en el celular, la laptop y cualquier otro aparato">Cerrar en todos los aparatos</button>` : ''}</span><button class="boton">${ic('llave')} Cambiar contraseña</button></div>
+        <div class="ancho acciones" style="justify-content:space-between"><span class="acciones"><button type="button" id="salir2" class="boton fantasma">${ic('salir')} Cerrar sesión</button>${Datos.modo === 'google' ? `<button type="button" id="salir-todos" class="boton fantasma" title="Cierra tu sesión en el celular, la laptop y cualquier otro dispositivo">Cerrar en todos los dispositivos</button>` : ''}</span><button class="boton">${ic('llave')} Cambiar contraseña</button></div>
       </form>
     </section>` : '';
 
@@ -1321,7 +1321,7 @@ async function vistaAjustes(_, ajustes) {
   if (!google) return;
   if (typeof Avisos !== 'undefined' && $('#avisos-push')) Avisos.pintar($('#avisos-push'), toast);
   $('#salir2').addEventListener('click', async () => { await Datos.salir(); toast('Sesión cerrada'); render(); });
-  $('#salir-todos')?.addEventListener('click', async () => { try { await Datos.cerrarSesiones(); toast('Sesión cerrada en todos los aparatos'); render(); } catch (e) { toast(e.message, 'error'); } });
+  $('#salir-todos')?.addEventListener('click', async () => { try { await Datos.cerrarSesiones(); toast('Sesión cerrada en todos los dispositivos'); render(); } catch (e) { toast(e.message, 'error'); } });
   $('#f-clave').addEventListener('submit', async (e) => {
     e.preventDefault(); const f = e.target;
     await Datos.cambiarClave(f.actual.value, f.nueva.value); f.reset(); toast('Contraseña cambiada');

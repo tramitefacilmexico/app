@@ -130,7 +130,7 @@ const DatosGoogle = (() => {
   }
   function guardarToken(t) { token = t; localStorage.setItem('tfms-token', t); olvidarTodo(); }
 
-  // ---- Velocidad (30-nov): copias guardadas en este aparato ----
+  // ---- Velocidad (30-nov): copias guardadas en este dispositivo ----
   // «todo» (prospectos, cotizaciones, casos…) y las lecturas de Operación se guardan aquí, ligadas a la sesión: la pantalla
   // se pinta al momento con lo guardado y se actualiza detrás. Al salir, al cambiar de cuenta o si la sesión vence, se borran.
   const LLAVE_TODO = 'tfms-copia-todo', LLAVE_OP = 'tfms-copia-op';
