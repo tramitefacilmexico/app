@@ -1,5 +1,5 @@
 // Permite instalar el prototipo y abrirlo sin conexión. Cambia VERSION al modificar archivos.
-const VERSION = 'tfms-app-50'; // igual que VERSION_APP en app.js
+const VERSION = 'tfms-app-51'; // igual que VERSION_APP en app.js
 const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'semilla.js', 'datos.js', 'app.js', 'avisos.js', 'config.js', 'llave.js', 'casos.js', 'plantillas-pdf.js', 'formulario-original.js', 'documentos.js', 'operacion.js', 'manifest.webmanifest', 'logo.png', 'icono-192.png', 'icono-512.png', 'icono-maskable-512.png', 'apple-touch-icon.png'];
 // Al instalar una versión nueva se baja todo sin la copia del navegador (GitHub Pages la guarda ~10 min).
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ARCHIVOS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
@@ -20,6 +20,7 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { cuerpo: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((vs) => vs.forEach((v) => v.postMessage({ tfmsAviso: true }))).catch(() => null));
   e.waitUntil(self.registration.showNotification(d.titulo || 'Trámite Fácil México', {
     body: d.cuerpo || '', icon: 'icono-192.png', badge: 'icono-192.png', lang: 'es-MX', data: { url: d.url || '#inicio' },
     ...(d.tag ? { tag: d.tag, renotify: true } : {})
