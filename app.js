@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-49';
+const VERSION_APP = 'tfms-app-50';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1259,6 +1259,8 @@ async function vistaAjustes(_, ajustes) {
       </div>
     </section>`;
 
+  const avisosPush = google ? '<section class="tarjeta" id="avisos-push"></section>' : '';
+
   const respaldos = google && admin ? `
     <section class="tarjeta">
       <div class="tarjeta-cab"><h2>Respaldos</h2><span class="pildora">${ic('escudo')} Diario, 3 a. m.</span></div>
@@ -1272,7 +1274,7 @@ async function vistaAjustes(_, ajustes) {
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>Ajustes</h1><p>${google ? 'Conectado a la base de datos.' : 'Prototipo local: nada sale de este navegador.'}</p></div></div>
     <div class="ajustes-tarjetas">
-      ${preferencias}${cuenta}${datosLocal}${respaldos}${conexion}
+      ${preferencias}${cuenta}${avisosPush}${datosLocal}${respaldos}${conexion}
     </div>
     ${google && admin ? '<section class="tarjeta" id="usuarios" style="margin-bottom:1.2rem"><div class="vacio">Cargando cuentas…</div></section>' : ''}
     <section class="tarjeta">
@@ -1313,6 +1315,7 @@ async function vistaAjustes(_, ajustes) {
   });
 
   if (!google) return;
+  if (typeof Avisos !== 'undefined' && $('#avisos-push')) Avisos.pintar($('#avisos-push'), toast);
   $('#salir2').addEventListener('click', async () => { await Datos.salir(); toast('Sesión cerrada'); render(); });
   $('#salir-todos')?.addEventListener('click', async () => { try { await Datos.cerrarSesiones(); toast('Sesión cerrada en todos los aparatos'); render(); } catch (e) { toast(e.message, 'error'); } });
   $('#f-clave').addEventListener('submit', async (e) => {
