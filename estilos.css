@@ -845,3 +845,10 @@ input, select, textarea, button { max-width: 100%; }
 .aviso-hora { flex: none; font-size: .76rem; color: var(--texto-2); white-space: nowrap; }
 @media (max-width: 720px) { .aviso-txt span { white-space: normal; } }
 .campana[hidden], .campana-num[hidden] { display: none; }
+
+/* Botón verde fijo «Actualizar app» (arriba al centro) */
+.btn-actualizar { position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 9999; background: var(--verde); color: #17300a; border: 0; border-radius: 0 0 .7rem .7rem; padding: .2rem .9rem; font: 700 .76rem/1.4 inherit; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.btn-actualizar:hover { background: #8fd95f; }
+.btn-actualizar:disabled { opacity: .7; cursor: wait; }
+.btn-actualizar.nueva { padding: .45rem 1.1rem; font-size: .88rem; animation: ba-pulso 1.6s ease-in-out infinite; }
+@keyframes ba-pulso { 0%,100% { box-shadow: 0 2px 8px rgba(0,0,0,.25), 0 0 0 0 rgba(126,198,78,.7); } 50% { box-shadow: 0 2px 8px rgba(0,0,0,.25), 0 0 0 9px rgba(126,198,78,0); } }

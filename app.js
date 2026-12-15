@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-52';
+const VERSION_APP = 'tfms-app-53';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1561,4 +1561,38 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!habiaControl || recargado) return; recargado = true; location.reload(); });
   navigator.serviceWorker.register('sw.js').then((r) => { r.update().catch(() => {}); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); }); }).catch(() => {});
 }
+
+// Botón verde fijo arriba: siempre disponible; resalta cuando hay una versión nueva publicada.
+// Actualizar = bajar los archivos sin la copia del navegador, borrar la caché de la app y recargar.
+// No se desregistra el service worker (así se conservan las suscripciones de avisos push).
+(function botonActualizar() {
+  const b = document.createElement('button');
+  b.type = 'button'; b.id = 'btn-actualizar'; b.className = 'btn-actualizar no-imprimir';
+  b.title = 'Borra la copia guardada de la app y la recarga con lo más nuevo';
+  b.innerHTML = '<span class="ba-txt">Actualizar app</span>';
+  document.body.appendChild(b);
+  const txt = b.querySelector('.ba-txt');
+  async function hayNueva() {
+    try {
+      const t = await (await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' })).text();
+      const m = t.match(/const VERSION = '([^']+)'/);
+      if (m && m[1] !== VERSION_APP) { b.classList.add('nueva'); txt.textContent = 'Hay versión nueva · Actualizar'; }
+    } catch (e) { /* sin conexión */ }
+  }
+  b.addEventListener('click', async () => {
+    b.disabled = true; txt.textContent = 'Actualizando…';
+    try {
+      const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+      if (reg) await reg.update().catch(() => {});
+      const sw = await (await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' })).text();
+      const lista = (sw.match(/const ARCHIVOS = \[([^\]]*)\]/) || [, ''])[1].match(/'([^']+)'/g) || [];
+      await Promise.all(lista.map((u) => fetch(u.slice(1, -1), { cache: 'reload' }).catch(() => null)));
+      if (window.caches) await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+    } catch (e) { /* se recarga igual */ }
+    location.reload();
+  });
+  hayNueva();
+  setInterval(hayNueva, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') hayNueva(); });
+})();
 window.addEventListener('DOMContentLoaded', render);
