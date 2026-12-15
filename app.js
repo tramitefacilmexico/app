@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-55';
+const VERSION_APP = 'tfms-app-58';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1573,11 +1573,17 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   b.innerHTML = '<span class="ba-txt">Actualizar app</span>';
   document.body.appendChild(b);
   const txt = b.querySelector('.ba-txt');
+  // Versión de referencia: la que había al abrir la página. (No se compara con VERSION_APP: otros cambios a veces solo suben VERSION en sw.js.)
+  const leerVersion = async () => { const t = await (await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' })).text(); const m = t.match(/const VERSION = '([^']+)'/); return m && m[1]; };
+  let base = null;
   async function hayNueva() {
     try {
-      const t = await (await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' })).text();
-      const m = t.match(/const VERSION = '([^']+)'/);
-      if (m && m[1] !== VERSION_APP) { b.classList.add('nueva'); txt.textContent = 'Hay versión nueva · Actualizar'; }
+      const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+      if (reg) await reg.update().catch(() => {});
+      const v = await leerVersion();
+      if (!v) return;
+      if (!base) { base = v; return; }
+      if (v !== base || (reg && reg.waiting)) { b.classList.add('nueva'); txt.textContent = 'Hay versión nueva · Actualizar'; }
     } catch (e) { /* sin conexión */ }
   }
   b.addEventListener('click', async () => {
