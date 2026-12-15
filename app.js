@@ -478,7 +478,7 @@ async function vistaInicio(_, ajustes) {
 }
 
 // ---------- Prospectos (CRM) ----------
-const ui = { crmVista: localStorage.getItem('tfms-ui-crm') || 'lista', crmEstado: 'Activos', crmTexto: '', cotEstado: 'Abiertas', cotTexto: '', precioTexto: '' };
+const ui = { crmVista: localStorage.getItem('tfms-ui-crm') || 'lista', crmEstado: 'Prospecto', crmTexto: '', cotEstado: 'Abiertas', cotTexto: '', precioTexto: '' };
 const normal = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 /** Búsqueda «en desorden» (la misma de Ctrl K, para todas las barras): cada palabra escrita debe aparecer, en cualquier orden,
  *  sin importar acentos ni mayúsculas y aunque sea solo un pedazo («per gar» encuentra «Garza Pérez»). Los números (WhatsApp, folios)
@@ -511,7 +511,7 @@ async function vistaProspectos() {
     </div>
     <div class="herramientas">
       <div class="campo-busqueda">${ic('buscar')}<input id="buscar" type="search" placeholder="Nombre, WhatsApp o correo" value="${h(ui.crmTexto)}"></div>
-      <div class="segmentos" id="filtro-estado">${['Activos', ...ESTADOS_CRM, 'Todos'].map((e) => `<button data-e="${e}">${e} <small>${conteo(e)}</small></button>`).join('')}</div>
+      <div class="segmentos" id="filtro-estado">${[...ESTADOS_CRM, 'Todos'].map((e) => `<button data-e="${e}">${e} <small>${conteo(e)}</small></button>`).join('')}</div>
     </div>
     <div id="contenido-crm"></div>`;
 
