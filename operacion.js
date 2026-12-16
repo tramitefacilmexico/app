@@ -921,8 +921,8 @@ function segAusenciasPinta(cuerpo, r) {
 
 // ---------- Fase 3: administración (todo solo Roxana e Iván; el servidor lo exige con opSoloAdmin_) ----------
 MENU.splice(MENU.findIndex((m) => m[0] === 'seguimiento') + 1, 0, ['administracion', 'Administración', 'escudo', true]);
-Object.assign(uiOp, { adm: 'corte', msgQ: '', plaQ: '', plaF: '', actDias: 7, actSel: '' });
-const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['mensajes', 'Mensajes'], ['plantillas', 'Plantillas']];
+Object.assign(uiOp, { encPer: 'todo', encTram: '', adm: 'corte', msgQ: '', plaQ: '', plaF: '', actDias: 7, actSel: '' });
+const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['mensajes', 'Mensajes'], ['plantillas', 'Plantillas'], ['encuestas', 'Encuestas']];
 
 const pesos = (n) => { const x = Number(n || 0); return '$' + x.toLocaleString('en-US', Number.isInteger(x) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 
@@ -931,12 +931,12 @@ async function vistaAdministracion(sub, ajustes) {
   if (!esAdmin(ajustes.rol)) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${ic('candado')}<div>Esta sección es solo para Roxana e Iván.</div></div></section>`; return; }
   if (sub && VISTAS_ADM.some((v) => v[0] === sub)) uiOp.adm = sub;
   main().innerHTML = `
-    <div class="pagina-cab"><div><h1>Administración</h1><p>Corte de pago, resumen, tarifas, actividad del equipo y textos de WhatsApp.</p></div></div>
+    <div class="pagina-cab"><div><h1>Administración</h1><p>Corte de pago, resumen, tarifas, actividad del equipo, textos de WhatsApp y encuestas de clientes.</p></div></div>
     <div class="herramientas"><div class="segmentos" id="adm-vistas">${VISTAS_ADM.map(([k, t]) => `<button data-v="${k}" class="${k === uiOp.adm ? 'activo' : ''}">${h(t)}</button>`).join('')}</div></div>
     <div id="adm-cuerpo"><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>`;
   $$('#adm-vistas [data-v]').forEach((b) => b.addEventListener('click', () => { location.hash = '#administracion/' + b.dataset.v; }));
   const cuerpo = $('#adm-cuerpo');
-  try { await ({ corte: admCorte, resumen: admResumen, tarifas: admTarifas, actividad: admActividad, mensajes: admMensajes, plantillas: admPlantillas })[uiOp.adm](cuerpo); }
+  try { await ({ corte: admCorte, resumen: admResumen, tarifas: admTarifas, actividad: admActividad, mensajes: admMensajes, plantillas: admPlantillas, encuestas: admEncuestas })[uiOp.adm](cuerpo); }
   catch (e) { cuerpo.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message || String(e))}</div></section>`; }
 }
 
@@ -1075,6 +1075,44 @@ function admCortePinta(cuerpo, r) {
 }
 
 // Resumen: lo que calcula la pestaña «Resumen» de la hoja (solo lectura, salvo el año a revisar).
+// Encuestas de satisfacción: las respuestas del link público (/encuesta/); la página cuenta todo (opEncuestas solo entrega las filas).
+async function admEncuestas(cuerpo, dado) { return dado ? admEncuestasPinta(cuerpo, dado) : leerOp('opEncuestas', [], (r) => admEncuestasPinta(cuerpo, r)); }
+function admEncuestasPinta(cuerpo, r) {
+  const todas = r.encuestas || [], dias = { todo: 0, '30': 30, '90': 90, '365': 365 }[uiOp.encPer] || 0, corte = dias ? Date.now() - dias * 86400000 : 0;
+  const tramites = [...new Set(todas.flatMap((e) => (e.servicios || []).map((x) => (x === 'Otro' && e.otro_servicio ? 'Otro: ' + e.otro_servicio : x))))].sort();
+  const lista = todas.filter((e) => new Date(e.creada).getTime() >= corte && (!uiOp.encTram || (e.servicios || []).includes(uiOp.encTram)));
+  const n = lista.length, pct = (k) => (n ? Math.round((k * 100) / n) + '%' : '—');
+  const prom = n ? (lista.reduce((t, e) => t + e.calificacion, 0) / n).toFixed(2) : '—';
+  const rec = lista.filter((e) => e.recomienda === 'Sí, sin duda' || e.recomienda === 'Probablemente sí').length;
+  const sat = lista.filter((e) => e.calificacion >= 4).length, dif = lista.filter((e) => e.dificil === 'Sí').length;
+  const cuenta = (orden, fn) => orden.map((k) => [k, lista.filter((e) => fn(e, k)).length]);
+  const barras = (t, filas) => { const max = Math.max(1, ...filas.map((f) => f[1])); return `<section class="tarjeta" style="padding:.8rem 1rem;flex:1;min-width:18rem"><b>${h(t)}</b>${filas.map(([k, v]) => `<div style="display:flex;align-items:center;gap:.5rem;margin-top:.45rem;font-size:.9rem"><span style="width:44%;min-width:7rem">${h(k)}</span><span style="flex:1;background:#e9eef3;border-radius:6px;height:.8rem"><span style="display:block;height:100%;width:${(v * 100) / max}%;background:var(--verde,#80c040);border-radius:6px"></span></span><b style="width:5.5rem;text-align:right">${v}${n ? ` · ${Math.round((v * 100) / n)}%` : ''}</b></div>`).join('')}</section>`; };
+  const SERV = [...new Set(lista.flatMap((e) => e.servicios || []))];
+  const porServ = SERV.map((k) => [k, lista.filter((e) => (e.servicios || []).includes(k)).length]).sort((a, b) => b[1] - a[1]);
+  const comentarios = lista.filter((e) => e.comentario || e.dificil_detalle);
+  const fecha = (x) => new Date(x).toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/Mexico_City' });
+  cuerpo.innerHTML = `
+    <p class="tenue chico" style="margin:0 0 .7rem">Respuestas del link de encuesta (aparte del formulario). El link y el código QR están en la carpeta del proyecto; el link es <b>https://tramitefacilmexico.github.io/formulario/encuesta/</b>.</p>
+    <div class="herramientas" style="margin-bottom:.7rem;gap:.6rem">
+      <select id="enc-per" aria-label="Periodo">${[['todo', 'Todo el tiempo'], ['30', 'Últimos 30 días'], ['90', 'Últimos 90 días'], ['365', 'Último año']].map(([k, t]) => `<option value="${k}" ${k === uiOp.encPer ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select id="enc-tram" aria-label="Trámite"><option value="">Todos los trámites</option>${tramites.filter((x) => !x.startsWith('Otro:')).map((t) => `<option ${t === uiOp.encTram ? 'selected' : ''}>${h(t)}</option>`).join('')}</select>
+    </div>
+    ${!todas.length ? '<section class="tarjeta"><div class="vacio">Todavía no hay respuestas.</div></section>' : `
+    <div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:.8rem">${kpiAdm('Respuestas', String(n))}${kpiAdm('Calificación promedio', prom, 'de 5')}${kpiAdm('Satisfechos (4 y 5)', pct(sat))}${kpiAdm('Recomendarían', pct(rec), 'sí o probablemente sí')}${kpiAdm('Algo difícil de entender', pct(dif), dif + ' personas')}</div>
+    <div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:.8rem">
+      ${barras('Calificación', cuenta(['5', '4', '3', '2', '1'], (e, k) => String(e.calificacion) === k).map(([k, v]) => [k + ' ★', v]))}
+      ${barras('¿Recomendarían?', cuenta(['Sí, sin duda', 'Probablemente sí', 'No estoy seguro/a', 'Probablemente no', 'No'], (e, k) => e.recomienda === k))}
+      ${barras('Calidad y precio', cuenta(['Muy buena', 'Buena', 'Regular', 'Mejorable'], (e, k) => e.precio === k))}
+      ${barras('Lo más valorado', cuenta(['Claridad en la información', 'Rapidez en la gestión', 'Profesionalismo en la atención', 'Atención personalizada', 'Seguimiento del proceso', 'Ninguno de los anteriores'], (e, k) => (e.aspectos || []).includes(k)))}
+      ${barras('Trámites encuestados', porServ)}
+    </div>
+    <section class="tarjeta" style="padding:.8rem 1rem"><b>Respuestas (${n})</b>
+      ${!n ? '<div class="vacio">Sin respuestas con este filtro.</div>' : tablaAdm(['Fecha', 'Nombre', 'Trámite', 'Cal.', 'Recomienda', 'Precio', 'Comentario'], lista.map((e) => `<tr><td data-l="Fecha">${fecha(e.creada)}</td><td data-l="Nombre">${h(e.nombre)}</td><td data-l="Trámite">${h((e.servicios || []).map((x) => (x === 'Otro' && e.otro_servicio ? 'Otro: ' + e.otro_servicio : x)).join(', '))}</td><td data-l="Cal.">${e.calificacion} ★</td><td data-l="Recomienda">${h(e.recomienda)}</td><td data-l="Precio">${h(e.precio)}</td><td data-l="Comentario">${h(e.comentario || '')}${e.dificil_detalle ? `<div class="tenue chico">Difícil: ${h(e.dificil_detalle)}</div>` : ''}</td></tr>`))}
+    </section>`}`;
+  $('#enc-per')?.addEventListener('change', (e) => { uiOp.encPer = e.target.value; admEncuestasPinta(cuerpo, r); });
+  $('#enc-tram')?.addEventListener('change', (e) => { uiOp.encTram = e.target.value; admEncuestasPinta(cuerpo, r); });
+}
+
 async function admResumen(cuerpo, dado) { return dado ? admResumenPinta(cuerpo, dado) : leerOp('opResumen', [], (r) => admResumenPinta(cuerpo, r)); }
 function admResumenPinta(cuerpo, r) {
   const anios = new Set(), hoyA = new Date().getFullYear();
