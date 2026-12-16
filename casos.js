@@ -164,8 +164,13 @@ function camposDelCaso(c) {
   if (nombres.has('seguimiento')) C.push({ k: 'resultado', t: 'Resultado', tipo: 'sel', ops: esUSA(c) ? ['Aprobada', 'Negada', 'Proceso administrativo'] : ['Aprobada', 'Negada', 'En proceso'] });
   return C;
 }
-function llenarMensaje(c) {
-  let msg = pasoDe(c).msg || ''; if (!msg) return '';
+/** El paso de formulario usa el mismo texto que «Falta enviar el formulario» de Mensajes (ya con servicio, link y vigencia llenos por el servidor); los demás pasos usan el texto vigente del flujo (el que se edita en Mensajes), no la copia que el caso guardó al crearse. */
+const esPasoForm = (c) => nombrePaso(pasoDe(c).clave) === 'form';
+const tokenDeLink = (c) => ((/[?&]t=([a-f0-9]{40})/.exec(String((c.datos || {}).formLink || '')) || [])[1] || '');
+function llenarMensaje(c, ctx) {
+  ctx = ctx || {};
+  const vivo = ctx.flujo && (ctx.flujo.pasos || []).find((x) => x.clave === pasoDe(c).clave);
+  let msg = (esPasoForm(c) && ctx.textoForm) || (vivo ? vivo.msg : pasoDe(c).msg) || ''; if (!msg) return '';
   const f = c.datos || {};
   if (msg.includes('||OFICINA||')) { const [env, ofi] = msg.split('||OFICINA||'); msg = (f.recibe === 'Oficina' ? ofi : env).trim(); }   // un paso con dos textos: el de envío y, tras «||OFICINA||», el de recoger en oficina
   const valores = { nombre: String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').split(' ')[0], cita: f.cita ? fechaLarga(f.cita) : '', biometricos: f.biometricos ? fechaLarga(f.biometricos) : '',
@@ -335,10 +340,20 @@ async function vistaCaso(id, ajustes) {
   c.datos = c.datos || {}; c.pila = c.pila || []; c.bitacora = c.bitacora || [];
   let sucio = false;
   let perfilId = null;
+  const ctxMsg = { flujo: null, textoForm: '', pedido: '' };
+  try { ctxMsg.flujo = (await Datos.listar('flujos')).find((x) => x.id === c.tramiteId) || null; } catch (e) { /* sin flujo vivo: se usa el texto del caso */ }
+  // El texto de «Falta enviar el formulario» sale del servidor (lleva servicio, link y vigencia); se pide una vez por link.
+  const pideTextoForm = () => {
+    const t = tokenDeLink(c);
+    if (!t || ctxMsg.pedido === t || !esPasoForm(c) || c.estado !== 'Abierto') return;
+    ctxMsg.pedido = t;
+    Datos.operacion('opMensajeCaso', t).then((r) => { if (r && r.texto) { ctxMsg.textoForm = r.texto; pinta(); } }).catch(() => {});
+  };
 
   const pinta = (resaltar) => {
     const p = pasoDe(c); const abierto = c.estado === 'Abierto';
-    const msg = abierto ? llenarMensaje(c) : '';
+    pideTextoForm();
+    const msg = abierto ? llenarMensaje(c, { flujo: ctxMsg.flujo, textoForm: ctxMsg.pedido === tokenDeLink(c) ? ctxMsg.textoForm : '' }) : '';
     const campos = camposDelCaso(c).filter((x) => !x.si || x.si(c.datos));
     const falta = abierto ? faltaParaAvanzar(c) : null;
     const sig = abierto ? siguientePaso(c) : null;
