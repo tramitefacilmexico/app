@@ -225,7 +225,7 @@ async function vistaLinks(_, ajustes) {
   /** Acciones de un link (las mismas de Operación; el servidor de Operación vuelve a revisar el rol). */
   const masAcciones = async (l) => {
     const acc = [['nombre', 'Corregir el nombre']];
-    if (admin && l.estado !== 'Usado') acc.push(['tramite', 'Cambiar de trámite']);
+    if (admin) acc.push(['tramite', 'Cambiar de trámite']);
     if (l.avance && (l.avance.destinos || []).length) acc.push(['avance', `Pasar el avance de ${l.avance.nombre} a su link`]);
     if (admin) (l.dup || []).filter((o) => !o.usado).forEach((o) => acc.push(['unifica:' + o.t, `Quedarme con este link y quitar el …${o.ult}`]));
     if (admin) acc.push(['borrar', 'Borrar a la persona (link, respuestas, carpeta y Trámites)']);
