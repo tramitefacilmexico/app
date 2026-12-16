@@ -70,34 +70,32 @@ function limiteDe(c) {
   const l = calcularLimite(pasoDe(c).plazo, c.inicioPaso, (c.datos || {}).cita, c.datos);
   return l ? l.toISOString() : null;
 }
-/** China integral (los 21 pasos de Logística): a dónde sigue según lo que se anotó. -1 = terminar. */
+/** China integral (15 pasos, rehechos el 16-dic-2026): a dónde sigue según lo que se anotó. -1 = terminar. */
 function siguienteIntegral(c) {
   const i = c.paso, f = c.datos || {}, n = c.pasos[i].clave;
   const a = (k) => { const j = c.pasos.findIndex((p) => p.clave === k); return j >= 0 ? j : i + 1; };
   const sig = (j) => (j >= c.pasos.length ? -1 : j);
   switch (n) {
-    case '3_revisa': return f.docsOk === 'No' ? a('2_form') : a('4_captura');
-    case '7_eleccion': return f.entrega === 'Oficina TFM' ? a('7b_entrega_oficina') : a('9_guia');
-    case '7b_entrega_oficina': return a('12_avisa_llegada');
-    case '13_seguimiento': return f.resultado === 'Aprobado' ? a('14_cobro') : f.resultado === 'Rechazado' ? a('13b_sube_docs') : i;
-    case '13b_sube_docs': return a('13_seguimiento');
-    case '17_recoge': return f.recibe === 'Oficina' ? a('18b_avisa_oficina') : a('18a_guia_regreso');
-    case '18a_guia_regreso': return a('19_entrega_mens');
-    case '18b_avisa_oficina': return -1;
+    case '0_pago': return f.formRecibido ? a('2_revisa') : a('1_form');   // si el cliente ya envió el formulario antes de confirmar el pago, se salta el paso 1
+    case '2_revisa': return f.docsOk === 'No' ? a('1_form') : a('3_captura');
+    case '5_entrega': return f.entrega === 'Oficina TFM' ? a('7_espera') : a('6_guia');
+    case '9_seguimiento': return f.resultado === 'Aprobado' ? a('10_cobro') : i;   // En revisión o Rechazado: sigue aquí (si rechazan, se pide la información y se vuelve a anotar el resultado)
     default: return sig(i + 1);
   }
 }
 function faltaIntegral(c) {
   const n = pasoDe(c).clave, f = c.datos || {}, vacio = (k) => !String(f[k] || '').trim();
-  if (n === '3_revisa' && !f.docsOk) return ['docsOk', 'Elige Sí o No en «¿Documentos completos y correctos?».'];
-  if (n === '3_revisa' && f.docsOk === 'No' && vacio('faltante')) return ['faltante', 'Escribe qué hay que corregir o qué falta; es lo que se le pide al cliente.'];
-  if (n === '7_eleccion' && !f.entrega) return ['entrega', 'Elige cómo nos llegan los documentos (mensajería u oficina).'];
-  if (n === '9_guia' && (vacio('prov') || vacio('guia'))) return [vacio('prov') ? 'prov' : 'guia', 'Anota el proveedor de guías y el número de guía.'];
-  if (n === '13_seguimiento' && !f.resultado) return ['resultado', 'Anota el resultado en la embajada (En revisión, Aprobado o Rechazado).'];
-  if (n === '15_coordina_visado' && vacio('cita')) return ['cita', 'Anota la fecha de la cita en el centro de visado.'];
-  if (n === '16_lleva' && vacio('listoPas')) return ['listoPas', 'Anota la fecha en que el pasaporte estará listo para recoger.'];
-  if (n === '17_recoge' && !f.recibe) return ['recibe', 'Elige cómo recibe el cliente su pasaporte (envío u oficina).'];
-  if (n === '18a_guia_regreso' && vacio('guiaReg')) return ['guiaReg', 'Anota la guía de regreso.'];
+  if (n === '2_revisa' && !f.docsOk) return ['docsOk', 'Elige Sí o No en «¿Documentos completos y correctos?».'];
+  if (n === '2_revisa' && f.docsOk === 'No' && vacio('faltante')) return ['faltante', 'Escribe qué hay que corregir o qué falta; es lo que se le pide al cliente.'];
+  if (n === '5_entrega' && !f.entrega) return ['entrega', 'Elige cómo nos llegan los documentos (mensajería u oficina).'];
+  if (n === '6_guia' && (vacio('prov') || vacio('guia'))) return [vacio('prov') ? 'prov' : 'guia', 'Anota el proveedor de guías y el número de guía.'];
+  if (n === '6_guia' && vacio('llegaDocs')) return ['llegaDocs', 'Anota la fecha estimada en que llegan los documentos a TFM.'];
+  if (n === '9_seguimiento' && !f.resultado) return ['resultado', 'Anota el resultado (En revisión, Aprobado o Rechazado).'];
+  if (n === '11_coordina' && vacio('cita')) return ['cita', 'Anota la fecha para ir al centro de visado.'];
+  if (n === '12_deja' && vacio('listoPas')) return ['listoPas', 'Anota la fecha de recoger el pasaporte (la trae el pickup form).'];
+  if (n === '14_entrega' && !f.recibe) return ['recibe', 'Elige cómo recibe el cliente su pasaporte (envío u oficina).'];
+  if (n === '14_entrega' && f.recibe === 'Envío' && vacio('guiaReg')) return ['guiaReg', 'Anota la guía de regreso.'];
+  if (n === '14_entrega' && f.recibe === 'Envío' && vacio('llegaPas')) return ['llegaPas', 'Anota la fecha estimada de entrega del pasaporte al cliente.'];
   return null;
 }
 function camposIntegral() {
@@ -106,10 +104,12 @@ function camposIntegral() {
     { k: 'faltante', t: 'Qué hay que corregir o qué falta', tipo: 'area', si: (f) => f.docsOk === 'No' || !!f.faltante },
     { k: 'entrega', t: 'Entrega de documentos', tipo: 'sel', ops: ['Mensajería', 'Oficina TFM'] },
     { k: 'prov', t: 'Proveedor de guías', tipo: 'texto' }, { k: 'guia', t: 'Guía de ida', tipo: 'texto' }, { k: 'rastreo', t: 'Link de rastreo', tipo: 'texto' },
-    { k: 'resultado', t: 'Resultado en la embajada', tipo: 'sel', ops: ['En revisión', 'Aprobado', 'Rechazado'] },
-    { k: 'cita', t: 'Cita en el centro de visado · fecha', tipo: 'fecha' }, { k: 'horaCita', t: 'Cita en el centro de visado · hora', tipo: 'hora', si: (f) => !!f.cita },
-    { k: 'listoPas', t: 'Pasaporte listo para recoger · fecha', tipo: 'fecha' },
+    { k: 'llegaDocs', t: 'Llegada estimada de los documentos a TFM', tipo: 'fecha' },
+    { k: 'resultado', t: 'Resultado de la solicitud', tipo: 'sel', ops: ['En revisión', 'Aprobado', 'Rechazado'] },
+    { k: 'cita', t: 'Fecha para dejar el pasaporte en el centro de visado', tipo: 'fecha' }, { k: 'horaCita', t: 'Hora', tipo: 'hora', si: (f) => !!f.cita },
+    { k: 'listoPas', t: 'Fecha para recoger el pasaporte (pickup form)', tipo: 'fecha' },
     { k: 'recibe', t: 'Cómo lo recibe el cliente', tipo: 'sel', ops: ['Envío', 'Oficina'] }, { k: 'guiaReg', t: 'Guía de regreso', tipo: 'texto' },
+    { k: 'llegaPas', t: 'Entrega estimada del pasaporte al cliente', tipo: 'fecha' },
     { k: 'viaje', t: 'Fecha de viaje del cliente', tipo: 'fecha' },
     { k: 'calle', t: 'Domicilio para guías · calle y número', tipo: 'texto' }, { k: 'colonia', t: 'Colonia', tipo: 'texto' }, { k: 'cp', t: 'C.P.', tipo: 'texto' },
     { k: 'ciudad', t: 'Ciudad o municipio', tipo: 'texto' }, { k: 'estado', t: 'Estado', tipo: 'texto' },
@@ -165,11 +165,12 @@ function camposDelCaso(c) {
   return C;
 }
 function llenarMensaje(c) {
-  const msg = pasoDe(c).msg || ''; if (!msg) return '';
+  let msg = pasoDe(c).msg || ''; if (!msg) return '';
   const f = c.datos || {};
+  if (msg.includes('||OFICINA||')) { const [env, ofi] = msg.split('||OFICINA||'); msg = (f.recibe === 'Oficina' ? ofi : env).trim(); }   // un paso con dos textos: el de envío y, tras «||OFICINA||», el de recoger en oficina
   const valores = { nombre: String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').split(' ')[0], cita: f.cita ? fechaLarga(f.cita) : '', biometricos: f.biometricos ? fechaLarga(f.biometricos) : '',
-    horaBio: f.horaBio, sedeBio: f.sedeBio, horaCita: f.horaCita, sedeCita: f.sedeCita, faltante: f.faltante, link: urlSegura(f.formLink), proveedor: f.prov, guia: f.guia, rastreo: f.rastreo, guiaReg: f.guiaReg };
-  const etiquetas = { cita: 'fecha de la cita', biometricos: 'fecha de biométricos', horaBio: 'hora', sedeBio: 'sede', horaCita: 'hora', sedeCita: 'sede', faltante: 'lo que falta', link: 'link del formulario', proveedor: 'proveedor de guías', guia: 'guía', rastreo: 'link de rastreo', guiaReg: 'guía de regreso' };
+    horaBio: f.horaBio, sedeBio: f.sedeBio, horaCita: f.horaCita, sedeCita: f.sedeCita, faltante: f.faltante, link: urlSegura(f.formLink), proveedor: f.prov, guia: f.guia, rastreo: f.rastreo, guiaReg: f.guiaReg, llegaPas: f.llegaPas ? fechaLarga(f.llegaPas) : '', llegaDocs: f.llegaDocs ? fechaLarga(f.llegaDocs) : '' };
+  const etiquetas = { llegaPas: 'fecha estimada de entrega', llegaDocs: 'fecha estimada de llegada', cita: 'fecha de la cita', biometricos: 'fecha de biométricos', horaBio: 'hora', sedeBio: 'sede', horaCita: 'hora', sedeCita: 'sede', faltante: 'lo que falta', link: 'link del formulario', proveedor: 'proveedor de guías', guia: 'guía', rastreo: 'link de rastreo', guiaReg: 'guía de regreso' };
   const texto = msg.replace(/\{(\w+)\}/g, (_, k) => (valores[k] ? valores[k] : `[${etiquetas[k] || k}]`));
   const ct = contactoDe(c.cliente);
   if (!ct) return texto;
@@ -507,7 +508,7 @@ async function vistaCaso(id, ajustes) {
       const p = pasoDe(c); const sig = siguientePaso(c); const ahora = new Date().toISOString(); const antes = c.paso;
       anotar(`Hecho: ${p.que}`);
       if (nombrePaso(p.clave) === 'faltantes') delete c.datos.docsOk; // vuelve a revisión: se contesta otra vez
-      if (esIntegral(c)) { if (p.clave === '3_revisa' && c.datos.docsOk === 'No') delete c.datos.docsOk; if (p.clave === '13b_sube_docs') delete c.datos.resultado; }
+      if (esIntegral(c)) { if (p.clave === '2_revisa' && c.datos.docsOk === 'No') delete c.datos.docsOk; }
       if (sig === -1) { c.estado = 'Terminado'; c.cerrado = ahora; anotar('Caso terminado'); }
       else if (sig === c.paso) { c.inicioPaso = ahora; }
       else { c.pila.push(c.paso); c.paso = sig; c.inicioPaso = ahora; }
