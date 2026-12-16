@@ -969,11 +969,11 @@ function elegirTramiteCorte(otros) {
   });
 }
 function admCortePinta(cuerpo, r) {
-  const p = r.pendientes || [], re = r.reembolsos || [], ult = r.ultimo, hayAlgo = p.length || re.length;
+  const p = r.pendientes || [], re = r.reembolsos || [], de = r.deudas || [], ult = r.ultimo, hayAlgo = p.length || re.length || de.length, aPagar = (r.total || 0) + (r.totalReembolsos || 0) - (r.totalDeudas || 0);
   const fechaCorta = (f) => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(f || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
   cuerpo.innerHTML = `
-    <p class="tenue chico" style="margin:0 0 .7rem">Lo que está «No Pagado» en Trámites (menos lo que quites de la lista, más lo que agregues a mano), más los reembolsos que Iván pagó y Roxana le devuelve. Al cerrar el corte, lo que dejes marcado pasa a «Pagado» con la fecha de hoy y queda un registro.</p>
-    <div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:.8rem">${kpiAdm('Pendiente de pago', pesos((r.total || 0) + (r.totalReembolsos || 0)), re.length ? `Trámites ${pesos(r.total)} · Reembolsos ${pesos(r.totalReembolsos)}` : '')}${kpiAdm('Trámites pendientes', p.length)}${kpiAdm('Reembolsos pendientes', re.length ? pesos(r.totalReembolsos) : '—', re.length ? `${re.length} concepto${re.length === 1 ? '' : 's'}` : '')}${kpiAdm('Último corte', ult ? ult.fecha : '—', ult ? `${ult.n} trámites${Number(ult.nReem) ? ' + ' + ult.nReem + ' reembolsos' : ''} · ${ult.total} · ${ult.quien}` : '')}</div>
+    <p class="tenue chico" style="margin:0 0 .7rem">Lo que está «No Pagado» en Trámites (menos lo que quites de la lista, más lo que agregues a mano), más los reembolsos que Iván pagó y Roxana le devuelve, menos lo que Iván le debe a Roxana. Al cerrar el corte, lo que dejes marcado pasa a «Pagado» con la fecha de hoy y queda un registro.</p>
+    <div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:.8rem">${kpiAdm('Roxana le paga a Iván', pesos(aPagar), (re.length || de.length) ? `Trámites ${pesos(r.total)}${re.length ? ' · Reembolsos ' + pesos(r.totalReembolsos) : ''}${de.length ? ' · Descuento −' + pesos(r.totalDeudas) : ''}` : '')}${kpiAdm('Trámites pendientes', p.length)}${kpiAdm('Reembolsos pendientes', re.length ? pesos(r.totalReembolsos) : '—', re.length ? `${re.length} concepto${re.length === 1 ? '' : 's'}` : '')}${kpiAdm('Deudas de Iván', de.length ? '−' + pesos(r.totalDeudas) : '—', de.length ? `${de.length} concepto${de.length === 1 ? '' : 's'} por descontar` : '')}${kpiAdm('Último corte', ult ? ult.fecha : '—', ult ? `${ult.n} trámites${Number(ult.nReem) ? ' + ' + ult.nReem + ' reembolsos' : ''}${Number(ult.nDeu) ? ' − ' + ult.nDeu + ' deudas' : ''} · ${ult.total} · ${ult.quien}` : '')}</div>
     ${!hayAlgo ? `<section class="tarjeta" style="margin-bottom:.8rem"><div class="vacio">${ic('check')}<div>No hay nada pendiente: todo está pagado.</div></div></section>` : ''}
     ${p.length ? `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem"><b>Por país</b><div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.4rem">${(r.porPais || []).map((x) => `<span class="pildora">${h(x.pais)} · ${x.n} · ${pesos(x.total)}</span>`).join('')}</div></section>` : ''}
     <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem">
@@ -989,30 +989,47 @@ function admCortePinta(cuerpo, r) {
       ${re.length ? `<div id="rb-lista" style="margin-top:.5rem">${re.map((x) => `<div style="display:flex;gap:.6rem;align-items:center;justify-content:space-between;padding:.45rem 0;border-bottom:1px solid var(--linea)"><label style="display:flex;gap:.6rem;align-items:center;flex:1;min-width:0"><input type="checkbox" checked data-r="${h(x.id)}" style="width:auto"><span style="min-width:0"><b>${h(x.concepto)}</b><br><small class="tenue">${h(fechaCorta(x.fecha))}${x.nota ? ' · ' + h(x.nota) : ''}</small></span></label><span style="display:flex;gap:.4rem;align-items:center"><b>${pesos(x.monto)}</b><button class="boton chico fantasma" data-rbe="${h(x.id)}" aria-label="Editar reembolso">Editar</button><button class="boton chico fantasma" data-rbq="${h(x.id)}" aria-label="Quitar reembolso">Quitar</button></span></div>`).join('')}</div>`
       : '<p class="tenue chico" style="margin:.5rem 0 0">No hay reembolsos pendientes. Usa «Agregar reembolso» cuando Iván pague algo que Roxana deba devolverle.</p>'}
     </section>
+    <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem" id="ct-deu">
+      <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center"><span><b>Deudas de Iván con Roxana</b><br><small class="tenue">Lo que Iván le debe a Roxana; se descuenta de lo que ella le paga${de.length ? ' · −' + pesos(r.totalDeudas) : ''}</small></span><button class="boton chico" id="dd-nuevo">${ic('mas')} Agregar deuda</button></div>
+      ${de.length ? `<div id="dd-lista" style="margin-top:.5rem">${de.map((x) => `<div style="display:flex;gap:.5rem .8rem;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:.45rem 0;border-bottom:1px solid var(--linea)"><label style="display:flex;gap:.6rem;align-items:center;flex:1 1 14rem;min-width:0"><input type="checkbox" checked data-d="${h(x.id)}" style="width:auto;flex:none"><span style="min-width:0;overflow-wrap:anywhere"><b>${h(x.concepto)}</b><br><small class="tenue">${h(fechaCorta(x.fecha))}${x.nota ? ' · ' + h(x.nota) : ''}</small></span></label><span style="display:flex;gap:.4rem;align-items:center;margin-left:auto"><b>−${pesos(x.monto)}</b><button class="boton chico fantasma" data-dde="${h(x.id)}" aria-label="Editar deuda">Editar</button><button class="boton chico fantasma" data-ddq="${h(x.id)}" aria-label="Quitar deuda">Quitar</button></span></div>`).join('')}</div>`
+      : '<p class="tenue chico" style="margin:.5rem 0 0">No hay deudas pendientes. Usa «Agregar deuda» cuando Iván le deba algo a Roxana y quieras descontarlo del corte.</p>'}
+    </section>
     ${hayAlgo ? `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem;display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center"><span><b id="ct-suma"></b><br><small class="tenue" id="ct-desglose"></small></span><button class="boton primario" id="ct-cerrar">Cerrar corte</button></section>` : ''}
-    ${r.sinFecha && (r.sinFecha.n || r.pagSinMonto) ? `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem"><b>Datos por completar (solo para que lo sepas)</b>
-      ${r.sinFecha.n ? `<p class="tenue chico" style="margin:.3rem 0 0">${r.sinFecha.n} trámites están «Pagado» pero sin fecha de pago (${pesos(r.sinFecha.total)}). Cuentan en el total, pero no en ningún año.</p>` : ''}
-      ${r.pagSinMonto ? `<p class="tenue chico" style="margin:.3rem 0 0">${r.pagSinMonto} trámites están «Pagado» y no tienen monto.</p>` : ''}</section>` : ''}
     ${(r.reembolsosPagados || []).length ? `<section class="tarjeta" style="margin-bottom:.8rem"><div style="padding:.8rem 1rem 0"><b>Reembolsos ya pagados</b></div>${tablaAdm(['Pagado el', 'Concepto', 'Monto'], r.reembolsosPagados.map((x) => `<tr><td>${h(fechaCorta(x.pagadoEn))}</td><td>${h(x.concepto)}</td><td style="text-align:right">${pesos(x.monto)}</td></tr>`), (i) => i === 2)}</section>` : ''}
-    <section class="tarjeta"><div style="padding:.8rem 1rem 0"><b>Cortes anteriores</b></div>${(r.historial || []).length ? tablaAdm(['Fecha', 'Trámites', 'Reembolsos', 'Total', 'Quién'], r.historial.map((x) => `<tr><td>${h(x.fecha)}</td><td>${h(x.n)}</td><td>${h(x.nReem || '—')}</td><td>${h(x.total)}</td><td>${h(x.quien)}</td></tr>`)) : '<p class="tenue chico" style="padding:0 1rem 1rem">Todavía no hay cortes registrados desde aquí.</p>'}</section>`;
+    ${(r.deudasDescontadas || []).length ? `<section class="tarjeta" style="margin-bottom:.8rem"><div style="padding:.8rem 1rem 0"><b>Deudas ya descontadas</b></div>${tablaAdm(['Descontado el', 'Concepto', 'Monto'], r.deudasDescontadas.map((x) => `<tr><td>${h(fechaCorta(x.descontadoEn))}</td><td>${h(x.concepto)}</td><td style="text-align:right">${pesos(x.monto)}</td></tr>`), (i) => i === 2)}</section>` : ''}
+    <section class="tarjeta"><div style="padding:.8rem 1rem 0"><b>Cortes anteriores</b></div>${(r.historial || []).length ? tablaAdm(['Fecha', 'Trámites', 'Reembolsos', 'Deudas', 'Total', 'Quién'], r.historial.map((x) => `<tr><td>${h(x.fecha)}</td><td>${Number(x.n) ? `<button class="boton chico fantasma" data-cdet="${h(x.fila)}" aria-label="Ver los trámites de este corte">${h(x.n)} · ver</button>` : h(x.n)}</td><td>${h(x.nReem || '—')}</td><td>${h(x.nDeu || '—')}</td><td>${h(x.total)}</td><td>${h(x.quien)}</td></tr>`)) : '<p class="tenue chico" style="padding:0 1rem 1rem">Todavía no hay cortes registrados desde aquí.</p>'}</section>`;
   // Reembolsos: agregar, editar, quitar
-  const formReembolso = (x) => abrirDialogo(`
-    <form id="dlg-f"><div class="dialogo-cab"><h2>${x ? 'Editar reembolso' : 'Agregar reembolso'}</h2><p>Algo que Iván pagó y Roxana debe devolverle. El monto es en pesos mexicanos.</p></div>
+  const formReembolso = (x, deuda) => abrirDialogo(`
+    <form id="dlg-f"><div class="dialogo-cab"><h2>${deuda ? (x ? 'Editar deuda' : 'Agregar deuda') : (x ? 'Editar reembolso' : 'Agregar reembolso')}</h2><p>${deuda ? 'Algo que Iván le debe a Roxana y se descuenta de lo que ella le paga en el corte.' : 'Algo que Iván pagó y Roxana debe devolverle.'} El monto es en pesos mexicanos.</p></div>
     <div class="dialogo-cuerpo" style="padding:0 1.2rem">
-      <label class="campo"><span>Concepto</span><input name="concepto" required maxlength="200" value="${h(x ? x.concepto : '')}" placeholder="Ej. Tarifa consular de Juan Pérez"></label>
+      <label class="campo"><span>Concepto</span><input name="concepto" required maxlength="200" value="${h(x ? x.concepto : '')}" placeholder="${deuda ? 'Ej. Material que Roxana compró para Iván' : 'Ej. Tarifa consular de Juan Pérez'}"></label>
       <label class="campo"><span>Monto (MXN)</span><input name="monto" required inputmode="decimal" value="${x ? h(x.monto) : ''}" placeholder="0.00"></label>
-      <label class="campo"><span>Fecha del gasto</span><input name="fecha" type="date" value="${h(x ? x.fecha : new Date().toISOString().slice(0, 10))}"></label>
+      <label class="campo"><span>${deuda ? 'Fecha' : 'Fecha del gasto'}</span><input name="fecha" type="date" value="${h(x ? x.fecha : new Date().toISOString().slice(0, 10))}"></label>
       <label class="campo"><span>Nota (opcional)</span><input name="nota" maxlength="300" value="${h(x ? x.nota : '')}"></label>
     </div>
     <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">${x ? 'Guardar cambios' : 'Agregar'}</button></div></form>`,
   (d, cerrar) => { const f = $('#dlg-f', d); f.concepto.focus(); f.addEventListener('submit', (e) => { e.preventDefault(); const monto = Number(String(f.monto.value).replace(/[$,\s]/g, '')); if (!(monto > 0)) { toast('Escribe un monto en pesos mayor a cero.', 'error'); return; } cerrar({ concepto: f.concepto.value.trim(), monto, fecha: f.fecha.value, nota: f.nota.value.trim() }); }); });
   const guardaReembolso = async (fn, args, msg) => { try { const res = await Datos.operacion(fn, ...args); toast(msg); admCorte(cuerpo, res.corte); } catch (err) { errorOp(err); admCorte(cuerpo); } };
   $('#rb-nuevo', cuerpo).addEventListener('click', async () => { const v = await formReembolso(null); if (v) guardaReembolso('opReembolsoAgrega', [v], 'Reembolso agregado'); });
+  $('#dd-nuevo', cuerpo).addEventListener('click', async () => { const v = await formReembolso(null, true); if (v) guardaReembolso('opDeudaAgrega', [v], 'Deuda agregada'); });
+  const deuPorId = Object.fromEntries(de.map((x) => [x.id, x]));
+  $$('[data-dde]', cuerpo).forEach((b) => b.addEventListener('click', async () => { const v = await formReembolso(deuPorId[b.dataset.dde], true); if (v) guardaReembolso('opDeudaEdita', [b.dataset.dde, v], 'Deuda actualizada'); }));
+  $$('[data-ddq]', cuerpo).forEach((b) => b.addEventListener('click', async () => {
+    const x = deuPorId[b.dataset.ddq];
+    if (await confirmarLista({ titulo: 'Quitar esta deuda', lineas: [`${x.concepto} · ${pesos(x.monto)}`], nota: 'Deja de descontarse en el corte. Si fue un error, vuelve a agregarla.', boton: 'Quitar', peligro: true })) guardaReembolso('opDeudaQuita', [x.id], 'Deuda quitada');
+  }));
   const reemPorId = Object.fromEntries(re.map((x) => [x.id, x]));
   $$('[data-rbe]', cuerpo).forEach((b) => b.addEventListener('click', async () => { const v = await formReembolso(reemPorId[b.dataset.rbe]); if (v) guardaReembolso('opReembolsoEdita', [b.dataset.rbe, v], 'Reembolso actualizado'); }));
   $$('[data-rbq]', cuerpo).forEach((b) => b.addEventListener('click', async () => {
     const x = reemPorId[b.dataset.rbq];
     if (await confirmarLista({ titulo: 'Quitar este reembolso', lineas: [`${x.concepto} · ${pesos(x.monto)}`], nota: 'Deja de contar en el corte. Si fue un error, vuelve a agregarlo.', boton: 'Quitar', peligro: true })) guardaReembolso('opReembolsoQuita', [x.id], 'Reembolso quitado');
+  }));
+  // Cortes anteriores: mini ventana con los trámites que se pagaron en ese corte
+  $$('[data-cdet]', cuerpo).forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true; let d; try { d = await Datos.operacion('opCorteDetalle', Number(b.dataset.cdet)); } catch (err) { errorOp(err); b.disabled = false; return; }
+    b.disabled = false;
+    const lista = (d.tramites || []).map((x) => `<div style="display:flex;gap:.6rem;justify-content:space-between;padding:.4rem 0;border-bottom:1px solid var(--linea)"><span style="min-width:0;overflow-wrap:anywhere"><b>${h(x.nombre)}</b> <small class="tenue">${h(x.pais)}${x.grupo ? ' · Grupo ' + h(x.grupo) : ''}</small></span><b style="flex:none">${x.monto === null ? 'sin monto' : pesos(x.monto)}</b></div>`).join('');
+    abrirDialogo(`<div class="dialogo-cab"><h2>Corte del ${h(d.fecha)}</h2><p>${(d.tramites || []).length} trámite${(d.tramites || []).length === 1 ? '' : 's'} pagados en este corte · ${h(d.quien)}</p></div><div class="dialogo-cuerpo" style="padding:0 1.2rem;max-height:60vh;overflow:auto">${lista || '<p class="tenue chico">Este corte no guardó la lista de trámites.</p>'}${Number(d.nReem) || Number(d.nDeu) ? `<p class="tenue chico" style="margin:.6rem 0 0">${Number(d.nReem) ? d.nReem + ' reembolso(s)' : ''}${Number(d.nReem) && Number(d.nDeu) ? ' y ' : ''}${Number(d.nDeu) ? d.nDeu + ' deuda(s) descontada(s)' : ''} en este corte. Total a pagar: ${h(d.total)}.</p>` : ''}</div><div class="dialogo-pie"><button type="button" class="boton primario" data-cerrar>Cerrar</button></div>`);
   }));
   // Trámites: quitar de la lista / agregar (solo la lista del corte; Trámites no cambia)
   const quitaFila = async (fn, x, msg) => { try { const res = await Datos.operacion(fn, x.fila, x.nombre); toast(msg); admCorte(cuerpo, res.corte); } catch (err) { errorOp(err); admCorte(cuerpo); } };
@@ -1030,26 +1047,27 @@ function admCortePinta(cuerpo, r) {
   });
   if (!hayAlgo) return;
   const porFila = Object.fromEntries(p.map((x) => [String(x.fila), x]));
-  const cajas = $$('#ct-lista input[type=checkbox]', cuerpo), cajasR = $$('#rb-lista input[type=checkbox]', cuerpo);
+  const cajas = $$('#ct-lista input[type=checkbox]', cuerpo), cajasR = $$('#rb-lista input[type=checkbox]', cuerpo), cajasD = $$('#dd-lista input[type=checkbox]', cuerpo);
   const elegidos = () => cajas.filter((c) => c.checked).map((c) => porFila[c.dataset.f]);
   const elegidosR = () => cajasR.filter((c) => c.checked).map((c) => reemPorId[c.dataset.r]);
+  const elegidosD = () => cajasD.filter((c) => c.checked).map((c) => deuPorId[c.dataset.d]);
   const suma = (e) => e.reduce((t, x) => t + (x.monto === null ? 0 : x.monto), 0);
   const cuenta = () => {
-    const e = elegidos(), er = elegidosR(), sm = e.filter((x) => x.monto === null).length;
-    $('#ct-suma').textContent = `Total del corte: ${pesos(suma(e) + suma(er))}`;
-    $('#ct-desglose').textContent = `${e.length} trámite${e.length === 1 ? '' : 's'} · ${pesos(suma(e))}${sm ? ` (${sm} sin monto)` : ''}   +   ${er.length} reembolso${er.length === 1 ? '' : 's'} · ${pesos(suma(er))}`;
-    $('#ct-cerrar').disabled = !e.length && !er.length;
+    const e = elegidos(), er = elegidosR(), ed = elegidosD(), sm = e.filter((x) => x.monto === null).length;
+    $('#ct-suma').textContent = `Roxana le paga a Iván: ${pesos(suma(e) + suma(er) - suma(ed))}`;
+    $('#ct-desglose').textContent = `${e.length} trámite${e.length === 1 ? '' : 's'} · ${pesos(suma(e))}${sm ? ` (${sm} sin monto)` : ''}   +   ${er.length} reembolso${er.length === 1 ? '' : 's'} · ${pesos(suma(er))}${ed.length ? `   −   ${ed.length} deuda${ed.length === 1 ? '' : 's'} · ${pesos(suma(ed))}` : ''}`;
+    $('#ct-cerrar').disabled = !e.length && !er.length && !ed.length;
   };
-  [...cajas, ...cajasR].forEach((c) => c.addEventListener('change', cuenta));
+  [...cajas, ...cajasR, ...cajasD].forEach((c) => c.addEventListener('change', cuenta));
   $('#ct-todos')?.addEventListener('click', () => { cajas.forEach((c) => { c.checked = true; }); cuenta(); });
   $('#ct-nada')?.addEventListener('click', () => { cajas.forEach((c) => { c.checked = false; }); cuenta(); });
   $('#ct-cerrar').addEventListener('click', async (ev) => {
-    const b = ev.currentTarget, e = elegidos(), er = elegidosR(), t = suma(e) + suma(er); if (!e.length && !er.length) return;
-    if (!(await confirmarLista({ titulo: `Cerrar el corte: ${e.length} trámite${e.length === 1 ? '' : 's'}${er.length ? ` y ${er.length} reembolso${er.length === 1 ? '' : 's'}` : ''} · ${pesos(t)}`, lineas: e.map((x) => x.nombre + (x.monto === null ? ' · sin monto' : ' · ' + pesos(x.monto))).concat(er.map((x) => 'Reembolso: ' + x.concepto + ' · ' + pesos(x.monto))), nota: 'Se marcarán como «Pagado» con la fecha de hoy.', boton: 'Cerrar el corte' }))) return;
+    const b = ev.currentTarget, e = elegidos(), er = elegidosR(), ed = elegidosD(), t = suma(e) + suma(er) - suma(ed); if (!e.length && !er.length && !ed.length) return;
+    if (!(await confirmarLista({ titulo: `Cerrar el corte: ${e.length} trámite${e.length === 1 ? '' : 's'}${er.length ? ` y ${er.length} reembolso${er.length === 1 ? '' : 's'}` : ''}${ed.length ? ` menos ${ed.length} deuda${ed.length === 1 ? '' : 's'}` : ''} · Roxana paga ${pesos(t)}`, lineas: e.map((x) => x.nombre + (x.monto === null ? ' · sin monto' : ' · ' + pesos(x.monto))).concat(er.map((x) => 'Reembolso: ' + x.concepto + ' · ' + pesos(x.monto)), ed.map((x) => 'Deuda de Iván (se descuenta): ' + x.concepto + ' · −' + pesos(x.monto))), nota: 'Los trámites se marcarán como «Pagado» con la fecha de hoy y las deudas quedarán como descontadas.', boton: 'Cerrar el corte' }))) return;
     b.disabled = true; b.textContent = 'Cerrando…';
     try {
-      const res = await Datos.operacion('opCorteCierra', { idOp: 'c' + Date.now() + Math.random().toString(36).slice(2, 8), filas: e.map((x) => x.fila), nombres: e.map((x) => x.nombre), reembolsos: er.map((x) => x.id), total: t });
-      toast(`Corte cerrado: ${res.n} trámite${res.n === 1 ? '' : 's'}${res.nReem ? ` y ${res.nReem} reembolso${res.nReem === 1 ? '' : 's'}` : ''} · ${pesos(res.total)}`);
+      const res = await Datos.operacion('opCorteCierra', { idOp: 'c' + Date.now() + Math.random().toString(36).slice(2, 8), filas: e.map((x) => x.fila), nombres: e.map((x) => x.nombre), reembolsos: er.map((x) => x.id), deudas: ed.map((x) => x.id), total: t });
+      toast(`Corte cerrado: ${res.n} trámite${res.n === 1 ? '' : 's'}${res.nReem ? ` y ${res.nReem} reembolso${res.nReem === 1 ? '' : 's'}` : ''}${res.nDeu ? ` menos ${res.nDeu} deuda${res.nDeu === 1 ? '' : 's'}` : ''} · ${pesos(res.total)}`);
       admCorte(cuerpo, res.corte);
     } catch (err) { errorOp(err); admCorte(cuerpo); }
   });
