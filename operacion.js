@@ -1077,6 +1077,7 @@ function admCortePinta(cuerpo, r) {
 // Resumen: lo que calcula la pestaña «Resumen» de la hoja (solo lectura, salvo el año a revisar).
 // Encuestas de satisfacción: las respuestas del link público (/encuesta/); la página cuenta todo (opEncuestas solo entrega las filas).
 async function admEncuestas(cuerpo, dado) { return dado ? admEncuestasPinta(cuerpo, dado) : leerOp('opEncuestas', [], (r) => admEncuestasPinta(cuerpo, r)); }
+const MENSAJE_ENCUESTA = '¡Hola! Gracias por confiar en Trámite Fácil México 🙌\nNos encantaría conocer tu opinión sobre el servicio. Son solo un par de minutos:\nhttps://tramitefacilmexico.github.io/formulario/encuesta/\n¡Gracias por ayudarnos a mejorar!';
 function admEncuestasPinta(cuerpo, r) {
   const todas = r.encuestas || [], dias = { todo: 0, '30': 30, '90': 90, '365': 365 }[uiOp.encPer] || 0, corte = dias ? Date.now() - dias * 86400000 : 0;
   const tramites = [...new Set(todas.flatMap((e) => (e.servicios || []).map((x) => (x === 'Otro' && e.otro_servicio ? 'Otro: ' + e.otro_servicio : x))))].sort();
@@ -1097,6 +1098,7 @@ function admEncuestasPinta(cuerpo, r) {
       <select id="enc-per" aria-label="Periodo">${[['todo', 'Todo el tiempo'], ['30', 'Últimos 30 días'], ['90', 'Últimos 90 días'], ['365', 'Último año']].map(([k, t]) => `<option value="${k}" ${k === uiOp.encPer ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <select id="enc-tram" aria-label="Trámite"><option value="">Todos los trámites</option>${tramites.filter((x) => !x.startsWith('Otro:')).map((t) => `<option ${t === uiOp.encTram ? 'selected' : ''}>${h(t)}</option>`).join('')}</select>
     </div>
+    <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem"><div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap"><b>Mensaje para WhatsApp</b><button class="boton" id="enc-copia" type="button">Copiar mensaje</button></div><pre id="enc-msg" style="white-space:pre-wrap;font:inherit;margin:.6rem 0 0;padding:.7rem .8rem;background:#f2f5f9;border-radius:8px">${h(MENSAJE_ENCUESTA)}</pre></section>
     ${!todas.length ? '<section class="tarjeta"><div class="vacio">Todavía no hay respuestas.</div></section>' : `
     <div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:.8rem">${kpiAdm('Respuestas', String(n))}${kpiAdm('Calificación promedio', prom, 'de 5')}${kpiAdm('Satisfechos (4 y 5)', pct(sat))}${kpiAdm('Recomendarían', pct(rec), 'sí o probablemente sí')}${kpiAdm('Algo difícil de entender', pct(dif), dif + ' personas')}</div>
     <div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:.8rem">
@@ -1109,6 +1111,7 @@ function admEncuestasPinta(cuerpo, r) {
     <section class="tarjeta" style="padding:.8rem 1rem"><b>Respuestas (${n})</b>
       ${!n ? '<div class="vacio">Sin respuestas con este filtro.</div>' : tablaAdm(['Fecha', 'Nombre', 'Trámite', 'Cal.', 'Recomienda', 'Precio', 'Comentario'], lista.map((e) => `<tr><td data-l="Fecha">${fecha(e.creada)}</td><td data-l="Nombre">${h(e.nombre)}</td><td data-l="Trámite">${h((e.servicios || []).map((x) => (x === 'Otro' && e.otro_servicio ? 'Otro: ' + e.otro_servicio : x)).join(', '))}</td><td data-l="Cal.">${e.calificacion} ★</td><td data-l="Recomienda">${h(e.recomienda)}</td><td data-l="Precio">${h(e.precio)}</td><td data-l="Comentario">${h(e.comentario || '')}${e.dificil_detalle ? `<div class="tenue chico">Difícil: ${h(e.dificil_detalle)}</div>` : ''}</td></tr>`))}
     </section>`}`;
+  $('#enc-copia')?.addEventListener('click', () => copiarTexto(MENSAJE_ENCUESTA, 'Mensaje copiado'));
   $('#enc-per')?.addEventListener('change', (e) => { uiOp.encPer = e.target.value; admEncuestasPinta(cuerpo, r); });
   $('#enc-tram')?.addEventListener('change', (e) => { uiOp.encTram = e.target.value; admEncuestasPinta(cuerpo, r); });
 }
