@@ -1,8 +1,9 @@
 // Recordatorios de los casos: se crean dentro del caso (Datos del caso → «Recordatorios») y salen en un cuadro grande
-// en medio de la app, solo para Roxana e Iván, desde la fecha (y hora) puesta. Botones: Ir al caso, Posponer 20 min, Hecho.
+// en medio de la app, solo para Roxana, Iván, Alex y Amelia, desde la fecha (y hora) puesta. Botones: Ir al caso, Posponer 20 min, Hecho.
 // Con la X se cierra, pero el cuadro vuelve a salir en cada cambio de pantalla hasta que se elija una de las tres.
 // Se guardan dentro del caso (datos.recordatorios), así que no hace falta cambiar el servidor.
 
+const recPuede = (rol) => ['Rox', 'Iván', 'Lisette', 'Amelia'].includes(rol); // Roxana, Iván, Alex (Lisette) y Amelia
 const REC_POSPONER_MIN = 20;
 const REC_HORA_DEFECTO = '08:00';
 const recVistos = new Map(); // id del recordatorio → hasta cuándo no insistir tras «Ir al caso» (solo en esta sesión)
@@ -33,7 +34,7 @@ const recQuien = (aj) => (aj && aj.usuario && aj.usuario.nombre) || (aj && aj.ro
 /** Pinta la tarjeta «Recordatorios» en `cont`. `alCambiar(casoGuardado)` deja que el caso abierto tome la versión nueva. */
 function recPintaCaso(cont, c, ajustes, alCambiar) {
   if (!cont) return;
-  if (!esAdmin(ajustes.rol)) { cont.innerHTML = ''; return; }
+  if (!recPuede(ajustes.rol)) { cont.innerHTML = ''; return; }
   const lista = (c.datos && c.datos.recordatorios) || [];
   const pend = lista.filter((r) => r.estado !== 'hecho').sort((a, b) => recCuando(a) - recCuando(b));
   const hechos = lista.filter((r) => r.estado === 'hecho').sort((a, b) => String(b.cerrado || '').localeCompare(String(a.cerrado || ''))).slice(0, 10);
@@ -41,7 +42,7 @@ function recPintaCaso(cont, c, ajustes, alCambiar) {
       <div class="rec-fila-texto"><b>${h(r.texto)}</b><small>${esHecho ? `Hecho${r.cerrado ? ' el ' + h(fechaLarga(r.cerrado.slice(0, 10))) : ''} · era para ${h(recTextoCuando(r))}` : `${h(recTextoCuando(r))}${r.posponeHasta && recCuando(r) > new Date(`${r.fecha}T${r.hora || REC_HORA_DEFECTO}:00`) ? ' · pospuesto' : ''}`}</small></div>
       <span class="rec-fila-botones">${esHecho ? '' : `<button type="button" class="boton chico" data-rec="hecho">${ic('check')} Hecho</button>`}<button type="button" class="boton chico fantasma peligro" data-rec="quitar" title="Quitar">Quitar</button></span></li>`;
   cont.innerHTML = `<section class="tarjeta">
-      <div class="tarjeta-cab"><h2>Recordatorios</h2><span class="sub">${pend.length ? pend.length + ' pendiente' + (pend.length > 1 ? 's' : '') : 'Solo Roxana e Iván'}</span></div>
+      <div class="tarjeta-cab"><h2>Recordatorios</h2><span class="sub">${pend.length ? pend.length + ' pendiente' + (pend.length > 1 ? 's' : '') : 'Roxana, Iván, Alex y Amelia'}</span></div>
       <div class="tarjeta-cuerpo pila" style="gap:.8rem">
         ${pend.length ? `<ul class="rec-lista">${pend.map((r) => fila(r, false)).join('')}</ul>` : '<p class="tenue" style="margin:0">No hay recordatorios pendientes en este caso.</p>'}
         <form class="rec-nuevo">
@@ -91,7 +92,7 @@ async function recRevisar() {
   try {
     if (Datos.modo === 'google' && !Datos.conectado) return;
     const aj = await Datos.ajustes();
-    if (!aj || !esAdmin(aj.rol)) return;
+    if (!aj || !recPuede(aj.rol)) return;
     const lista = await recVencidos();
     if (!lista.length) return;
     recMuestra(lista, aj);
