@@ -146,6 +146,8 @@ async function barraIdCorreo(bar, nombre, getPerfil, opts) {
 const chipGrupo = (cod) => { if (!cod) return ''; const c = String(cod); let n = 0; for (let i = 0; i < c.length; i++) n = (n * 31 + c.charCodeAt(i)) % 360; return `<span class="chip-grupo" style="--gh:${n}" title="Grupo ${h(c)}: las personas con este código van juntas">👥 ${/^[MS]\d{3,8}$/i.test(c) ? 'Grupo ' : ''}${h(c)}</span>`; };
 /** Buscar por grupo en Fichas y Casos: pregunta a Trámites (misma búsqueda por código o nombre de grupo) y devuelve los nombres (sin acentos) de quienes lo tienen. */
 const _gruposBusq = new Map();
+let _enlGrupo = null, _enlGrupoT = 0;
+const enlacesParaGrupo = () => { if (!_enlGrupo || Date.now() - _enlGrupoT > 60000) { _enlGrupoT = Date.now(); _enlGrupo = Datos.operacion('opEnlaces', {}).catch((e) => { _enlGrupo = null; throw e; }); } return _enlGrupo; };
 async function nombresPorGrupo(q) {
   const t = normal(q).trim();
   if (t.length < 3) return new Set();
@@ -155,6 +157,8 @@ async function nombresPorGrupo(q) {
     let pag = 1, tot = 1;
     do { const z = await Datos.operacion('opTramites', { q: String(q).trim(), pais: '', estatus: '', pagina: pag }); (z.filas || []).forEach((x) => { if (x.grupo && normal(x.grupo).includes(t)) nombres.add(normal(String(x.nombre || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim())); }); tot = Math.min(z.paginas || 1, 6); pag++; } while (pag <= tot);
   } catch (e) { return nombres; } // sin conexión: queda la búsqueda normal
+  // Quien se sumó desde el link del grupo puede no estar aún en Trámites: el código también está en Enlaces.
+  try { (await enlacesParaGrupo()).forEach((x) => { if (x.grupo && normal(x.grupo).includes(t)) nombres.add(normal(String(x.nombre || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim())); }); } catch (e) { /* solo Trámites */ }
   _gruposBusq.set(t, nombres);
   return nombres;
 }

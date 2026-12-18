@@ -488,7 +488,10 @@ async function vistaCaso(id, ajustes) {
       const nom = String(c.cliente || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim(); if (!nom) return;
       const z = await Datos.operacion('opTramites', { q: nom, pais: '', estatus: '', pagina: 1 });
       const fila = (z.filas || []).find((x) => x.grupo && normal(String(x.nombre || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim()) === normal(nom));
-      if (fila) { grupoCaso = String(fila.grupo); pintaGrupo(); }
+      if (fila) { grupoCaso = String(fila.grupo); pintaGrupo(); return; }
+      // Aún no está en Trámites (se sumó desde el link del grupo): el código se toma de Enlaces.
+      const en = (await enlacesParaGrupo() || []).find((x) => x.grupo && normal(String(x.nombre || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim()) === normal(nom));
+      if (en) { grupoCaso = String(en.grupo); pintaGrupo(); }
     } catch (e) { /* sin conexión: simplemente no sale el botón */ }
   };
 
