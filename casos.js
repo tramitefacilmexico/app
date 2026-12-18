@@ -250,11 +250,18 @@ async function vistaCasos(_, ajustes) {
       <select id="f-tramite" style="width:auto"><option value="">Todos los trámites</option>${tramites.map((t) => `<option ${t === ui.casoTramite ? 'selected' : ''}>${h(t)}</option>`).join('')}</select>
       <div class="segmentos" id="filtro">${Object.keys(filtros).map((e) => `<button data-e="${e}">${e} <small>${casos.filter(filtros[e]).length}</small></button>`).join('')}</div>
     </div>
+    <div class="segmentos" id="filtro-persona" style="margin-bottom:.8rem;flex-wrap:wrap"></div>
     <section class="tarjeta" id="tabla-casos"></section>`;
+  // etiquetas con el nombre de cada persona (y Cliente): cuántos casos del filtro de arriba tiene cada una
+  const personas = [...new Set(RESPONSABLES.flatMap((r) => r.split(/\s+o\s+/)))];
+  const delPaso = (c, n) => c.estado === 'Abierto' && esMio(pasoDe(c).resp, n);
   const pinta = () => {
     $$('#filtro button').forEach((b) => b.classList.toggle('activo', b.dataset.e === ui.casoFiltro));
+    const base = casos.filter(filtros[ui.casoFiltro]).filter((c) => !ui.casoTramite || c.tramite === ui.casoTramite);
+    $('#filtro-persona').innerHTML = `<button data-p="">Todos <small>${base.length}</small></button>${personas.map((n) => `<button data-p="${h(n)}">${h(n)} <small>${base.filter((c) => delPaso(c, n)).length}</small></button>`).join('')}`;
+    $$('#filtro-persona button').forEach((b) => { b.classList.toggle('activo', b.dataset.p === (ui.casoPersona || '')); b.addEventListener('click', () => { ui.casoPersona = b.dataset.p; pinta(); }); });
     const q = consultaBusca(ui.casoTexto);
-    const lista = casos.filter(filtros[ui.casoFiltro]).filter((c) => !ui.casoTramite || c.tramite === ui.casoTramite)
+    const lista = base.filter((c) => !ui.casoPersona || delPaso(c, ui.casoPersona))
       .filter((c) => coincide([c.cliente, c.id, c.folio, c.tramite, (contactoDe(c.cliente) || {}).contacto, (contactoDe(c.cliente) || {}).whatsapp].join(' '), q) || (ui.casoGrupo && ui.casoGrupo.has(normal(String(c.cliente || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim()))))
       .sort((a, b) => (limiteDe(a) || '9999').localeCompare(limiteDe(b) || '9999'));
     $('#tabla-casos').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Caso</th><th>Cliente</th><th>Paso actual</th><th>Responsable</th><th>Límite</th>${esAdmin(ajustes.rol) ? '<th></th>' : ''}</tr></thead><tbody>
