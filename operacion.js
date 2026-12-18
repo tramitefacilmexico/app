@@ -172,8 +172,8 @@ const recortaDesorden = (d, q, pagina, tam, texto) => {
 };
 /** Las personas del mismo grupo quedan una junto a otra (donde aparece la primera). */
 const juntaPorGrupo = (lista, clave = (x) => x.grupo) => { const vistos = new Set(), sal = []; lista.forEach((x) => { const k = clave(x); if (!k) { sal.push(x); return; } if (vistos.has(k)) return; vistos.add(k); lista.filter((y) => clave(y) === k).forEach((y) => sal.push(y)); }); return sal; };
-/** En Links, un grupo es el código más el trámite: dos pedidos con el mismo código pero de trámites distintos no se juntan en un marco. */
-const claveGrupoLink = (l) => (l.grupo ? l.grupo + '|' + l.pais : '');
+/** En Links, un grupo es el código: un link de grupo puede mezclar trámites (China estándar e integral), así que van en un mismo marco. */
+const claveGrupoLink = (l) => (l.grupo || '');
 /** Los estados de un link, en cuatro grupos para filtrar: sin enviar, formulario recibido, vencido y cancelado. */
 const catLink = (l) => (l.estado === 'Cancelado' ? 'cancelado' : l.estado === 'Vencido' ? 'vencido' : ['Usado', 'Formulario recibido', 'Completo', 'Faltan archivos'].includes(l.estado) ? 'recibido' : 'sin');
 const diasVence = (l) => { const f = fechaMX(l.vence); return f ? Math.ceil((new Date(f + 'T23:59:59') - Date.now()) / 864e5) : null; };
@@ -309,7 +309,7 @@ async function vistaLinks(_, ajustes) {
     // las personas de un mismo grupo van juntas en un marco, con el link del grupo arriba
     const bloques = []; lista.forEach((l, i) => { const ult = bloques[bloques.length - 1]; if (l.grupo && ult && claveGrupoLink(ult.items[0][0]) === claveGrupoLink(l)) ult.items.push([l, i]); else bloques.push({ grupo: l.grupo, items: [[l, i]] }); });
     const html = bloques.map((b) => b.grupo && b.items.length > 1
-      ? `<div class="lk-grupo"><div class="lk-grupo-cab"><span>${chipGrupo(b.grupo)} <small>${b.items.length} personas · ${h(b.items[0][0].pais)}</small></span>${b.items[0][0].gl ? `<button class="boton chico primario" data-grupo="${b.items[0][1]}">${ic('personas')} Copiar link del grupo</button>` : ''}</div>${b.items.map(([l, i]) => fila(l, i, true)).join('')}</div>`
+      ? `<div class="lk-grupo"><div class="lk-grupo-cab"><span>${chipGrupo(b.grupo)} <small>${b.items.length} personas · ${h([...new Set(b.items.map(([x]) => x.pais))].join(' / '))}</small></span>${b.items[0][0].gl ? `<button class="boton chico primario" data-grupo="${b.items[0][1]}">${ic('personas')} Copiar link del grupo</button>` : ''}</div>${b.items.map(([l, i]) => fila(l, i, true)).join('')}</div>`
       : b.items.map(([l, i]) => fila(l, i, false)).join('')).join('');
     $('#lista-links').innerHTML = (admin ? `<div class="acciones" style="margin-bottom:.6rem"><button class="boton chico" id="juntar" disabled>${ic('personas')} Juntar en un grupo <small id="n-marcados"></small></button><span class="tenue chico">Marca 2 o más personas del mismo trámite.</span></div>` : '') +
       (lista.length ? `<div class="lk-lista">${html}</div>${paginas > 1 ? `<div class="acciones" style="padding:.8rem;justify-content:center"><button class="boton chico" id="l-ant" ${uiOp.linkPagina <= 1 ? 'disabled' : ''}>Anterior</button><span class="tenue chico">Página ${uiOp.linkPagina} de ${paginas} · ${todas.length} links</span><button class="boton chico" id="l-sig" ${uiOp.linkPagina >= paginas ? 'disabled' : ''}>Siguiente</button></div>` : ''}`
