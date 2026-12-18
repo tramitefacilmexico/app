@@ -51,6 +51,7 @@ const DatosLocal = (() => {
     async listar(col) { return copiaProfunda(db[col] || []); },
     copia(col) { return copiaProfunda(db[col] || []); },
     miRol() { return db.ajustes.rol; },
+    async recordatoriosLigero() { return null; },
     async obtener(col, id) { const x = (db[col] || []).find((o) => o.id === id); return x ? copiaProfunda(x) : null; },
     async guardar(col, obj, descripcion) {
       const o = copiaProfunda(obj);
@@ -230,6 +231,8 @@ const DatosGoogle = (() => {
     /** Lo que ya está en memoria, sin pedir nada al servidor (para revisiones frecuentes que no deben gastar datos). */
     copia(col) { return cache ? copiaProfunda(cache[col] || []) : []; },
     miRol() { return cache && cache.usuario ? cache.usuario.rol : ''; },
+    /** Solo los casos con recordatorios (consulta ligera del servidor); lanza error si el servidor aún no la tiene. */
+    async recordatoriosLigero() { return (await api('recordatorios', {}, { silencioso: true })).casos || []; },
     async obtener(col, id) { const x = ((await asegurar())[col] || []).find((o) => o.id === id); return x ? copiaProfunda(x) : null; },
     async guardar(col, obj, descripcion) {
       await asegurar();

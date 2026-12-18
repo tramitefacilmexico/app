@@ -16,6 +16,10 @@ const recCuando = (r) => {
 const recTextoCuando = (r) => `${fechaLarga(r.fecha)}${r.hora ? ` · ${r.hora}` : ''}`;
 
 /** Cambia los recordatorios de un caso con la última versión guardada; si alguien guardó a la vez, lo repite una vez. */
+/** Tras guardar, la copia ligera toma los recordatorios nuevos (si no, el cuadro reaparecería hasta la próxima consulta). */
+function recRefleja(g) {
+  if (recLigero && g) recLigero.set(g.id, { id: g.id, cliente: g.cliente, tramite: g.tramite, recordatorios: (g.datos && g.datos.recordatorios) || [] });
+}
 async function recCambia(casoId, fn, nota, quien) {
   for (let i = 0; ; i++) {
     const c = await Datos.obtener('casos', casoId);
@@ -24,7 +28,7 @@ async function recCambia(casoId, fn, nota, quien) {
     c.datos.recordatorios = (c.datos.recordatorios || []).map((r) => ({ ...r }));
     fn(c.datos.recordatorios);
     if (nota) c.bitacora.push({ fecha: new Date().toISOString(), quien, que: nota });
-    try { return await Datos.guardar('casos', c, `${c.id}: ${nota || 'recordatorio'}`); }
+    try { const g = await Datos.guardar('casos', c, `${c.id}: ${nota || 'recordatorio'}`); recRefleja(g); return g; }
     catch (e) { if (e && e.codigo === 'conflicto' && i === 0) continue; throw e; }
   }
 }
@@ -77,16 +81,19 @@ function recPintaCaso(cont, c, ajustes, alCambiar) {
 
 // ---------- Cuadro emergente (Roxana e Iván) ----------
 let recDialogo = null, recRevisando = false, recAvisoError = false, recUltima = 0;
+let recLigero = null, recSinLigero = false; // consulta ligera: id del caso → { id, cliente, tramite, recordatorios }; se desactiva si el servidor aún no la tiene
 
 function recCerrarCuadro() { if (recDialogo) { const d = recDialogo; recDialogo = null; if (d.open) d.close(); d.remove(); } }
 
 async function recVencidos() {
-  const casos = Datos.copia('casos'), ahora = new Date(), fuera = [];
-  casos.forEach((c) => ((c.datos && c.datos.recordatorios) || []).forEach((r) => {
+  const ahora = new Date(), fuera = [];
+  const ve = (r, c) => {
     if (r.estado === 'hecho' || recCuando(r) > ahora) return;
     const v = recVistos.get(r.id); if (v && v > ahora) return;
     fuera.push({ r, c });
-  }));
+  };
+  if (recLigero) recLigero.forEach((x) => (x.recordatorios || []).forEach((r) => ve(r, { id: x.id, cliente: x.cliente, tramite: x.tramite })));
+  else Datos.copia('casos').forEach((c) => ((c.datos && c.datos.recordatorios) || []).forEach((r) => ve(r, c)));
   return fuera.sort((a, b) => recCuando(a.r) - recCuando(b.r));
 }
 
@@ -107,8 +114,12 @@ async function recRevisar() {
     if (Datos.modo === 'google' && !Datos.conectado) return;
     const rol = Datos.miRol();
     if (!recPuede(rol)) return;
-    // Poco tráfico: la revisión de cada 30 s usa lo que ya hay en memoria; los casos se traen al día solo cada 5 min (y al cambiar de pantalla, como siempre).
-    if (Date.now() - recUltima > 300000) { recUltima = Date.now(); try { await Datos.refrescar(); } catch (e) { /* se usa lo que ya hay */ } }
+    // Consulta ligera (solo casos con recordatorios) cada revisión; si el servidor aún no la tiene, se usan los casos en memoria y se traen al día cada 5 min.
+    if (!recSinLigero) {
+      try { const l = await Datos.recordatoriosLigero(); if (l) recLigero = new Map(l.map((x) => [x.id, x])); else recSinLigero = true; }
+      catch (e) { if (e && e.codigo === 'sesion') throw e; if (/desconocida/i.test(String(e && e.message))) recSinLigero = true; }
+    }
+    if (recSinLigero && Date.now() - recUltima > 300000) { recUltima = Date.now(); try { await Datos.refrescar(); } catch (e) { /* se usa lo que ya hay */ } }
     const lista = await recVencidos();
     if (!lista.length) return;
     recMuestra(lista, await Datos.ajustes());
