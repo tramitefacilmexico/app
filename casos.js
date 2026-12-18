@@ -233,10 +233,13 @@ async function vistaCasos(_, ajustes) {
   // si todavía no se sabe a quién cubre, se pregunta detrás y se repinta
   if (Datos.operacionGuardada && !Datos.operacionGuardada('opLogin')) Datos.operacion('opLogin').then((r) => { if ((r.cubre || []).length && location.hash === '#casos' && document.activeElement?.tagName !== 'INPUT') vistaCasos(_, ajustes); }).catch(() => {});
   const abiertos = casos.filter((c) => c.estado === 'Abierto');
+  // un solo filtro: estado (Abiertos, Atrasados…) o persona (casos abiertos cuyo paso toca a esa persona; «Cliente» = esperan al cliente)
+  const personas = [...new Set(RESPONSABLES.flatMap((r) => r.split(/\s+o\s+/)))];
+  const delPaso = (c, n) => c.estado === 'Abierto' && esMio(pasoDe(c).resp, n);
   const filtros = {
-    'Atrasados': (c) => atrasado(c),
-    'Esperan al cliente': (c) => c.estado === 'Abierto' && pasoDe(c).resp === 'Cliente',
     'Abiertos': (c) => c.estado === 'Abierto',
+    'Atrasados': (c) => atrasado(c),
+    ...Object.fromEntries(personas.map((n) => [n, (c) => delPaso(c, n)])),
     'Terminados': (c) => c.estado !== 'Abierto',
     'Todos': () => true,
   };
@@ -252,16 +255,15 @@ async function vistaCasos(_, ajustes) {
       <div class="segmentos" id="filtro" style="flex-wrap:wrap"></div>
     </div>
     <section class="tarjeta" id="tabla-casos"></section>`;
-  // etiquetas con el nombre de cada persona (y Cliente): cuántos casos del filtro de arriba tiene cada una
-  const personas = [...new Set(RESPONSABLES.flatMap((r) => r.split(/\s+o\s+/)))];
-  const delPaso = (c, n) => c.estado === 'Abierto' && esMio(pasoDe(c).resp, n);
   const pinta = () => {
-    const base = casos.filter(filtros[ui.casoFiltro]).filter((c) => !ui.casoTramite || c.tramite === ui.casoTramite);
-    $('#filtro').innerHTML = Object.keys(filtros).map((e) => `<button data-e="${e}" class="${e === ui.casoFiltro ? 'activo' : ''}">${e} <small>${casos.filter(filtros[e]).length}</small></button>`).join('')
-      + `<span style="align-self:center;opacity:.35;padding:0 .2rem">|</span>`
-      + personas.map((n) => `<button data-p="${h(n)}" class="${n === ui.casoPersona ? 'activo' : ''}">${h(n)} <small>${base.filter((c) => delPaso(c, n)).length}</small></button>`).join('');
+    const base = casos.filter(filtros[ui.casoFiltro] || filtros.Abiertos).filter((c) => !ui.casoTramite || c.tramite === ui.casoTramite);
+    $('#filtro').innerHTML = Object.keys(filtros).map((e) => {
+      const lista = casos.filter(filtros[e]);
+      const tarde = personas.includes(e) ? lista.filter(atrasado).length : 0; // de cada persona se ve cuántos van atrasados
+      return `<button data-e="${h(e)}" class="${e === ui.casoFiltro ? 'activo' : ''}">${h(e)} <small>${lista.length}</small>${tarde ? ` <small style="color:#ef4444" title="atrasados">· ${tarde} atr.</small>` : ''}</button>`;
+    }).join('');
     const q = consultaBusca(ui.casoTexto);
-    const lista = base.filter((c) => !ui.casoPersona || delPaso(c, ui.casoPersona))
+    const lista = base
       .filter((c) => coincide([c.cliente, c.id, c.folio, c.tramite, (contactoDe(c.cliente) || {}).contacto, (contactoDe(c.cliente) || {}).whatsapp].join(' '), q) || (ui.casoGrupo && ui.casoGrupo.has(normal(String(c.cliente || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim()))))
       .sort((a, b) => (limiteDe(a) || '9999').localeCompare(limiteDe(b) || '9999'));
     $('#tabla-casos').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Caso</th><th>Cliente</th><th>Paso actual</th><th>Responsable</th><th>Límite</th>${esAdmin(ajustes.rol) ? '<th></th>' : ''}</tr></thead><tbody>
@@ -278,7 +280,7 @@ async function vistaCasos(_, ajustes) {
   $('#caso-nuevo').addEventListener('click', () => nuevoCaso());
   $('#buscar').addEventListener('input', (e) => { ui.casoTexto = e.target.value; ui.casoGrupo = null; pinta(); clearTimeout(ui._tg); ui._tg = setTimeout(async () => { const t = ui.casoTexto; const n = await nombresPorGrupo(t); if (t === ui.casoTexto && n.size) { ui.casoGrupo = n; pinta(); } }, 450); });
   $('#f-tramite').addEventListener('change', (e) => { ui.casoTramite = e.target.value; pinta(); });
-  $('#filtro').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.e) ui.casoFiltro = b.dataset.e; else if (b.dataset.p !== undefined) ui.casoPersona = ui.casoPersona === b.dataset.p ? '' : b.dataset.p; pinta(); });
+  $('#filtro').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; ui.casoFiltro = b.dataset.e; pinta(); });
   pinta();
 }
 
