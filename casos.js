@@ -418,8 +418,8 @@ async function vistaCaso(id, ajustes) {
                 <div class="segmentos doc-estado" data-doc="${i}">${ESTADOS_DOC.map((x) => `<button type="button" data-e="${x}" class="${x === e ? 'activo' : ''} ${x === 'Recibido' ? 'ok' : ''}">${x}</button>`).join('')}</div></li>`; };
                 const grupo = (est) => av.docs.map((d, i) => ({ d, i })).filter((x) => (av.est[x.d.doc] || 'Falta') === est);
                 const faltan = grupo('Falta'), recib = grupo('Recibido'), noap = grupo('No aplica');
-                const plegado = (clave, titulo, lista) => lista.length ? `<details class="plegable-docs" data-grupo="${clave}" ${ui.docsAbiertos && ui.docsAbiertos[clave] ? 'open' : ''}><summary>${titulo} (${lista.length})</summary><ul class="docs">${lista.map((x) => fila(x.d, x.i)).join('')}</ul></details>` : '';
-                return (faltan.length ? `<div class="docs-titulo">Faltan (${faltan.length})</div><ul class="docs">${faltan.map((x) => fila(x.d, x.i)).join('')}</ul>` : '<div class="docs-titulo">Faltan (0)</div><p class="tenue" style="margin:0">No falta ningún documento.</p>') + plegado('Recibido', 'Recibidos', recib) + plegado('No aplica', 'No aplican', noap);
+                const plegado = (clave, titulo, lista) => lista.length ? `<details class="plegable-docs" data-grupo="${clave}" ${(ui.docsAbiertos && clave in ui.docsAbiertos ? ui.docsAbiertos[clave] : clave === 'Falta') ? 'open' : ''}><summary>${titulo} (${lista.length})</summary><ul class="docs">${lista.map((x) => fila(x.d, x.i)).join('')}</ul></details>` : '';
+                return plegado('Falta', 'Faltan', faltan) + (faltan.length ? '' : '<p class="tenue" style="margin:0">No falta ningún documento.</p>') + plegado('Recibido', 'Recibidos', recib) + plegado('No aplica', 'No aplican', noap);
               })()
                 : '<p class="tenue" style="margin:0">Este trámite no tiene formulario de cliente.</p>'}
             </div>
