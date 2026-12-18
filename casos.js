@@ -223,7 +223,7 @@ function avanceDocumentos(c) {
 const atrasado = (c) => { const l = limiteDe(c); return !!l && new Date(l) < new Date(); };
 
 // ---------- Lista de casos ----------
-ui.casoFiltro = 'Míos'; ui.casoTexto = ''; ui.casoTramite = '';
+ui.casoFiltro = 'Abiertos'; ui.casoTexto = ''; ui.casoTramite = '';
 async function vistaCasos(_, ajustes) {
   titulo(['Casos']);
   const casos = await Datos.listar('casos');
@@ -234,7 +234,6 @@ async function vistaCasos(_, ajustes) {
   if (Datos.operacionGuardada && !Datos.operacionGuardada('opLogin')) Datos.operacion('opLogin').then((r) => { if ((r.cubre || []).length && location.hash === '#casos' && document.activeElement?.tagName !== 'INPUT') vistaCasos(_, ajustes); }).catch(() => {});
   const abiertos = casos.filter((c) => c.estado === 'Abierto');
   const filtros = {
-    'Míos': (c) => c.estado === 'Abierto' && tocaA(pasoDe(c).resp, yos),
     'Atrasados': (c) => atrasado(c),
     'Esperan al cliente': (c) => c.estado === 'Abierto' && pasoDe(c).resp === 'Cliente',
     'Abiertos': (c) => c.estado === 'Abierto',
