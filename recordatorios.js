@@ -76,7 +76,7 @@ function recPintaCaso(cont, c, ajustes, alCambiar) {
 }
 
 // ---------- Cuadro emergente (Roxana e Iván) ----------
-let recDialogo = null, recRevisando = false, recAvisoError = false;
+let recDialogo = null, recRevisando = false, recAvisoError = false, recUltima = 0;
 
 function recCerrarCuadro() { if (recDialogo) { const d = recDialogo; recDialogo = null; if (d.open) d.close(); d.remove(); } }
 
@@ -107,6 +107,8 @@ async function recRevisar() {
     if (Datos.modo === 'google' && !Datos.conectado) return;
     const aj = await Datos.ajustes();
     if (!aj || !recPuede(aj.rol)) return;
+    // Trae los casos al día (otra persona pudo crear o cerrar un recordatorio): como mucho cada 25 s.
+    if (Date.now() - recUltima > 25000) { recUltima = Date.now(); try { await Datos.refrescar(); } catch (e) { /* se usa lo que ya hay */ } }
     const lista = await recVencidos();
     if (!lista.length) return;
     recMuestra(lista, aj);
