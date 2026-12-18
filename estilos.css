@@ -861,3 +861,7 @@ body[data-rol="Rox"] .btn-actualizar .ba-txt { display: block; max-width: 56px; 
 body[data-rol="Rox"] .btn-actualizar.nueva { width: 92px; height: 85px; font-size: .7rem; padding: 0 0 8px; animation: ba-latido 1.1s ease-in-out infinite; }
 body[data-rol="Rox"] .btn-actualizar.nueva .ba-txt { max-width: 68px; }
 @keyframes ba-latido { 0%,100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.1); } }
+
+/* Documentos del caso: los recibidos y los que no aplican van plegados */
+.plegable-docs > summary { cursor: pointer; padding: .5rem .2rem; color: var(--tenue); font-size: .85rem; font-weight: 600; }
+.plegable-docs[open] > summary { margin-bottom: .3rem; }

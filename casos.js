@@ -412,9 +412,15 @@ async function vistaCaso(id, ajustes) {
               ${abierto && !c.datos.formLink && !SIN_FORMULARIO_PROPIO.includes(c.tramiteId) ? `<div><button type="button" class="boton primario" id="crear-link">${ic('enviar')} Crear link del formulario</button></div>` : ''}
               ${abierto ? `<div><button type="button" class="boton" id="subir-original">${ic('subir')} Subir formulario original</button> <small class="tenue">Para cuando el cliente mandó el PDF y no se le dio link.</small></div>` : ''}
               <p class="tenue chico" style="margin:0">Al crear el link se hacen también su carpeta de Drive y su fila en Trámites. El link sale en los mensajes donde va {link}.${(c.datos.formLink && !enlaceForm) || (c.datos.carpeta && !enlaceCarpeta) ? ' <b class="rojo">Revisa: el link debe empezar con https://</b>' : ''}</p>
-              ${av.docs.length ? `<ul class="docs">${av.docs.map((d, i) => { const e = av.est[d.doc] || 'Falta'; return `<li>
+              ${av.docs.length ? (() => {
+                const fila = (d, i) => { const e = av.est[d.doc] || 'Falta'; return `<li>
                 <div class="doc-texto"><b>${h(d.doc)}</b>${!d.obligatorio ? ' <span class="pildora">Opcional</span>' : ''}${d.depende ? ' <span class="pildora">Según sus respuestas</span>' : ''}${d.nota ? `<small>${h(d.nota)}</small>` : ''}</div>
-                <div class="segmentos doc-estado" data-doc="${i}">${ESTADOS_DOC.map((x) => `<button type="button" data-e="${x}" class="${x === e ? 'activo' : ''} ${x === 'Recibido' ? 'ok' : ''}">${x}</button>`).join('')}</div></li>`; }).join('')}</ul>`
+                <div class="segmentos doc-estado" data-doc="${i}">${ESTADOS_DOC.map((x) => `<button type="button" data-e="${x}" class="${x === e ? 'activo' : ''} ${x === 'Recibido' ? 'ok' : ''}">${x}</button>`).join('')}</div></li>`; };
+                const grupo = (est) => av.docs.map((d, i) => ({ d, i })).filter((x) => (av.est[x.d.doc] || 'Falta') === est);
+                const faltan = grupo('Falta'), recib = grupo('Recibido'), noap = grupo('No aplica');
+                const plegado = (clave, titulo, lista) => lista.length ? `<details class="plegable-docs" data-grupo="${clave}" ${ui.docsAbiertos && ui.docsAbiertos[clave] ? 'open' : ''}><summary>${titulo} (${lista.length})</summary><ul class="docs">${lista.map((x) => fila(x.d, x.i)).join('')}</ul></details>` : '';
+                return (faltan.length ? `<ul class="docs">${faltan.map((x) => fila(x.d, x.i)).join('')}</ul>` : '<p class="tenue" style="margin:0">No falta ningún documento.</p>') + plegado('Recibido', 'Recibidos', recib) + plegado('No aplica', 'No aplican', noap);
+              })()
                 : '<p class="tenue" style="margin:0">Este trámite no tiene formulario de cliente.</p>'}
             </div>
           </section>
@@ -503,6 +509,7 @@ async function vistaCaso(id, ajustes) {
       leerCampos(); sucio = true;
       const pos = el.dataset.campo; pinta(); const nuevo = $(`[data-campo="${pos}"]`); nuevo?.focus();
     }));
+    $$('.plegable-docs').forEach((dt) => dt.addEventListener('toggle', () => { ui.docsAbiertos = { ...(ui.docsAbiertos || {}), [dt.dataset.grupo]: dt.open }; }));
     $$('.doc-estado').forEach((g) => g.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-e]'); if (!b) return;
       leerCampos(); const d = documentosDelCaso(c)[+g.dataset.doc];
