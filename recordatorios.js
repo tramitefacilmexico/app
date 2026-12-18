@@ -76,7 +76,7 @@ function recPintaCaso(cont, c, ajustes, alCambiar) {
 }
 
 // ---------- Cuadro emergente (Roxana e Iván) ----------
-let recDialogo = null, recRevisando = false;
+let recDialogo = null, recRevisando = false, recAvisoError = false;
 
 function recCerrarCuadro() { if (recDialogo) { const d = recDialogo; recDialogo = null; if (d.open) d.close(); d.remove(); } }
 
@@ -110,7 +110,7 @@ async function recRevisar() {
     const lista = await recVencidos();
     if (!lista.length) return;
     recMuestra(lista, aj);
-  } catch (e) { if (!e || e.codigo !== 'sesion') console.warn('Recordatorios:', e); /* sin sesión o sin conexión: se intenta en el próximo cambio de pantalla */ }
+  } catch (e) { if (!e || e.codigo !== 'sesion') { console.warn('Recordatorios:', e); if (!recAvisoError) { recAvisoError = true; try { toast('No pude revisar los recordatorios: ' + ((e && e.message) || e), 'error'); } catch (x) { /* nada */ } } } /* sin sesión o sin conexión: se intenta en el próximo cambio de pantalla */ }
   finally { recRevisando = false; }
 }
 
