@@ -866,3 +866,30 @@ body[data-rol="Rox"] .btn-actualizar.nueva .ba-txt { max-width: 68px; }
 .plegable-docs > summary { cursor: pointer; padding: .5rem .2rem; color: var(--tenue); font-size: .85rem; font-weight: 600; }
 .plegable-docs[open] > summary { margin-bottom: .3rem; }
 .docs-titulo { font-size: .85rem; font-weight: 700; padding: .2rem; margin-bottom: .3rem; }
+
+/* ---------- Recordatorios de los casos ---------- */
+.rec-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.rec-fila { display: flex; gap: .6rem; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: .6rem .8rem; border: 1px solid var(--borde, rgba(128,128,128,.3)); border-radius: 10px; }
+.rec-fila.vencido { border-color: #e0a100; background: rgba(224,161,0,.12); }
+.rec-fila.hecho { opacity: .65; }
+.rec-fila-texto { display: grid; gap: .1rem; min-width: 0; overflow-wrap: anywhere; }
+.rec-fila-texto small { color: var(--texto-2); }
+.rec-fila-botones { display: flex; gap: .4rem; }
+.rec-nuevo { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+.rec-nuevo .ancho { grid-column: 1 / -1; }
+.rec-nuevo-boton { grid-column: 1 / -1; }
+dialog.dialogo.rec-cuadro { width: min(640px, 94vw); border: 3px solid #e0a100; position: fixed; inset: 0; margin: auto; height: fit-content; max-height: 92dvh; overflow-y: auto; }
+.rec-cuadro::backdrop { background: rgba(10, 18, 32, .6); }
+.rec-x { position: absolute; top: .6rem; right: .6rem; width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 0; background: rgba(128,128,128,.2); color: inherit; font-size: 1.3rem; line-height: 1; cursor: pointer; }
+.rec-x:hover { background: rgba(128,128,128,.4); }
+.rec-cab { display: flex; align-items: center; gap: .7rem; padding: 1.6rem 4rem .4rem 1.6rem; }
+.rec-cab h2 { margin: 0; font-size: 1.6rem; }
+.rec-cab h2 small { font-size: .9rem; font-weight: 400; color: var(--texto-2); }
+.rec-campana { font-size: 2.2rem; }
+.rec-cuerpo { padding: .6rem 1.6rem 1rem; display: grid; gap: .7rem; }
+.rec-quien { margin: 0; font-size: 1.1rem; font-weight: 700; overflow-wrap: anywhere; }
+.rec-texto { margin: 0; font-size: 1.35rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; padding: 1rem; border-radius: 12px; background: rgba(224,161,0,.14); }
+.rec-botones { display: flex; flex-wrap: wrap; gap: .7rem; padding: .4rem 1.6rem 1.6rem; }
+.rec-botones .boton.grande { flex: 1 1 10rem; justify-content: center; padding: .9rem 1rem; font-size: 1.05rem; }
+.rec-botones .boton.ok { background: var(--verde); color: #17300a; border-color: transparent; }
+@media (max-width: 560px) { .rec-nuevo { grid-template-columns: 1fr; } }

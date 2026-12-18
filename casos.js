@@ -401,6 +401,7 @@ async function vistaCaso(id, ajustes) {
             </div>
           </section>` : `<section class="tarjeta"><div class="tarjeta-cuerpo"><div class="nota-etapa">${ic('info')}<span>Caso ${c.estado.toLowerCase()}${c.cerrado ? ` el ${fechaLarga(c.cerrado.slice(0, 10))}` : ''}.</span></div>
             ${(esAdmin(ajustes.rol) || ajustes.rol === 'Lisette' || ajustes.rol === 'Amelia') ? `<div class="acciones" style="margin-top:.8rem"><button class="boton" id="reabrir">${ic('renovar')} Reabrir</button></div>` : ''}</div></section>`}
+          <div id="rec-caso"></div>
           <section class="tarjeta">
             <div class="tarjeta-cab"><h2>Formulario y documentos</h2>${av.docs.length ? `<span class="sub">${av.listos} de ${av.exigidos} obligatorios listos</span>` : ''}</div>
             <div class="tarjeta-cuerpo pila" style="gap:.9rem">
@@ -458,6 +459,7 @@ async function vistaCaso(id, ajustes) {
         </div>
       </div>`;
     conectar();
+    recPintaCaso($('#rec-caso'), c, ajustes, (g) => { c.version = g.version; c.datos.recordatorios = (g.datos && g.datos.recordatorios) || []; c.bitacora = g.bitacora || c.bitacora; pinta(); });
     // «ID / correo» como en Fichas (misma barra y misma ruta de guardado); el perfil se pide una sola vez.
     barraIdCorreo($('#caso-id'), c.cliente, () => (perfilId || (perfilId = Datos.operacion('opPerfil', c.cliente))), { pais: c.tramite });
     pintaGrupo();
