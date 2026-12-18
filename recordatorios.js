@@ -87,6 +87,7 @@ async function recVencidos() {
 }
 
 async function recRevisar() {
+  if (recDialogo && !recDialogo.open) recCerrarCuadro(); // un cuadro que no llegó a abrirse no debe bloquear los siguientes
   if (recRevisando || recDialogo) return;
   recRevisando = true;
   try {
@@ -96,7 +97,7 @@ async function recRevisar() {
     const lista = await recVencidos();
     if (!lista.length) return;
     recMuestra(lista, aj);
-  } catch (e) { /* sin sesión o sin conexión: se intenta en el próximo cambio de pantalla */ }
+  } catch (e) { if (!e || e.codigo !== 'sesion') console.warn('Recordatorios:', e); /* sin sesión o sin conexión: se intenta en el próximo cambio de pantalla */ }
   finally { recRevisando = false; }
 }
 
@@ -119,7 +120,6 @@ function recMuestra(lista, aj) {
       <button type="button" class="boton grande ok" data-a="hecho">${ic('check')} Hecho</button>
     </div>`;
   document.body.append(d);
-  recDialogo = d;
   const cerrarSolo = () => recCerrarCuadro(); // X, Esc: vuelve a salir al cambiar de pantalla
   d.addEventListener('cancel', (e) => { e.preventDefault(); cerrarSolo(); });
   $('[data-x]', d).addEventListener('click', cerrarSolo);
@@ -140,7 +140,8 @@ function recMuestra(lista, aj) {
   $('[data-a="hecho"]', d).addEventListener('click', (ev) => guarda(ev.currentTarget,
     (l) => { const x = l.find((y) => y.id === r.id); if (x) { x.estado = 'hecho'; x.cerrado = new Date().toISOString(); x.cerradoPor = quien; } },
     `Recordatorio hecho: ${r.texto}`, 'Marcado como hecho'));
-  d.showModal();
+  try { d.showModal(); } catch (e) { d.remove(); throw e; }
+  recDialogo = d;
   $('[data-a="ir"]', d).focus();
 }
 
@@ -148,5 +149,5 @@ function recMuestra(lista, aj) {
 window.addEventListener('hashchange', () => setTimeout(recRevisar, 500));
 window.addEventListener('tfms-datos', () => setTimeout(recRevisar, 300));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) recRevisar(); });
-setInterval(recRevisar, 30000);
+setInterval(() => { if (!document.hidden) recRevisar(); }, 30000);
 setTimeout(recRevisar, 2500);
