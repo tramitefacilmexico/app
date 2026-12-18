@@ -51,9 +51,13 @@ function recPintaCaso(cont, c, ajustes, alCambiar) {
           <label class="campo"><span>Hora (opcional)</span><input name="hora" type="time"></label>
           <div class="rec-nuevo-boton"><button class="boton primario">${ic('posponer')} Crear recordatorio</button></div>
         </form>
+        <div><button type="button" class="boton chico fantasma rec-revisar">${ic('info')} Revisar ahora</button> <small class="tenue">Comprueba si hay recordatorios vencidos y los muestra.</small></div>
         ${hechos.length ? `<details><summary class="tenue chico" style="cursor:pointer">Hechos (${hechos.length})</summary><ul class="rec-lista" style="margin-top:.5rem">${hechos.map((r) => fila(r, true)).join('')}</ul></details>` : ''}
       </div></section>`;
   const quien = recQuien(ajustes);
+  $('.rec-revisar', cont)?.addEventListener('click', async () => {
+    try { toast(await recDiagnostico()); await recRevisar(); } catch (e) { toast(e.message || 'No se pudo revisar', 'error'); }
+  });
   const aplica = async (fn, nota, aviso) => {
     try { const g = await recCambia(c.id, fn, nota, quien); alCambiar && alCambiar(g); toast(aviso); window.dispatchEvent(new Event('tfms-recordatorios')); }
     catch (e) { toast(e.message || 'No se pudo guardar', 'error'); }
@@ -84,6 +88,15 @@ async function recVencidos() {
     fuera.push({ r, c });
   }));
   return fuera.sort((a, b) => recCuando(a.r) - recCuando(b.r));
+}
+
+/** Dice por qué sale o no sale el cuadro (botón «Revisar ahora» de la tarjeta). */
+async function recDiagnostico() {
+  const aj = await Datos.ajustes(), casos = await Datos.listar('casos'), ahora = new Date();
+  const todos = []; casos.forEach((c) => ((c.datos && c.datos.recordatorios) || []).forEach((r) => todos.push({ r, c })));
+  const pend = todos.filter((x) => x.r.estado !== 'hecho'), venc = pend.filter((x) => recCuando(x.r) <= ahora);
+  const prox = pend.sort((a, b) => recCuando(a.r) - recCuando(b.r))[0];
+  return `Rol: ${aj.rol} (${recPuede(aj.rol) ? 'recibe avisos' : 'NO recibe avisos'}). Casos leídos: ${casos.length}. Recordatorios: ${todos.length}, pendientes ${pend.length}, vencidos ${venc.length}.${prox ? ` El más próximo: ${prox.c.cliente}, ${recTextoCuando(prox.r)}.` : ''} Ahora: ${ahora.toLocaleString('es-MX')}.`;
 }
 
 async function recRevisar() {
