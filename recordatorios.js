@@ -81,7 +81,7 @@ let recDialogo = null, recRevisando = false, recAvisoError = false, recUltima = 
 function recCerrarCuadro() { if (recDialogo) { const d = recDialogo; recDialogo = null; if (d.open) d.close(); d.remove(); } }
 
 async function recVencidos() {
-  const casos = await Datos.listar('casos'), ahora = new Date(), fuera = [];
+  const casos = Datos.copia('casos'), ahora = new Date(), fuera = [];
   casos.forEach((c) => ((c.datos && c.datos.recordatorios) || []).forEach((r) => {
     if (r.estado === 'hecho' || recCuando(r) > ahora) return;
     const v = recVistos.get(r.id); if (v && v > ahora) return;
@@ -105,13 +105,13 @@ async function recRevisar() {
   recRevisando = true;
   try {
     if (Datos.modo === 'google' && !Datos.conectado) return;
-    const aj = await Datos.ajustes();
-    if (!aj || !recPuede(aj.rol)) return;
-    // Trae los casos al día (otra persona pudo crear o cerrar un recordatorio): como mucho cada 25 s.
-    if (Date.now() - recUltima > 25000) { recUltima = Date.now(); try { await Datos.refrescar(); } catch (e) { /* se usa lo que ya hay */ } }
+    const rol = Datos.miRol();
+    if (!recPuede(rol)) return;
+    // Poco tráfico: la revisión de cada 30 s usa lo que ya hay en memoria; los casos se traen al día solo cada 5 min (y al cambiar de pantalla, como siempre).
+    if (Date.now() - recUltima > 300000) { recUltima = Date.now(); try { await Datos.refrescar(); } catch (e) { /* se usa lo que ya hay */ } }
     const lista = await recVencidos();
     if (!lista.length) return;
-    recMuestra(lista, aj);
+    recMuestra(lista, await Datos.ajustes());
   } catch (e) { if (!e || e.codigo !== 'sesion') { console.warn('Recordatorios:', e); if (!recAvisoError) { recAvisoError = true; try { toast('No pude revisar los recordatorios: ' + ((e && e.message) || e), 'error'); } catch (x) { /* nada */ } } } /* sin sesión o sin conexión: se intenta en el próximo cambio de pantalla */ }
   finally { recRevisando = false; }
 }

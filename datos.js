@@ -49,6 +49,8 @@ const DatosLocal = (() => {
     async formGuarda() { throw new Error('Subir el formulario original solo funciona conectado al servidor.'); },
     async sesion() { return { usuario: { nombre: db.ajustes.rol, rol: db.ajustes.rol, simulado: true } }; },
     async listar(col) { return copiaProfunda(db[col] || []); },
+    copia(col) { return copiaProfunda(db[col] || []); },
+    miRol() { return db.ajustes.rol; },
     async obtener(col, id) { const x = (db[col] || []).find((o) => o.id === id); return x ? copiaProfunda(x) : null; },
     async guardar(col, obj, descripcion) {
       const o = copiaProfunda(obj);
@@ -225,6 +227,9 @@ const DatosGoogle = (() => {
     // Si ya había una carga en camino (empezó antes del cambio), se espera y se vuelve a pedir: así no se queda con datos viejos.
     async refrescar() { if (refrescando) { try { await refrescando; } catch (e) { /* se pide de nuevo */ } } await pedirTodo(false); },
     async listar(col) { return copiaProfunda((await asegurar())[col] || []); },
+    /** Lo que ya está en memoria, sin pedir nada al servidor (para revisiones frecuentes que no deben gastar datos). */
+    copia(col) { return cache ? copiaProfunda(cache[col] || []) : []; },
+    miRol() { return cache && cache.usuario ? cache.usuario.rol : ''; },
     async obtener(col, id) { const x = ((await asegurar())[col] || []).find((o) => o.id === id); return x ? copiaProfunda(x) : null; },
     async guardar(col, obj, descripcion) {
       await asegurar();
