@@ -2,7 +2,9 @@
 // Usa los mismos pasos, plazos y reglas que los tableros de Operación (Tableros.gs / Logistica.gs).
 
 const SEDES_USA = ['Ciudad Juárez', 'Guadalajara', 'Hermosillo', 'Matamoros', 'Mérida', 'Ciudad de México', 'Monterrey', 'Nogales', 'Nuevo Laredo', 'Tijuana'];
-const RESPONSABLES = ['Roxana', 'Lisette', 'Iván', 'Amelia', 'Lisette o Amelia', 'Amelia o Alex', 'Cliente'];
+const RESPONSABLES = ['Roxana', 'Alex', 'Iván', 'Amelia', 'Alex o Amelia', 'Cliente'];
+/** Lisette y Alex son la misma persona: todo se muestra y se compara como «Alex» (los datos viejos aún dicen Lisette). */
+const nombreResp = (r) => String(r || '').replace(/Lisette/g, 'Alex').replace(/^Amelia o Alex$/, 'Alex o Amelia');
 const HORARIO = { ini: 9, fin: 18, corte: 15 }; // lunes a viernes, 9 a 18 h, corte 15 h
 
 // ---------- Plazos (misma notación que Operación) ----------
@@ -188,7 +190,7 @@ const telDeCaso = (c) => { const ct = contactoDe(c.cliente); return (ct && ct.wh
 function quienSoy(ajustes) {
   return NOMBRE_ROL[ajustes.rol] || (ajustes.usuario && ajustes.usuario.nombre) || ajustes.rol; // las tareas se reparten por rol
 }
-const esMio = (resp, yo) => { const p = normal(String(yo).split(' ')[0]); return !!p && normal(resp).split(/\s+o\s+|\s+/).includes(p); };
+const esMio = (resp, yo) => { const p = normal(nombreResp(String(yo)).split(' ')[0]); return !!p && normal(nombreResp(resp)).split(/\s+o\s+|\s+/).includes(p); };
 /** El nombre propio y el de quienes estén ausentes y esta persona cubre (Seguimiento → Ausencias). */
 function misNombres(ajustes) {
   const x = Datos.operacionGuardada && Datos.operacionGuardada('opLogin');
@@ -248,18 +250,17 @@ async function vistaCasos(_, ajustes) {
     <div class="herramientas">
       <div class="campo-busqueda">${ic('buscar')}<input id="buscar" type="search" placeholder="Cliente, caso, folio o grupo" value="${h(ui.casoTexto)}"></div>
       <select id="f-tramite" style="width:auto"><option value="">Todos los trámites</option>${tramites.map((t) => `<option ${t === ui.casoTramite ? 'selected' : ''}>${h(t)}</option>`).join('')}</select>
-      <div class="segmentos" id="filtro">${Object.keys(filtros).map((e) => `<button data-e="${e}">${e} <small>${casos.filter(filtros[e]).length}</small></button>`).join('')}</div>
+      <div class="segmentos" id="filtro" style="flex-wrap:wrap"></div>
     </div>
-    <div class="segmentos" id="filtro-persona" style="margin-bottom:.8rem;flex-wrap:wrap"></div>
     <section class="tarjeta" id="tabla-casos"></section>`;
   // etiquetas con el nombre de cada persona (y Cliente): cuántos casos del filtro de arriba tiene cada una
   const personas = [...new Set(RESPONSABLES.flatMap((r) => r.split(/\s+o\s+/)))];
   const delPaso = (c, n) => c.estado === 'Abierto' && esMio(pasoDe(c).resp, n);
   const pinta = () => {
-    $$('#filtro button').forEach((b) => b.classList.toggle('activo', b.dataset.e === ui.casoFiltro));
     const base = casos.filter(filtros[ui.casoFiltro]).filter((c) => !ui.casoTramite || c.tramite === ui.casoTramite);
-    $('#filtro-persona').innerHTML = `<button data-p="">Todos <small>${base.length}</small></button>${personas.map((n) => `<button data-p="${h(n)}">${h(n)} <small>${base.filter((c) => delPaso(c, n)).length}</small></button>`).join('')}`;
-    $$('#filtro-persona button').forEach((b) => { b.classList.toggle('activo', b.dataset.p === (ui.casoPersona || '')); b.addEventListener('click', () => { ui.casoPersona = b.dataset.p; pinta(); }); });
+    $('#filtro').innerHTML = Object.keys(filtros).map((e) => `<button data-e="${e}" class="${e === ui.casoFiltro ? 'activo' : ''}">${e} <small>${casos.filter(filtros[e]).length}</small></button>`).join('')
+      + `<span style="align-self:center;opacity:.35;padding:0 .2rem">|</span>`
+      + personas.map((n) => `<button data-p="${h(n)}" class="${n === ui.casoPersona ? 'activo' : ''}">${h(n)} <small>${base.filter((c) => delPaso(c, n)).length}</small></button>`).join('');
     const q = consultaBusca(ui.casoTexto);
     const lista = base.filter((c) => !ui.casoPersona || delPaso(c, ui.casoPersona))
       .filter((c) => coincide([c.cliente, c.id, c.folio, c.tramite, (contactoDe(c.cliente) || {}).contacto, (contactoDe(c.cliente) || {}).whatsapp].join(' '), q) || (ui.casoGrupo && ui.casoGrupo.has(normal(String(c.cliente || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim()))))
@@ -269,7 +270,7 @@ async function vistaCasos(_, ajustes) {
         <td><b>${h(c.id)}</b><br><small class="tenue">${h(c.tramite)}</small></td>
         <td><div class="persona-celda">${avatar(c.cliente, 'chico')}<div><b>${h(c.cliente)}</b><small>${h([c.folio, textoContacto(contactoDe(c.cliente))].filter(Boolean).join(' · '))}</small></div></div></td>
         <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="paso-num">${c.paso + 1}/${c.pasos.length}</span> ${h(pasoDe(c).que)}` : `<span class="tenue">${h(c.estado)}</span>`}</td>
-        <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="pildora ${tocaA(pasoDe(c).resp, yos) ? 'mio' : ''}">${h(pasoDe(c).resp)}</span>` : ''}</td>
+        <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="pildora ${tocaA(pasoDe(c).resp, yos) ? 'mio' : ''}">${h(nombreResp(pasoDe(c).resp))}</span>` : ''}</td>
         <td>${pildoraLimite(c)}</td>${esAdmin(ajustes.rol) ? `<td><button class="boton chico peligro fantasma" data-elimina="${h(c.id)}" title="Eliminar el caso y todo lo que se creó con él">Eliminar</button></td>` : ''}</tr>`).join('')}
       </tbody></table></div>` : `<div class="vacio">${ic('check')}<div>${casos.length ? 'Nada con este filtro.' : 'Todavía no hay casos. Nacen al registrar el pago de una cotización, cuando un cliente envía su formulario o con «Nuevo caso».'}</div></div>`;
     $$('#tabla-casos tr[data-ir]').forEach((tr) => tr.addEventListener('click', () => (location.hash = tr.dataset.ir)));
@@ -278,7 +279,7 @@ async function vistaCasos(_, ajustes) {
   $('#caso-nuevo').addEventListener('click', () => nuevoCaso());
   $('#buscar').addEventListener('input', (e) => { ui.casoTexto = e.target.value; ui.casoGrupo = null; pinta(); clearTimeout(ui._tg); ui._tg = setTimeout(async () => { const t = ui.casoTexto; const n = await nombresPorGrupo(t); if (t === ui.casoTexto && n.size) { ui.casoGrupo = n; pinta(); } }, 450); });
   $('#f-tramite').addEventListener('change', (e) => { ui.casoTramite = e.target.value; pinta(); });
-  $$('#filtro button').forEach((b) => b.addEventListener('click', () => { ui.casoFiltro = b.dataset.e; pinta(); }));
+  $('#filtro').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.e) ui.casoFiltro = b.dataset.e; else if (b.dataset.p !== undefined) ui.casoPersona = ui.casoPersona === b.dataset.p ? '' : b.dataset.p; pinta(); });
   pinta();
 }
 
@@ -384,7 +385,7 @@ async function vistaCaso(id, ajustes) {
             <div class="tarjeta-cab"><h2><span class="paso-num">Paso ${c.paso + 1} de ${c.pasos.length}</span></h2>${pildoraLimite(c)}</div>
             <div class="tarjeta-cuerpo pila" style="gap:.9rem">
               <div class="que-hacer">${h(p.que)}</div>
-              <div class="contactos"><span class="pildora ${tocaA(p.resp, misNombres(ajustes)) ? 'mio' : ''}">${ic('personas')}${h(p.resp)}</span><span class="pildora">${ic('reloj')}${h(describirPlazo(p.plazo))}</span></div>
+              <div class="contactos"><span class="pildora ${tocaA(p.resp, misNombres(ajustes)) ? 'mio' : ''}">${ic('personas')}${h(nombreResp(p.resp))}</span><span class="pildora">${ic('reloj')}${h(describirPlazo(p.plazo))}</span></div>
               ${msg ? `<div><div class="chat-fondo"><div class="burbuja-chat" id="msg">${h(msg)}</div></div>
                 <div class="acciones" style="margin-top:.6rem"><button class="boton" id="copiar">${ic('copiar')} Copiar mensaje</button>
                 ${telDeCaso(c) ? `<a class="boton fantasma" target="_blank" rel="noopener" href="${linkWhatsApp(telDeCaso(c), msg)}">${ic('chat')} Abrir en WhatsApp</a>` : ''}</div>
@@ -440,7 +441,7 @@ async function vistaCaso(id, ajustes) {
             <ol class="lista-pasos">${c.pasos.map((x, i) => {
               const hecho = c.estado === 'Terminado' || c.pila.includes(i) || (abierto && i < c.paso && !c.pila.length);
               const estado = abierto && i === c.paso ? 'actual' : c.pila.includes(i) || c.estado === 'Terminado' ? 'hecho' : '';
-              return `<li class="${estado}" title="${h(x.resp)} · ${h(describirPlazo(x.plazo))}"><i>${estado === 'hecho' || hecho ? ic('check') : i + 1}</i><span>${h(x.que)}<small>${h(x.resp)}</small></span></li>`; }).join('')}</ol>
+              return `<li class="${estado}" title="${h(nombreResp(x.resp))} · ${h(describirPlazo(x.plazo))}"><i>${estado === 'hecho' || hecho ? ic('check') : i + 1}</i><span>${h(x.que)}<small>${h(nombreResp(x.resp))}</small></span></li>`; }).join('')}</ol>
           </section>
           <section class="tarjeta">
             <div class="tarjeta-cab"><h2>Bitácora</h2>${c.estado === 'Abierto' ? `<button class="boton chico peligro fantasma" id="cancelar">Cancelar caso</button>` : ''}</div>
@@ -593,7 +594,7 @@ async function vistaFlujos(_, ajustes) {
                 ${puede ? `<div class="acciones"><button class="boton icono fantasma e-sube" title="Subir" ${i === 0 ? 'disabled' : ''}>↑</button><button class="boton icono fantasma e-baja" title="Bajar" ${i === f.pasos.length - 1 ? 'disabled' : ''}>↓</button><button class="boton icono fantasma peligro e-quita" title="Quitar">${ic('x')}</button></div>` : ''}
               </div>
               <div class="rejilla tres">
-                <label class="campo"><span>Responsable</span><select class="e-resp" ${puede ? '' : 'disabled'}>${[...new Set([...RESPONSABLES, p.resp])].map((r) => `<option ${r === p.resp ? 'selected' : ''}>${h(r)}</option>`).join('')}</select></label>
+                <label class="campo"><span>Responsable</span><select class="e-resp" ${puede ? '' : 'disabled'}>${[...new Set([...RESPONSABLES, nombreResp(p.resp)])].map((r) => `<option ${r === nombreResp(p.resp) ? 'selected' : ''}>${h(r)}</option>`).join('')}</select></label>
                 <label class="campo"><span>Plazo</span><select class="e-tplazo" ${puede ? '' : 'disabled'}>${TIPOS_PLAZO.map(([k, t]) => `<option value="${k}" ${String(p.plazo).split(' ')[0] === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
                 <label class="campo"><span>${String(p.plazo).startsWith('diaria') ? 'Hora' : 'Cantidad'}</span><input class="e-nplazo" type="number" min="0" value="${h(String(p.plazo).split(' ')[1] || '')}" ${puede && !String(p.plazo).startsWith('mismodia') ? '' : 'disabled'}></label>
                 <label class="campo ancho"><span>Mensaje de WhatsApp (opcional) · {nombre}, {cita}, {faltante}…</span><textarea class="e-msg" rows="${p.msg ? 3 : 1}" ${puede ? '' : 'disabled'}>${h(p.msg || '')}</textarea></label>

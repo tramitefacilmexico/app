@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-66';
+const VERSION_APP = 'tfms-app-67';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -298,7 +298,7 @@ async function pintarMarco(seccion, ajustes) {
 }
 // Roles iguales a Operación. Rox (Roxana) e Iván pueden todo; Lisette y Amelia no cambian precios, descuentos ni pasos, ni borran.
 const ROLES_TFM = ['Rox', 'Lisette', 'Amelia', 'Iván'];
-const NOMBRE_ROL = { Rox: 'Roxana', Lisette: 'Lisette', Amelia: 'Amelia', 'Iván': 'Iván' };
+const NOMBRE_ROL = { Rox: 'Roxana', Lisette: 'Alex', Amelia: 'Amelia', 'Iván': 'Iván' };
 const esAdmin = (rol) => rol === 'Rox' || rol === 'Iván';
 // Aviso en el inicio (solo Roxana e Iván, solo cuando la app corre en Supabase): el respaldo diario falló o lleva más de 36 horas sin hacerse.
 function avisoRespaldo(aj) {
