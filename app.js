@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-83';
+const VERSION_APP = 'tfms-app-84';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -734,7 +734,7 @@ async function personaNueva(personas) {
 }
 
 // ---------- Lead del chatbot: pegar la conversación ----------
-const NUM_TFM = ['5526906088','5661926021']; // el número de la página: nunca es el del cliente
+const NUM_TFM = ['5661926021', '5526906088']; // el número de la página: nunca es el del cliente
 const TEMAS_CHAT = [
   [/visa (americana|gringa|de (los )?(ee\.? ?uu|estados unidos|usa))|visa usa|\bb1\b|\bb2\b|embajada americana/, 'Visa americana'],
   [/adelant\w* (la |mi )?cita|cita (mas|más) (pronto|cercana)/, 'Adelanto de cita'],
