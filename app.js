@@ -734,7 +734,7 @@ async function personaNueva(personas) {
 }
 
 // ---------- Lead del chatbot: pegar la conversación ----------
-const NUM_TFM = ['5526906088']; // el número de la página: nunca es el del cliente
+const NUM_TFM = ['5526906088','5661926021']; // el número de la página: nunca es el del cliente
 const TEMAS_CHAT = [
   [/visa (americana|gringa|de (los )?(ee\.? ?uu|estados unidos|usa))|visa usa|\bb1\b|\bb2\b|embajada americana/, 'Visa americana'],
   [/adelant\w* (la |mi )?cita|cita (mas|más) (pronto|cercana)/, 'Adelanto de cita'],
@@ -905,7 +905,7 @@ function htmlPdf(c, persona, t, datosPago) {
         ${t.porConfirmar ? '<li>Hay una tarifa oficial por confirmar; te la decimos antes de que pagues.</li>' : ''}
         <li>Precios en pesos mexicanos, válidos hasta el ${vence}.</li>
       </ul>
-      <div class="pdf-pie"><b>Trámite Fácil México</b><span>WhatsApp +52 55 2690 6088</span><span>roxana.delgado@tramitefacilmexico.com</span></div>
+      <div class="pdf-pie"><b>Trámite Fácil México</b><span>WhatsApp +52 56 6192 6021</span><span>roxana.delgado@tramitefacilmexico.com</span></div>
       ${Datos.modo === 'local' ? '<p class="pdf-prueba">Documento de prueba con datos ficticios.</p>' : ''}
     </div>`;
   }
