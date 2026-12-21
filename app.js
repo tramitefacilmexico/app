@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-86';
+const VERSION_APP = 'tfms-app-87';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1602,17 +1602,21 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       if (v !== base || (reg && reg.waiting)) { b.classList.add('nueva'); txt.textContent = 'Hay versión nueva · Actualizar'; }
     } catch (e) { /* sin conexión */ }
   }
+  // Nunca se queda trabado: cada paso tiene tiempo máximo y, pase lo que pase, a los 10 s se recarga.
+  const conLimite = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => setTimeout(r, ms))]);
   b.addEventListener('click', async () => {
     b.disabled = true; txt.textContent = 'Actualizando…';
+    const recargar = () => { try { location.reload(); } catch (e) { location.href = location.href; } };
+    setTimeout(recargar, 10000);
     try {
-      const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
-      if (reg) await reg.update().catch(() => {});
-      const sw = await (await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' })).text();
+      const reg = 'serviceWorker' in navigator ? await conLimite(navigator.serviceWorker.getRegistration(), 2000) : null;
+      if (reg) await conLimite(reg.update(), 3000);
+      const sw = await conLimite((async () => (await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' })).text())(), 4000) || '';
       const lista = (sw.match(/const ARCHIVOS = \[([^\]]*)\]/) || [, ''])[1].match(/'([^']+)'/g) || [];
-      await Promise.all(lista.map((u) => fetch(u.slice(1, -1), { cache: 'reload' }).catch(() => null)));
-      if (window.caches) await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+      await conLimite(Promise.all(lista.map((u) => fetch(u.slice(1, -1), { cache: 'reload' }).catch(() => null))), 5000);
+      if (window.caches) await conLimite(caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))), 2000);
     } catch (e) { /* se recarga igual */ }
-    location.reload();
+    recargar();
   });
   hayNueva();
   setInterval(hayNueva, 5 * 60 * 1000);
