@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-85';
+const VERSION_APP = 'tfms-app-86';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -201,6 +201,7 @@ function estadoEfectivo(c) {
   return c.estado;
 }
 const subtotalRenglon = (r) => r.honorarios * r.personas + r.extras.reduce((s, e) => s + e.monto * e.cantidad * r.personas, 0);
+const TASA_IVA = 0.16;
 function totales(c) {
   let honorarios = 0; const oficiales = {}; let porConfirmar = false;
   for (const r of c.renglones) {
@@ -210,7 +211,9 @@ function totales(c) {
       else porConfirmar = true;
     }
   }
-  return { honorarios, total: Math.max(0, honorarios - (c.descuento || 0)), oficiales, porConfirmar };
+  const subtotal = Math.max(0, honorarios - (c.descuento || 0));
+  const iva = c.iva ? Math.round(subtotal * TASA_IVA * 100) / 100 : 0; // IVA 16 % sobre los honorarios, opcional
+  return { honorarios, subtotal, iva, total: subtotal + iva, oficiales, porConfirmar };
 }
 function renglonDesdeTramite(t, personas = 1) {
   return { tramiteId: t.id, nombre: t.nombre, personas, honorarios: t.honorarios, oficial: t.oficial, moneda: t.moneda, incluida: t.incluida, nota: t.nota, extras: [] };
@@ -225,10 +228,12 @@ function mensajeWhatsApp(c, persona) {
     for (const e of r.extras) l.push(`   + ${e.nombre}${e.cantidad > 1 ? ` (${e.cantidad})` : ''}: ${dinero(e.monto * e.cantidad * r.personas)}`);
   }
   if (c.descuento) l.push(`Descuento: −${dinero(c.descuento)}`);
-  l.push('', `Total de honorarios: ${dinero(t.total)}`);
+  if (c.iva) l.push('', `Subtotal: ${dinero(t.subtotal)}`, `IVA (16%): ${dinero(t.iva)}`, `Total de honorarios (IVA incluido): ${dinero(t.total)}`);
+  else l.push('', `Total de honorarios: ${dinero(t.total)}`);
   const of = Object.entries(t.oficiales).map(([m, v]) => dinero(v, m)).join(' + ');
   if (of) l.push(`Pagos oficiales (aparte, directo a la autoridad): ${of}`);
   if (t.porConfirmar) l.push('Hay una tarifa oficial por confirmar; te la decimos antes de pagar.');
+  if (c.conNota && String(c.notaPdf || '').trim()) l.push('', `Nota: ${String(c.notaPdf).trim()}`, '');
   l.push(`Vigencia: hasta el ${fechaLarga(sumarDias(c.fecha, c.vigenciaDias))}.`, 'Pago por transferencia bancaria; te enviamos los datos al confirmar.');
   return l.join('\n');
 }
@@ -896,11 +901,13 @@ function htmlPdf(c, persona, t, datosPago) {
         <div class="pdf-totales">
           <div><span>Honorarios (${nPers} ${nPers === 1 ? 'persona' : 'personas'})</span><span>${dinero(t.honorarios)}</span></div>
           ${c.descuento ? `<div><span>Descuento</span><span>−${dinero(c.descuento)}</span></div>` : ''}
-          <div class="grande"><span>Total de honorarios</span><span>${dinero(t.total)}</span></div>
+          ${c.iva ? `<div><span>Subtotal</span><span>${dinero(t.subtotal)}</span></div><div><span>IVA (16%)</span><span>${dinero(t.iva)}</span></div>` : ''}
+          <div class="grande"><span>Total de honorarios${c.iva ? ' (IVA incluido)' : ''}</span><span>${dinero(t.total)}</span></div>
           ${Object.entries(t.oficiales).map(([m, v]) => `<div class="oficial"><span>Pago oficial aparte (${m})</span><span>${dinero(v, m)}</span></div>`).join('')}
         </div>
       </div>
       <ul class="pdf-condiciones">
+        ${c.conNota && String(c.notaPdf || '').trim() ? `<li>${h(String(c.notaPdf).trim())}</li>` : ''}
         <li>Los pagos oficiales se hacen directo a la autoridad correspondiente y no forman parte de nuestros honorarios.</li>
         ${t.porConfirmar ? '<li>Hay una tarifa oficial por confirmar; te la decimos antes de que pagues.</li>' : ''}
         <li>Precios en pesos mexicanos, válidos hasta el ${vence}.</li>
@@ -917,7 +924,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
   let c;
   if (id === 'nueva') {
     const pid = new URLSearchParams(query || '').get('persona') || '';
-    c = { folio: 'Nueva cotización', personaId: pid, fecha: hoyISO(), vigenciaDias: ajustes.vigenciaDias, estado: 'Borrador', renglones: [], descuento: 0, notas: '' };
+    c = { folio: 'Nueva cotización', personaId: pid, fecha: hoyISO(), vigenciaDias: ajustes.vigenciaDias, estado: 'Borrador', renglones: [], descuento: 0, notas: '', iva: false, conNota: false, notaPdf: '' };
   } else {
     c = await Datos.obtener('cotizaciones', id);
     if (!c) { titulo(['Cotizaciones', '#cotizaciones'], ['No encontrada']); main().innerHTML = `<div class="tarjeta vacio">${ic('cotizacion')}<div>Esa cotización no existe.</div></div>`; return; }
@@ -989,6 +996,13 @@ async function vistaCotizacion(idCrudo, ajustes) {
             <div class="tarjeta-cuerpo">${editable ? `<button class="agregar" id="agregar">${ic('mas')} Agregar trámite</button>` : c.renglones.length ? '' : '<p class="tenue">Sin trámites.</p>'}</div>
           </section>
           <section class="tarjeta">
+            <div class="tarjeta-cab"><h2>Nota para el cliente</h2><span class="sub">Opcional · sale en el PDF y en el mensaje</span></div>
+            <div class="tarjeta-cuerpo pila" style="gap:.5rem">
+              <label class="extra-op ${c.conNota ? 'activo' : ''}" style="align-self:flex-start"><input type="checkbox" id="c-con-nota" ${c.conNota ? 'checked' : ''} ${dis}> Poner una nota</label>
+              ${c.conNota ? `<textarea id="c-nota-pdf" rows="3" maxlength="400" ${dis} placeholder="Ej. Incluye revisión de documentos y acompañamiento">${h(c.notaPdf || '')}</textarea>` : ''}
+            </div>
+          </section>
+          <section class="tarjeta">
             <div class="tarjeta-cab"><h2>Notas internas</h2><span class="sub">No salen en el mensaje ni en el PDF</span></div>
             <div class="tarjeta-cuerpo"><textarea id="c-notas" rows="3" ${dis} placeholder="Algo que el equipo deba saber">${h(c.notas)}</textarea></div>
           </section>
@@ -1000,7 +1014,9 @@ async function vistaCotizacion(idCrudo, ajustes) {
             <div class="tarjeta-cuerpo">
               <div class="linea-total"><span>Honorarios</span><b>${dinero(t.honorarios)}</b></div>
               <div class="linea-total"><span>Descuento</span>${editable && puedePrecios ? `<span class="moneda-input"><input type="number" min="0" id="c-desc" value="${c.descuento || 0}"></span>` : `<b>−${dinero(c.descuento || 0)}</b>`}</div>
-              <div class="linea-total grande"><span>Total</span><b>${dinero(t.total)}</b></div>
+              <label class="extra-op ${c.iva ? 'activo' : ''}" style="align-self:flex-start;margin:.3rem 0"><input type="checkbox" id="c-iva" ${c.iva ? 'checked' : ''} ${dis}> Agregar IVA (16%)</label>
+              ${c.iva ? `<div class="linea-total"><span>Subtotal</span><b>${dinero(t.subtotal)}</b></div><div class="linea-total"><span>IVA (16%)</span><b>${dinero(t.iva)}</b></div>` : ''}
+              <div class="linea-total grande"><span>Total${c.iva ? ' (con IVA)' : ''}</span><b>${dinero(t.total)}</b></div>
               ${Object.keys(t.oficiales).length || t.porConfirmar ? `<div class="oficiales"><span class="tenue chico">Pagos oficiales (aparte, directo a la autoridad)</span>
                 ${Object.entries(t.oficiales).map(([m, v]) => `<div class="linea-total"><span>${m}</span><b>${dinero(v, m)}</b></div>`).join('')}
                 ${t.porConfirmar ? '<span class="chico">Hay una tarifa oficial por confirmar.</span>' : ''}</div>` : ''}
@@ -1032,7 +1048,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
   const leerCampos = () => {
     if (!editable) return;
     c.personaId = $('#c-persona').value; c.fecha = $('#c-fecha').value || hoyISO(); c.vigenciaDias = Math.max(1, +$('#c-vig').value || 1);
-    c.notas = $('#c-notas').value; if ($('#c-desc')) c.descuento = Math.max(0, +$('#c-desc').value || 0);
+    c.notas = $('#c-notas').value; c.iva = !!$('#c-iva')?.checked; c.conNota = !!$('#c-con-nota')?.checked; if ($('#c-nota-pdf')) c.notaPdf = $('#c-nota-pdf').value; if ($('#c-desc')) c.descuento = Math.max(0, +$('#c-desc').value || 0);
   };
   async function guardar(descripcion) {
     leerCampos();
@@ -1087,7 +1103,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
       if (!personas.some((x) => x.id === p.id)) personas.push(p);
       c.personaId = p.id; pinta(); toast(`Cotización para ${p.nombre}`);
     });
-    ['#c-fecha', '#c-vig', '#c-desc'].forEach((s) => $(s)?.addEventListener('change', () => { leerCampos(); pinta(); }));
+    ['#c-fecha', '#c-vig', '#c-desc', '#c-iva', '#c-con-nota'].forEach((s) => $(s)?.addEventListener('change', () => { leerCampos(); pinta(); }));
     $('#agregar')?.addEventListener('click', async () => {
       leerCampos();
       const tt = await elegirTramite(tramites.filter((x) => x.activo));
