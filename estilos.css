@@ -769,6 +769,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--verde-osc); box-
 .lk-crear { position: sticky; top: 1rem; padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: .75rem; }
 .lk-ayuda { color: var(--tenue); font-size: .84rem; margin: 0; }
 .lk-sin { align-self: flex-start; }
+.lk-cartas { display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; border-top: 1px solid rgba(127,127,127,.3); padding-top: .75rem; }
+.lk-cartas h3 { margin: 0; font-size: .95rem; }
 .lk-barra { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; margin-bottom: .6rem; }
 .lk-cuenta { margin-left: auto; color: var(--tenue); font-size: .85rem; font-variant-numeric: tabular-nums; }
 .lk-lista { display: flex; flex-direction: column; gap: .55rem; }

@@ -413,6 +413,7 @@ async function vistaCaso(id, ajustes) {
               ${hrefRespuestas ? `<div><a class="boton" id="ver-respuestas" href="${h(hrefRespuestas)}" style="max-width:100%">${ic('info')} ${tokForm ? 'Ver respuestas del formulario' : 'Ver ficha del cliente'}</a></div>` : ''}
               ${abierto && !c.datos.formLink && !SIN_FORMULARIO_PROPIO.includes(c.tramiteId) ? `<div><button type="button" class="boton primario" id="crear-link">${ic('enviar')} Crear link del formulario</button></div>` : ''}
               ${abierto ? `<div><button type="button" class="boton" id="subir-original">${ic('subir')} Subir formulario original</button> <small class="tenue">Para cuando el cliente mandó el PDF y no se le dio link.</small></div>` : ''}
+              ${esIntegral(c) && linkCartasCI(ajustes) ? `<div><button type="button" class="boton" id="copiar-cartas">${ic('copiar')} Copiar link de cartas de China</button> <small class="tenue">Itinerario, hotel y carta poder.</small></div>` : ''}
               <p class="tenue chico" style="margin:0">Al crear el link se hacen también su carpeta de Drive y su fila en Trámites. El link sale en los mensajes donde va {link}.${(c.datos.formLink && !enlaceForm) || (c.datos.carpeta && !enlaceCarpeta) ? ' <b class="rojo">Revisa: el link debe empezar con https://</b>' : ''}</p>
               ${av.docs.length ? (() => {
                 const fila = (d, i) => { const e = av.est[d.doc] || 'Falta'; return `<li>
@@ -522,6 +523,7 @@ async function vistaCaso(id, ajustes) {
       c.datos.docs = { ...(c.datos.docs || {}), [d.doc]: b.dataset.e }; sucio = true; pinta();
     }));
     $('#copiar-link')?.addEventListener('click', () => copiarTexto(urlSegura(c.datos.formLink), 'Link copiado'));
+    $('#copiar-cartas')?.addEventListener('click', () => copiarTexto(linkCartasCI(ajustes), 'Link de cartas copiado'));
     $('#crear-link')?.addEventListener('click', async (e) => {
       const boton = e.currentTarget;
       if (!(await confirmar({ titulo: 'Crear link del formulario', texto: `Se crea el link del formulario de ${c.cliente}. Su carpeta de Drive y su fila en Trámites aparecen cuando envíe el formulario.`, boton: 'Crear link' }))) return;

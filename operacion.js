@@ -183,6 +183,10 @@ const casoDeLink = (casos, l) => { const nom = normal(l.nombre || ''); if (!nom)
 const pildoraEstadoLink = (e) => `<span class="pildora ${e === 'Activo' ? 'mio' : e === 'Cancelado' || e === 'Vencido' ? 'rojo' : ''}">${h(e)}</span>`;
 
 // ---------- Links ----------
+// Cartas de China (página sin datos). El link de China integral lleva datos personales: vive en el ajuste
+// linkCartasCI de la base, nunca en este código (el repositorio de la página es público).
+const LINK_CARTAS = 'https://tramitefacilmexico.net/formulario/cartas-china/';
+const linkCartasCI = (ajustes) => String((ajustes && ajustes.linkCartasCI) || '');
 async function vistaLinks(_, ajustes) {
   titulo(['Links']);
   let casosL = []; try { casosL = await Datos.listar('casos'); } catch (e) { /* sin casos: las fichas salen sin paso */ }
@@ -201,7 +205,13 @@ async function vistaLinks(_, ajustes) {
           <div id="creados"></div>
         </form>
         <button type="button" class="boton chico fantasma lk-sin" id="sin-form" title="Para quien no va a llenar un formulario: solo su fila en Trámites y su carpeta en Drive">Agregar sin formulario</button>
-      </details></aside>
+      </details>
+        <div class="lk-cartas">
+          <h3>Cartas de China</h3>
+          <button type="button" class="boton chico" id="cartas-general">${ic('copiar')} Copiar link general</button>
+          ${linkCartasCI(ajustes) ? `<button type="button" class="boton chico" id="cartas-ci">${ic('copiar')} Copiar link China integral</button>` : ''}
+          <p class="lk-ayuda">El de China integral incluye además la carta poder.</p>
+        </div></aside>
       <section>
         <div class="lk-barra">
           <div class="campo-busqueda">${ic('buscar')}<input id="l-buscar" type="search" placeholder="Buscar por nombre o trámite" value="${h(uiOp.linkTexto)}"></div>
@@ -213,6 +223,8 @@ async function vistaLinks(_, ajustes) {
       </section>
     </div>`;
 
+  $('#cartas-general').addEventListener('click', () => copiarTexto(LINK_CARTAS, 'Link general copiado'));
+  $('#cartas-ci')?.addEventListener('click', () => copiarTexto(linkCartasCI(ajustes), 'Link de China integral copiado'));
   if (matchMedia('(max-width: 900px)').matches) $('#lk-det').removeAttribute('open'); // en celular la lista va primero y el panel se abre con un toque
   // Trámites que se pueden crear (los mismos de Operación)
   leerOp('opLogin', [], (r) => {
