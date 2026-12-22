@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-105';
+const VERSION_APP = 'tfms-app-106';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -914,7 +914,7 @@ function htmlPdf(c, persona, t, datosPago, emisor) { // emisor: datos fiscales (
     return `
     <div class="solo-imprimir pdf">
       <div class="pdf-cab">
-        <div class="pdf-marca"><img class="marca-logo" src="logo.png" alt=""><div><b>Trámite Fácil México</b><span>Trámites de viaje y documentos</span></div></div>
+        <div class="pdf-marca"><img class="marca-logo" src="logo.png" alt=""><div><b>Trámite Fácil México</b><span>Tu trámite migratorio en manos expertas</span></div></div>
         <div class="pdf-folio"><small>Cotización</small><b>${h(c.folio)}</b></div>
       </div>
       ${emisor && emisor.rfc ? `<p class="pdf-emisor"><b>Emisor: ${h(emisor.nombre)}</b> · RFC ${h(emisor.rfc)} · C.P. ${h(emisor.cp)}<br>Régimen fiscal: ${h(emisor.regimen)}</p>` : ''}
