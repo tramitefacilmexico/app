@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-96';
+const VERSION_APP = 'tfms-app-97';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -908,7 +908,7 @@ function htmlPdf(c, persona, t, datosPago) {
         </div>
       </div>
       <ul class="pdf-condiciones">
-        ${c.conNota && String(c.notaPdf || '').trim() ? `<li>${h(String(c.notaPdf).trim())}</li>` : ''}
+        ${c.conNota && String(c.notaPdf || '').trim() ? `<li style="white-space:pre-line">${h(String(c.notaPdf).trim())}</li>` : ''}
         <li>Los pagos oficiales se hacen directo a la autoridad correspondiente y no forman parte de nuestros honorarios.</li>
         ${t.porConfirmar ? '<li>Hay una tarifa oficial por confirmar; te la decimos antes de que pagues.</li>' : ''}
         <li>Precios en pesos mexicanos, válidos hasta el ${vence}.</li>
@@ -933,6 +933,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
   titulo(['Cotizaciones', '#cotizaciones'], [c.folio]);
   const editable = c.estado === 'Borrador';
   const dis = editable ? '' : 'disabled';
+  let plantillas = ajustes.notaPlantillas || [];
 
   const pasos = (ef) => {
     const orden = ['Borrador', 'Enviada', 'Aceptada', 'Por verificar', 'Pagada'];
@@ -1000,7 +1001,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
             <div class="tarjeta-cab"><h2>Nota para el cliente</h2><span class="sub">Opcional · sale en el PDF y en el mensaje</span></div>
             <div class="tarjeta-cuerpo pila" style="gap:.5rem">
               <label class="extra-op ${c.conNota ? 'activo' : ''}" style="align-self:flex-start"><input type="checkbox" id="c-con-nota" ${c.conNota ? 'checked' : ''} ${dis}> Poner una nota</label>
-              ${c.conNota ? `<textarea id="c-nota-pdf" rows="3" maxlength="400" ${dis} placeholder="Ej. Incluye revisión de documentos y acompañamiento">${h(c.notaPdf || '')}</textarea>` : ''}
+              ${c.conNota ? `<textarea id="c-nota-pdf" rows="6" style="field-sizing:content;min-height:8rem;max-height:60vh" ${dis} placeholder="Ej. Incluye revisión de documentos y acompañamiento">${h(c.notaPdf || '')}</textarea>` : ''}
             </div>
           </section>
           <section class="tarjeta">
@@ -1027,6 +1028,12 @@ async function vistaCotizacion(idCrudo, ajustes) {
               <p class="tenue chico" style="margin:0">Los precios se guardan como estaban el día de la cotización.</p>
             </div>
           </section>
+          ${editable || puedePrecios ? `<section class="tarjeta">
+            <div class="tarjeta-cab"><h2>Plantillas de nota</h2>${puedePrecios ? `<button type="button" class="boton chico fantasma" id="pn-nueva">${ic('mas')} Nueva</button>` : ''}</div>
+            <div class="tarjeta-cuerpo pila" style="gap:.4rem;max-height:40vh;overflow:auto">
+              ${plantillas.map((p, i) => `<div style="display:flex;gap:.4rem;align-items:center"><button type="button" class="boton pn-usar" data-i="${i}" title="${h(p.texto)}" style="flex:1;min-width:0;justify-content:flex-start;text-align:left;white-space:normal" ${dis}>${h(p.nombre)}</button>${puedePrecios ? `<button type="button" class="boton chico fantasma pn-editar" data-i="${i}" aria-label="Editar la plantilla ${h(p.nombre)}">Editar</button>` : ''}</div>`).join('') || `<p class="tenue chico" style="margin:0">${puedePrecios ? 'Todavía no hay plantillas. Con «Nueva» guardas una.' : 'Todavía no hay plantillas.'}</p>`}
+              ${plantillas.length && editable ? '<p class="tenue chico" style="margin:0">Toca una para ponerla en la nota para el cliente.</p>' : ''}
+            </div></section>` : ''}
           ${c.id ? `<section class="tarjeta">
             <div class="tarjeta-cab"><h2>Mensaje de WhatsApp</h2><span class="sub">Vista previa</span></div>
             <div class="tarjeta-cuerpo">
@@ -1043,6 +1050,44 @@ async function vistaCotizacion(idCrudo, ajustes) {
     ${c.id ? pdf(c, persona, t) : ''}`;
     conectar();
   };
+
+  // Alta, cambio y baja de plantillas de la nota (solo Roxana e Iván). Una nueva arranca con lo que ya esté escrito en la nota.
+  async function editarPlantilla(p) {
+    leerCampos();
+    await abrirDialogo(`
+      <form class="dialogo-forma" method="dialog">
+        <div class="dialogo-cab"><h2>${p ? 'Editar plantilla' : 'Nueva plantilla'}</h2><p>La ve y la usa todo el equipo.</p></div>
+        <div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.5rem">
+          <label class="campo"><span>Nombre</span><input id="pn-nom" maxlength="80" required autocomplete="off" value="${h(p ? p.nombre : '')}"></label>
+          <label class="campo"><span>Texto de la nota</span><textarea id="pn-texto" rows="10" required>${h(p ? p.texto : c.conNota ? c.notaPdf || '' : '')}</textarea></label>
+        </div>
+        <div class="dialogo-pie">${p ? '<button type="button" class="boton peligro" id="pn-quita">Quitar</button>' : ''}<button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Guardar</button></div>
+      </form>`,
+    (d, cerrar) => {
+      d.onclick = null; // un toque fuera no debe perder lo escrito
+      const guarda = async (nombre, texto, aviso) => {
+        try { plantillas = await Datos.notaPlantilla(nombre, texto, p ? p.nombre : ''); cerrar(true); toast(aviso); leerCampos(); pinta(); } catch (e) { toast(e.message, 'error'); }
+      };
+      $('#pn-quita', d)?.addEventListener('click', (e) => {
+        const b = e.currentTarget; // dos toques: el primero solo avisa
+        if (!b.dataset.seguro) { b.dataset.seguro = '1'; b.textContent = 'Toca otra vez para quitarla'; return; }
+        guarda(p.nombre, '', 'Plantilla quitada');
+      });
+      $('form', d).addEventListener('submit', (e) => {
+        e.preventDefault();
+        const nom = $('#pn-nom', d).value.trim(), texto = $('#pn-texto', d).value;
+        if (nom && texto.trim()) guarda(nom, texto, 'Plantilla guardada');
+      });
+    });
+  }
+  // Pone la plantilla en la nota; si hay un texto escrito a mano (que no sea otra plantilla), pregunta antes de cambiarlo.
+  async function usarPlantilla(p) {
+    leerCampos();
+    const ya = c.conNota ? String(c.notaPdf || '').trim() : '';
+    if (ya && ya !== p.texto && !plantillas.some((x) => x.texto === ya) && !(await confirmarLista({ titulo: 'Cambiar la nota', nota: `Lo que está escrito se cambia por la plantilla «${p.nombre}».`, boton: 'Cambiar' }))) return;
+    c.conNota = true; c.notaPdf = p.texto; pinta();
+    $('#c-nota-pdf')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
 
   const pdf = (c, persona, t) => htmlPdf(c, persona, t, ajustes.datosPago);
 
@@ -1082,6 +1127,9 @@ async function vistaCotizacion(idCrudo, ajustes) {
   };
 
   function conectar() {
+    $('#pn-nueva')?.addEventListener('click', () => editarPlantilla(null));
+    document.querySelectorAll('.pn-editar').forEach((b) => b.addEventListener('click', () => editarPlantilla(plantillas[b.dataset.i])));
+    document.querySelectorAll('.pn-usar').forEach((b) => b.addEventListener('click', () => usarPlantilla(plantillas[b.dataset.i])));
     $('#imprimir')?.addEventListener('click', () => {
       // El título es el nombre del archivo PDF que propone el navegador.
       const antes = document.title;

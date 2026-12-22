@@ -74,6 +74,11 @@ const DatosLocal = (() => {
     async borrar(col, id, descripcion) { db[col] = db[col].filter((x) => x.id !== id); anotar(descripcion || `Borró ${col} ${id}`); persistir(); },
     async ajustes() { return copiaProfunda(db.ajustes); },
     async guardarAjustes(a) { db.ajustes = { ...db.ajustes, ...a }; persistir(); },
+    async notaPlantilla(nombre, texto, anterior) {
+      const lista = (db.ajustes.notaPlantillas || []).filter((p) => p.nombre !== nombre && p.nombre !== anterior);
+      if (texto.trim()) lista.push({ nombre, texto: texto.trim() });
+      db.ajustes.notaPlantillas = lista.sort((x, y) => x.nombre.localeCompare(y.nombre)); persistir(); return copiaProfunda(lista);
+    },
     async historial() { return copiaProfunda(db.historial); },
     async reiniciar() { db = semillaTFM(); persistir(); },
     async exportar() { return JSON.stringify(db, null, 2); },
@@ -262,6 +267,12 @@ const DatosGoogle = (() => {
     async contactoGuardar(d) { return accionCaso('contactoGuardar', d); },
     async ajustes() { const c = await asegurar(); return { ...c.ajustes, rol: c.usuario.rol, usuario: c.usuario }; },
     async guardarAjustes(a) { const j = await api('guardarAjustes', { ajustes: a }); cache.ajustes = j.ajustes; },
+    /** Plantillas de la nota de cotización (solo Roxana e Iván). Con texto vacío la quita; devuelve la lista nueva. */
+    async notaPlantilla(nombre, texto, anterior) {
+      const lista = (await this.operacion('opNotaPlantilla', nombre, texto, anterior || '')).plantillas;
+      if (cache) cache.ajustes.notaPlantillas = lista;
+      return lista;
+    },
     async historial(completo) { if (completo) return (await api('historial', { limite: 100 }, { reintentar: true, silencioso: true })).historial; return copiaProfunda((await asegurar()).historial); },
     async exportar() { const c = await asegurar(true); const { usuario, historial, ...datos } = c; return JSON.stringify(datos, null, 2); },
     async usuarios() { return (await api('usuarios', {}, { reintentar: true })).usuarios; },
