@@ -2047,6 +2047,22 @@ async function vistaFicha(token, ajustes) {
 Object.assign(rutas, { links: vistaLinks, tramites: vistaTramites, seguimiento: vistaSeguimiento, administracion: vistaAdministracion, china: vistaChina, fichas: vistaFichas, ficha: vistaFicha });
 
 // ---------- Correos a clientes (solo Roxana e Iván; salen de su dirección de Proton) ----------
+/** El correo con diseño: logo, mensaje y la firma. La misma función está en la página (vista previa) y en el servidor. */
+function correoHtml_(texto, firma) {
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let t = String(texto || '').replace(/\r/g, '');
+  if (firma) t = t.replace(/\n*(^|\n)--[ \t]*\n\s*Trámite Fácil México\s*$/, ''); // con firma de verdad, sobra la firma corta del texto
+  const parrafos = t.trim().split(/\n{2,}/).map((p) => '<p style="margin:0 0 14px">' + esc(p).replace(/https?:\/\/[^\s<]+[^\s<.,;:)]/g, (u) => '<a href="' + u + '" style="color:#2F5D8A">' + u + '</a>').replace(/\n/g, '<br>') + '</p>').join('');
+  return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#eef2f7">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7"><tr><td align="center" style="padding:24px 12px">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#1f2a3a">'
+    + '<tr><td style="height:6px;background:#1F3555;font-size:0;line-height:0">&nbsp;</td></tr><tr><td style="height:3px;background:#7EC64E;font-size:0;line-height:0">&nbsp;</td></tr>'
+    + '<tr><td align="center" style="padding:22px 28px 6px"><img src="https://tramitefacilmexico.github.io/app/logo.png" width="130" alt="Trámite Fácil México" style="display:block;border:0;width:130px;height:auto"></td></tr>'
+    + '<tr><td style="padding:16px 32px 8px">' + parrafos + '</td></tr>'
+    + (firma ? '<tr><td style="padding:4px 32px 22px"><div style="border-top:1px solid #dde3ec;padding-top:14px">' + firma + '</div></td></tr>' : '')
+    + '<tr><td align="center" style="background:#1F3555;padding:14px 20px;font-size:12px;color:#cfd8e6"><a href="https://tramitefacilmexico.net" style="color:#ffffff;text-decoration:none">tramitefacilmexico.net</a></td></tr>'
+    + '</table></td></tr></table></body></html>';
+}
 /** Ventana para escribir un correo a una persona, con plantillas. {nombre} en una plantilla se cambia por su primer nombre. */
 async function abrirCorreo(nombreCompleto, casoId) {
   const nombre = String(nombreCompleto || '').replace(/\s*\(persona.*\)$/, '').trim();
@@ -2057,9 +2073,10 @@ async function abrirCorreo(nombreCompleto, casoId) {
   let plantillas = info.plantillas || [];
   const opciones = () => '<option value="">Sin plantilla</option>' + plantillas.map((p, i) => `<option value="${i}">${h(p.nombre)}</option>`).join('');
   await abrirDialogo(`
-    <form class="dialogo-forma" method="dialog">
+    <form class="dialogo-forma correo-forma" method="dialog">
       <div class="dialogo-cab"><h2>Correo a ${h(nombre)}</h2><p>${info.de ? 'Sale de ' + h(info.de) : 'Falta conectar el correo de Proton: se pueden preparar plantillas, pero todavía no se envía.'}</p></div>
-      <div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.5rem">
+      <div class="dialogo-cuerpo correo-cols">
+      <div class="pila" style="gap:.5rem">
         <label class="campo"><span>Para</span><input id="co-para" type="email" required list="co-lista" autocomplete="off" value="${h(info.correos[0] || '')}"><datalist id="co-lista">${info.correos.map((c) => `<option value="${h(c)}">`).join('')}</datalist></label>
         <label class="campo"><span>Plantilla</span><select id="co-pl">${opciones()}</select></label>
         <label class="campo"><span>Asunto</span><input id="co-asunto" required maxlength="200"></label>
@@ -2067,12 +2084,22 @@ async function abrirCorreo(nombreCompleto, casoId) {
         <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button type="button" class="boton chico fantasma" id="co-guarda">Guardar como plantilla</button><button type="button" class="boton chico fantasma" id="co-quita" hidden>Quitar plantilla</button></div>
         <div id="co-nueva" hidden><div style="display:flex;gap:.5rem;align-items:end;flex-wrap:wrap"><label class="campo" style="flex:1"><span>Nombre de la plantilla (usa {nombre} en el texto para el nombre del cliente)</span><input id="co-nom" maxlength="80"></label><button type="button" class="boton chico" id="co-nom-ok">Guardar</button></div></div>
       </div>
+      <div class="correo-vista"><small class="tenue">Así le llega</small><div class="correo-papel"><div class="correo-meta"><b id="co-v-asunto"></b><span id="co-v-para" class="tenue chico"></span></div><iframe id="co-v" title="Vista previa del correo" sandbox></iframe></div></div>
+      </div>
       <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario" id="co-envia" ${info.de ? '' : 'disabled'}>${ic('enviar')} Enviar</button></div>
     </form>`,
   (d, cerrar) => {
     const sel = $('#co-pl', d), asunto = $('#co-asunto', d), texto = $('#co-texto', d);
     d.onclick = null; // un toque fuera no debe perder lo escrito
-    sel.addEventListener('change', () => { const p = plantillas[sel.value]; $('#co-quita', d).hidden = !p; if (p) { asunto.value = llena(p.asunto); texto.value = llena(p.texto); } });
+    d.classList.add('correo'); d.addEventListener('close', () => d.classList.remove('correo'), { once: true });
+    const vista = () => {
+      $('#co-v-asunto', d).textContent = asunto.value || '(sin asunto)';
+      $('#co-v-para', d).textContent = 'Para: ' + ($('#co-para', d).value || '—');
+      $('#co-v', d).srcdoc = correoHtml_(texto.value, info.firma || '');
+    };
+    let reloj; [asunto, texto, $('#co-para', d)].forEach((el) => el.addEventListener('input', () => { clearTimeout(reloj); reloj = setTimeout(vista, 250); }));
+    sel.addEventListener('change', () => { const p = plantillas[sel.value]; $('#co-quita', d).hidden = !p; if (p) { asunto.value = llena(p.asunto); texto.value = llena(p.texto); } vista(); });
+    $('#co-quita', d).hidden = true; vista();
     const guarda = async (nom, a, t, aviso) => {
       try { plantillas = (await Datos.operacion('opCorreoPlantilla', nom, a, t)).plantillas; sel.innerHTML = opciones(); $('#co-quita', d).hidden = true; $('#co-nueva', d).hidden = true; toast(aviso); } catch (e) { errorOp(e); }
     };
@@ -2096,9 +2123,14 @@ document.addEventListener('click', (e) => { const b = e.target.closest && e.targ
 
 // Administración → Correos: las plantillas que salen en la ventana «Correo» (casos, fichas y prospectos).
 async function admCorreos(cuerpo) {
+  let firma = '';
   const pinta = (lista) => {
     cuerpo.innerHTML = `
       <p class="tenue chico" style="margin:0 0 .7rem">Plantillas de correo. Escribe {nombre} donde vaya el primer nombre del cliente.</p>
+      <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem"><b>Firma de todos los correos</b>
+        <p class="tenue chico" style="margin:.3rem 0">Cópiala de Proton (abre un correo nuevo, selecciona la firma y copia) y pégala en el recuadro.</p>
+        <div id="pc-firma" class="correo-firma" contenteditable="true"></div>
+        <button class="boton chico primario" id="pc-firma-ok" style="margin-top:.5rem">Guardar firma</button></section>
       <div style="margin-bottom:.7rem"><button class="boton primario" id="pc-nueva">${ic('mas')} Nueva plantilla</button></div>
       ${lista.length ? lista.map((p, i) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem">
         <div style="display:flex;justify-content:space-between;gap:.6rem;align-items:center;flex-wrap:wrap"><b>${h(p.nombre)}</b><span style="display:flex;gap:.4rem"><button class="boton chico" data-pc-editar="${i}">Editar</button><button class="boton chico fantasma peligro" data-pc-quitar="${i}">Quitar</button></span></div>
@@ -2130,6 +2162,12 @@ async function admCorreos(cuerpo) {
         } catch (err) { errorOp(err); b.disabled = false; }
       });
     });
+    // La firma guardada ya viene limpia del servidor.
+    $('#pc-firma', cuerpo).innerHTML = firma;
+    $('#pc-firma-ok', cuerpo).addEventListener('click', async (e) => {
+      const b = e.currentTarget; b.disabled = true;
+      try { firma = (await Datos.operacion('opCorreoFirma', $('#pc-firma', cuerpo).innerHTML)).firma; $('#pc-firma', cuerpo).innerHTML = firma; toast('Firma guardada'); } catch (err) { errorOp(err); } finally { b.disabled = false; }
+    });
     $('#pc-nueva', cuerpo).addEventListener('click', () => edita(null));
     $$('[data-pc-editar]', cuerpo).forEach((b) => b.addEventListener('click', () => edita(lista[b.dataset.pcEditar])));
     $$('[data-pc-quitar]', cuerpo).forEach((b) => b.addEventListener('click', async () => {
@@ -2138,5 +2176,5 @@ async function admCorreos(cuerpo) {
       try { pinta(await guarda(p.nombre, '', '')); toast('Plantilla quitada'); } catch (err) { errorOp(err); }
     }));
   };
-  pinta((await Datos.operacion('opCorreoDatos', '')).plantillas || []);
+  const r = await Datos.operacion('opCorreoDatos', ''); firma = r.firma || ''; pinta(r.plantillas || []);
 }
