@@ -377,6 +377,7 @@ async function vistaCaso(id, ajustes) {
         <div><h1>${h(c.cliente)} ${c.estado === 'Abierto' ? '' : pildoraCierre(c.estado)}</h1>${contactoDe(c.cliente) ? `<p style="margin:0 0 .2rem"><b>${h(textoContacto(contactoDe(c.cliente)))}</b> · <a href="${h(hrefPersona(c.cliente))}">ver o cambiar</a></p>` : ''}
           <p>${h(c.id)} · ${h(c.tramite)}${esUSA(c) ? ` · ${tipoCaso(c)}` : ''}${c.cotizacionId ? ` · <a href="#cotizacion/${h(c.cotizacionId)}">${h(c.folio)}</a>` : c.folio ? ` · ${h(c.folio)} (borrada)` : ''} · <a href="#persona/${h(c.personaId)}">ficha del prospecto</a>${Datos.operacionGuardada ? ` · <a href="${h(hrefPersona(String(c.cliente).replace(/\s*\(persona.*\)$/, '')))}">ficha del cliente</a>` : ''}</p></div>
         <div class="acciones"><a class="boton fantasma" href="#casos">${ic('atras')} Casos</a>
+          ${esAdmin(ajustes.rol) && Datos.operacionGuardada ? `<button type="button" class="boton" data-correo="${h(c.cliente)}" data-caso="${h(c.id)}">${ic('correo')} Correo</button>` : ''}
           ${telDeCaso(c) ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(telDeCaso(c))}">${ic('chat')} WhatsApp${contactoDe(c.cliente) ? ' del contacto' : ''}</a>` : ''}</div>
       </div>
       <div id="caso-id"></div>

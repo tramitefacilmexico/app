@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-94';
+const VERSION_APP = 'tfms-app-95';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -644,6 +644,7 @@ async function vistaPersona(id, ajustes) {
         <div class="acciones"><a class="boton fantasma" href="#prospectos">${ic('atras')} Prospectos</a></div>
         <div class="acciones">
           ${telDePersona(p) ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(telDePersona(p))}">${ic('chat')} WhatsApp${contactoDe(p.nombre) ? ' del contacto' : ''}</a>` : ''}
+          ${esAdmin(ajustes.rol) && Datos.operacionGuardada && p.nombre ? `<button type="button" class="boton" data-correo="${h(p.nombre)}">${ic('correo')} Correo</button>` : ''}
           <button type="button" class="boton" id="caso-nuevo-p">${ic('mas')} Nuevo caso</button>
           <a class="boton primario" href="#cotizacion/nueva?persona=${p.id}">${ic('mas')} Nueva cotización</a>
           ${esAdmin(ajustes.rol) ? `<button id="borrar" class="boton icono peligro" title="Borrar">${ic('basura')}</button>` : ''}

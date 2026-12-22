@@ -1898,7 +1898,7 @@ async function vistaFicha(token, ajustes) {
   const textoSec = (s) => s.titulo + '\n' + s.campos.map((c) => `${c.label}: ${c.textos.join(' · ')}`).join('\n');
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>${h(f.nombre || '(sin nombre)')}</h1><p>${porNombre ? 'Todo lo de esta persona' : h(f.pais) + (f.tipo ? ' · ' + h(f.tipo) : '')}</p></div>
-      <div class="acciones"><button class="boton primario" id="fi-cotizar">${ic('mas')} Nueva cotización</button><button class="boton" id="fi-nuevo-caso">${ic('mas')} Nuevo caso</button><button class="boton" id="fi-nombre" title="Corrige el nombre de la ficha y el de sus casos, link y fila de Trámites">${ic('info')} Corregir nombre</button>${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button><button class="boton" id="fi-alt" title="Si el principal no le abre">Link alterno</button>` : ''}</div></div>
+      <div class="acciones"><button class="boton primario" id="fi-cotizar">${ic('mas')} Nueva cotización</button><button class="boton" id="fi-nuevo-caso">${ic('mas')} Nuevo caso</button>${ajustes && esAdmin(ajustes.rol) && f.nombre ? `<button type="button" class="boton" data-correo="${h(f.nombre)}">${ic('correo')} Correo</button>` : ''}<button class="boton" id="fi-nombre" title="Corrige el nombre de la ficha y el de sus casos, link y fila de Trámites">${ic('info')} Corregir nombre</button>${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button><button class="boton" id="fi-alt" title="Si el principal no le abre">Link alterno</button>` : ''}</div></div>
     <div class="herramientas"><div class="segmentos" id="fi-tabs">${porNombre ? '' : '<button data-t="resp">Respuestas</button>'}<button data-t="todo">Todo de la persona</button><button data-t="arch">Archivos</button><button data-t="hist">Historial</button></div></div>
     <div id="fi-ct"></div>
     <div id="fi-id"></div>
@@ -2033,3 +2033,51 @@ async function vistaFicha(token, ajustes) {
 }
 
 Object.assign(rutas, { links: vistaLinks, tramites: vistaTramites, seguimiento: vistaSeguimiento, administracion: vistaAdministracion, china: vistaChina, fichas: vistaFichas, ficha: vistaFicha });
+
+// ---------- Correos a clientes (solo Roxana e Iván; salen de su dirección de Proton) ----------
+/** Ventana para escribir un correo a una persona, con plantillas. {nombre} en una plantilla se cambia por su primer nombre. */
+async function abrirCorreo(nombreCompleto, casoId) {
+  const nombre = String(nombreCompleto || '').replace(/\s*\(persona.*\)$/, '').trim();
+  let info;
+  try { info = await Datos.operacion('opCorreoDatos', nombre); } catch (e) { errorOp(e); return; }
+  const primero = nombre.split(' ')[0].toLowerCase().replace(/^\p{L}/u, (l) => l.toUpperCase());
+  const llena = (t) => String(t || '').replace(/\{nombre\}/g, primero);
+  let plantillas = info.plantillas || [];
+  const opciones = () => '<option value="">Sin plantilla</option>' + plantillas.map((p, i) => `<option value="${i}">${h(p.nombre)}</option>`).join('');
+  await abrirDialogo(`
+    <form class="dialogo-forma" method="dialog">
+      <div class="dialogo-cab"><h2>Correo a ${h(nombre)}</h2><p>${info.de ? 'Sale de ' + h(info.de) : 'Falta conectar el correo de Proton: se pueden preparar plantillas, pero todavía no se envía.'}</p></div>
+      <div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.5rem">
+        <label class="campo"><span>Para</span><input id="co-para" type="email" required list="co-lista" autocomplete="off" value="${h(info.correos[0] || '')}"><datalist id="co-lista">${info.correos.map((c) => `<option value="${h(c)}">`).join('')}</datalist></label>
+        <label class="campo"><span>Plantilla</span><select id="co-pl">${opciones()}</select></label>
+        <label class="campo"><span>Asunto</span><input id="co-asunto" required maxlength="200"></label>
+        <label class="campo"><span>Mensaje</span><textarea id="co-texto" rows="10" required maxlength="20000">${h(`Hola ${primero},\n\n\n\n--\nTrámite Fácil México`)}</textarea></label>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button type="button" class="boton chico fantasma" id="co-guarda">Guardar como plantilla</button><button type="button" class="boton chico fantasma" id="co-quita" hidden>Quitar plantilla</button></div>
+        <div id="co-nueva" hidden><div style="display:flex;gap:.5rem;align-items:end;flex-wrap:wrap"><label class="campo" style="flex:1"><span>Nombre de la plantilla (usa {nombre} en el texto para el nombre del cliente)</span><input id="co-nom" maxlength="80"></label><button type="button" class="boton chico" id="co-nom-ok">Guardar</button></div></div>
+      </div>
+      <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario" id="co-envia" ${info.de ? '' : 'disabled'}>${ic('enviar')} Enviar</button></div>
+    </form>`,
+  (d, cerrar) => {
+    const sel = $('#co-pl', d), asunto = $('#co-asunto', d), texto = $('#co-texto', d);
+    d.onclick = null; // un toque fuera no debe perder lo escrito
+    sel.addEventListener('change', () => { const p = plantillas[sel.value]; $('#co-quita', d).hidden = !p; if (p) { asunto.value = llena(p.asunto); texto.value = llena(p.texto); } });
+    const guarda = async (nom, a, t, aviso) => {
+      try { plantillas = (await Datos.operacion('opCorreoPlantilla', nom, a, t)).plantillas; sel.innerHTML = opciones(); $('#co-quita', d).hidden = true; $('#co-nueva', d).hidden = true; toast(aviso); } catch (e) { errorOp(e); }
+    };
+    $('#co-guarda', d).addEventListener('click', () => { $('#co-nueva', d).hidden = false; $('#co-nom', d).value = (plantillas[sel.value] || {}).nombre || ''; $('#co-nom', d).focus(); });
+    $('#co-nom-ok', d).addEventListener('click', () => {
+      const nom = $('#co-nom', d).value.trim(); if (!nom) return;
+      // El nombre del cliente se guarda como {nombre} para que sirva con cualquiera.
+      const gen = (s) => (primero.length > 2 ? s.split(primero).join('{nombre}') : s);
+      guarda(nom, gen(asunto.value), gen(texto.value), 'Plantilla guardada');
+    });
+    $('#co-quita', d).addEventListener('click', () => { const p = plantillas[sel.value]; if (p) guarda(p.nombre, '', '', 'Plantilla quitada'); });
+    $('form', d).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const b = $('#co-envia', d); if (b.disabled) return; b.disabled = true;
+      try { const r = await Datos.operacion('opCorreoEnvia', { para: $('#co-para', d).value.trim(), asunto: asunto.value, texto: texto.value, casoId: casoId || '' }); toast(r.msg); cerrar(true); }
+      catch (err) { errorOp(err); b.disabled = false; }
+    });
+  });
+}
+document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-correo]'); if (b) abrirCorreo(b.dataset.correo, b.dataset.caso); });
