@@ -1152,7 +1152,7 @@ function segAusenciasPinta(cuerpo, r) {
 // ---------- Fase 3: administración (todo solo Roxana e Iván; el servidor lo exige con opSoloAdmin_) ----------
 MENU.splice(MENU.findIndex((m) => m[0] === 'seguimiento') + 1, 0, ['administracion', 'Administración', 'escudo', true]);
 Object.assign(uiOp, { encPer: 'todo', encTram: '', adm: 'corte', msgQ: '', plaQ: '', plaF: '', actDias: 7, actSel: '' });
-const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['mensajes', 'Mensajes'], ['plantillas', 'Plantillas'], ['encuestas', 'Encuestas']];
+const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['mensajes', 'Mensajes'], ['plantillas', 'Plantillas'], ['correos', 'Correos'], ['encuestas', 'Encuestas']];
 
 const pesos = (n) => { const x = Number(n || 0); return '$' + x.toLocaleString('en-US', Number.isInteger(x) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 
@@ -1161,12 +1161,12 @@ async function vistaAdministracion(sub, ajustes) {
   if (!esAdmin(ajustes.rol)) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${ic('candado')}<div>Esta sección es solo para Roxana e Iván.</div></div></section>`; return; }
   if (sub && VISTAS_ADM.some((v) => v[0] === sub)) uiOp.adm = sub;
   main().innerHTML = `
-    <div class="pagina-cab"><div><h1>Administración</h1><p>Corte de pago, resumen, tarifas, actividad del equipo, textos de WhatsApp y encuestas de clientes.</p></div></div>
+    <div class="pagina-cab"><div><h1>Administración</h1><p>Corte de pago, resumen, tarifas, actividad del equipo, textos de WhatsApp, plantillas de correo y encuestas de clientes.</p></div></div>
     <div class="herramientas"><div class="segmentos" id="adm-vistas">${VISTAS_ADM.map(([k, t]) => `<button data-v="${k}" class="${k === uiOp.adm ? 'activo' : ''}">${h(t)}</button>`).join('')}</div></div>
     <div id="adm-cuerpo"><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>`;
   $$('#adm-vistas [data-v]').forEach((b) => b.addEventListener('click', () => { location.hash = '#administracion/' + b.dataset.v; }));
   const cuerpo = $('#adm-cuerpo');
-  try { await ({ corte: admCorte, resumen: admResumen, tarifas: admTarifas, actividad: admActividad, mensajes: admMensajes, plantillas: admPlantillas, encuestas: admEncuestas })[uiOp.adm](cuerpo); }
+  try { await ({ corte: admCorte, resumen: admResumen, tarifas: admTarifas, actividad: admActividad, mensajes: admMensajes, plantillas: admPlantillas, correos: admCorreos, encuestas: admEncuestas })[uiOp.adm](cuerpo); }
   catch (e) { cuerpo.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message || String(e))}</div></section>`; }
 }
 
@@ -2093,3 +2093,50 @@ async function abrirCorreo(nombreCompleto, casoId) {
   });
 }
 document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-correo]'); if (b) abrirCorreo(b.dataset.correo, b.dataset.caso); });
+
+// Administración → Correos: las plantillas que salen en la ventana «Correo» (casos, fichas y prospectos).
+async function admCorreos(cuerpo) {
+  const pinta = (lista) => {
+    cuerpo.innerHTML = `
+      <p class="tenue chico" style="margin:0 0 .7rem">Plantillas de correo. Escribe {nombre} donde vaya el primer nombre del cliente.</p>
+      <div style="margin-bottom:.7rem"><button class="boton primario" id="pc-nueva">${ic('mas')} Nueva plantilla</button></div>
+      ${lista.length ? lista.map((p, i) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem">
+        <div style="display:flex;justify-content:space-between;gap:.6rem;align-items:center;flex-wrap:wrap"><b>${h(p.nombre)}</b><span style="display:flex;gap:.4rem"><button class="boton chico" data-pc-editar="${i}">Editar</button><button class="boton chico fantasma peligro" data-pc-quitar="${i}">Quitar</button></span></div>
+        <p class="chico" style="margin:.4rem 0 .2rem"><b>Asunto:</b> ${h(p.asunto)}</p>
+        <p class="chico tenue" style="margin:0;white-space:pre-wrap">${h(p.texto)}</p></section>`).join('') : `<section class="tarjeta"><div class="vacio">${ic('correo')}<div>Todavía no hay plantillas.</div></div></section>`}`;
+    const guarda = async (nombre, asunto, texto) => (await Datos.operacion('opCorreoPlantilla', nombre, asunto, texto)).plantillas;
+    const edita = (previa) => abrirDialogo(`
+      <form class="dialogo-forma" method="dialog">
+        <div class="dialogo-cab"><h2>${previa ? 'Editar plantilla' : 'Nueva plantilla'}</h2></div>
+        <div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.5rem">
+          <label class="campo"><span>Nombre</span><input id="pc-nombre" required maxlength="80" value="${h(previa ? previa.nombre : '')}"></label>
+          <label class="campo"><span>Asunto</span><input id="pc-asunto" required maxlength="200" value="${h(previa ? previa.asunto : '')}"></label>
+          <label class="campo"><span>Mensaje</span><textarea id="pc-texto" rows="12" required maxlength="20000">${h(previa ? previa.texto : 'Hola {nombre},\n\n\n\n--\nTrámite Fácil México')}</textarea></label>
+        </div>
+        <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario" id="pc-ok">Guardar</button></div>
+      </form>`,
+    (d, cerrar) => {
+      d.onclick = null; // un toque fuera no debe perder lo escrito
+      $('form', d).addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nombre = $('#pc-nombre', d).value.trim(), antes = previa ? previa.nombre : '';
+        if (!nombre) return;
+        if (nombre !== antes && lista.some((p) => p.nombre === nombre)) { toast('Ya hay una plantilla con ese nombre.', 'error'); return; }
+        const b = $('#pc-ok', d); b.disabled = true;
+        try {
+          let nueva = await guarda(nombre, $('#pc-asunto', d).value, $('#pc-texto', d).value);
+          if (antes && antes !== nombre) nueva = await guarda(antes, '', '');
+          cerrar(true); toast('Plantilla guardada'); pinta(nueva);
+        } catch (err) { errorOp(err); b.disabled = false; }
+      });
+    });
+    $('#pc-nueva', cuerpo).addEventListener('click', () => edita(null));
+    $$('[data-pc-editar]', cuerpo).forEach((b) => b.addEventListener('click', () => edita(lista[b.dataset.pcEditar])));
+    $$('[data-pc-quitar]', cuerpo).forEach((b) => b.addEventListener('click', async () => {
+      const p = lista[b.dataset.pcQuitar];
+      if (!(await confirmar({ titulo: `¿Quitar «${p.nombre}»?`, texto: 'La plantilla deja de salir en la ventana de correo.', boton: 'Quitar', peligro: true }))) return;
+      try { pinta(await guarda(p.nombre, '', '')); toast('Plantilla quitada'); } catch (err) { errorOp(err); }
+    }));
+  };
+  pinta((await Datos.operacion('opCorreoDatos', '')).plantillas || []);
+}
