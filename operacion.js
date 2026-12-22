@@ -195,6 +195,7 @@ async function vistaLinks(_, ajustes) {
         <form class="pila" id="f-crear" style="gap:.75rem;margin-top:.75rem">
           <label class="campo"><span>Trámite</span><select name="tramite" required><option value="">Cargando…</option></select></label>
           <label class="campo"><span>Nombres, uno por renglón, como en el pasaporte</span><textarea name="nombres" rows="4" required placeholder="Ana López Pérez&#10;Luis López Pérez"></textarea></label>
+          <div id="crear-contacto" hidden></div>
           <button class="boton primario" id="crear">${ic('mas')} Crear links</button>
           <p class="lk-ayuda">Dos o más nombres quedan juntos como un grupo.</p>
           <div id="creados"></div>
@@ -284,23 +285,33 @@ async function vistaLinks(_, ajustes) {
       if (!loginOp.tramitesPar) return toast('El servidor todavía no tiene esta función.', 'error');
       const opciones = loginOp.tramites.filter((t) => (loginOp.tramitesPar[t] || [])[0] === pais);
       const suyo = opciones.find((t) => loginOp.tramitesPar[t][1] === String(sel[0].clave).split('|')[1]);
+      // si el grupo apenas nace o nadie tiene contacto, se pregunta; si ya hay, las personas nuevas lo heredan
+      await cargaContactos();
+      const grupoDe = sel[0].grupo ? links.filter((l) => l.grupo === sel[0].grupo) : sel;
+      const actual = juntos && sel[0].grupo ? grupoDe.map((l) => contactoDe(l.nombre)).find(Boolean) : null;
+      let campo = null;
       const datos = await abrirDialogo(`
         <form id="dlg-f"><div class="dialogo-cab"><h2>Agregar personas ${sel[0].grupo ? 'al grupo ' + h(sel[0].grupo) : 'a su grupo'}</h2><p>${h(sel.map((l) => l.nombre).join(', '))}${juntos ? '' : '. Primero se juntan en un grupo.'}</p></div>
         <div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.75rem">
           <label class="campo"><span>Trámite de las personas nuevas</span><select name="t" required>${suyo ? '' : '<option value="">Elige…</option>'}${opciones.map((t) => `<option ${t === suyo ? 'selected' : ''}>${h(t)}</option>`).join('')}</select></label>
-          <label class="campo"><span>Nombres, uno por renglón, como en el pasaporte</span><textarea name="n" rows="4" required></textarea></label></div>
+          <label class="campo"><span>Nombres, uno por renglón, como en el pasaporte</span><textarea name="n" rows="4" required></textarea></label>
+          ${actual ? `<p class="chico tenue" style="margin:0">Contacto del grupo: <b>${h(actual.contacto)}</b> ${h(actual.whatsapp || '')}. También queda para las personas nuevas.</p>` : '<div data-contacto></div>'}</div>
         <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Crear y agregar</button></div></form>`,
-      (d, cerrar) => { const f = $('#dlg-f', d); f.n.focus(); f.addEventListener('submit', (e) => { e.preventDefault(); cerrar({ t: f.t.value, n: f.n.value.trim() }); }); });
+      (d, cerrar) => {
+        const f = $('#dlg-f', d); f.n.focus();
+        if (!actual) { campo = campoContactoGrupo($('[data-contacto]', d), () => nombresEscritos([...grupoDe.map((l) => l.nombre), f.n.value].join('\n'))); f.n.addEventListener('input', campo.refresca); }
+        f.addEventListener('submit', (e) => { e.preventDefault(); let ct = null; if (campo && !(ct = campo.valor())) return; cerrar({ t: f.t.value, n: f.n.value.trim(), ct }); });
+      });
       if (!datos || !datos.n) return;
       if (!juntos) { const j = await Datos.operacion('opJuntaGrupo', sel.map((l) => l.token)); if (!j || j.ok === false) throw new Error((j && j.error) || 'No se pudo juntar.'); marcados.clear(); }
       const id = crypto.randomUUID();
-      let r = await Datos.operacion('opAgregaAlGrupo', sel[0].token, datos.t, datos.n, id, false);
+      let r = await Datos.operacion('opAgregaAlGrupo', sel[0].token, datos.t, datos.n, id, false, datos.ct);
       if (r && r.repetido) {
         if (!(await confirmar({ titulo: '¿Crear de todos modos?', texto: r.error, boton: 'Crear otro' }))) return cargar();
-        r = await Datos.operacion('opAgregaAlGrupo', sel[0].token, datos.t, datos.n, id, true);
+        r = await Datos.operacion('opAgregaAlGrupo', sel[0].token, datos.t, datos.n, id, true, datos.ct);
       }
       if (!r || !r.ok) throw new Error((r && r.error) || 'No se pudo agregar.');
-      marcados.clear(); await cargar();
+      marcados.clear(); await cargar(); avisaContacto(r);
       mostrarMensajes(`Grupo ${r.codigo} (${r.total} personas)`, [...(r.grupo ? [{ nombre: 'Mensaje del grupo', msg: r.grupo.msg }] : []), ...r.personas]);
     } catch (e) { errorOp(e); await cargar(); }
   };
@@ -427,11 +438,20 @@ async function vistaLinks(_, ajustes) {
     $('#l-sig')?.addEventListener('click', () => { uiOp.linkPagina++; pinta(); });
     $('#juntar')?.addEventListener('click', async (e) => {
       const sel = elegidos();
-      if (!(await confirmarLista({ titulo: `¿Juntar a ${sel.length} personas en un grupo?`, lineas: sel.map((l) => `${l.nombre} · ${l.pais}`), nota: 'Quedan con un link de grupo para ver la lista y llenar cada quien su formulario.', boton: 'Juntar' }))) return;
+      let campo = null;
+      await cargaContactos();
+      const previo = sel.map((l) => contactoDe(l.nombre)).find(Boolean);
+      const ok = await abrirDialogo(`
+        <form id="dlg-j"><div class="dialogo-cab"><h2>¿Juntar a ${sel.length} personas en un grupo?</h2><p>Quedan con un link de grupo para ver la lista y llenar cada quien su formulario.</p></div>
+        <div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.6rem"><ul class="chico" style="margin:0;padding-left:1.1rem">${sel.map((l) => `<li>${h(l.nombre)} · ${h(l.pais)}</li>`).join('')}</ul>${previo ? `<p class="chico tenue" style="margin:0">Hoy hay un contacto guardado: ${h(previo.contacto)} ${h(previo.whatsapp || '')}. El que elijas queda para todos.</p>` : ''}<div data-contacto></div></div>
+        <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Juntar</button></div></form>`,
+      (d, cerrar) => { campo = campoContactoGrupo($('[data-contacto]', d), () => sel.map((l) => l.nombre)); $('#dlg-j', d).addEventListener('submit', (ev) => { ev.preventDefault(); const ct = campo.valor(); if (ct) cerrar(ct); }); });
+      if (!ok) return;
       e.target.disabled = true;
       try {
-        const r = await Datos.operacion('opJuntaGrupo', [...marcados]);
+        const r = await Datos.operacion('opJuntaGrupo', [...marcados], ok);
         if (!r || r.ok === false) throw new Error((r && r.error) || 'No se pudo juntar.');
+        avisaContacto(r);
         marcados.clear(); await cargar();
         mostrarMensajes(`Grupo ${r.codigo} (${r.total} personas)`, [{ nombre: 'Mensaje del grupo', msg: r.msg || r.link }]);
       } catch (err) { errorOp(err); e.target.disabled = false; }
@@ -457,19 +477,25 @@ async function vistaLinks(_, ajustes) {
 
   // Crear (con el mismo aviso de repetidos que Operación; el id evita crear dos veces si se reintenta)
   let idOp = crypto.randomUUID();
+  // Desde dos nombres ya hay grupo: se pregunta quién es su contacto
+  const contactoCrear = campoContactoGrupo($('#crear-contacto'), () => nombresEscritos($('#f-crear').nombres.value));
+  const veContacto = () => { const hay = nombresEscritos($('#f-crear').nombres.value).length > 1; $('#crear-contacto').hidden = !hay; contactoCrear.refresca(); };
+  $('#f-crear').nombres.addEventListener('input', veContacto);
   $('#f-crear').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target; const boton = $('#crear');
     if (!f.tramite.value) return toast('Elige el trámite', 'error');
+    let ct = null;
+    if (nombresEscritos(f.nombres.value).length > 1 && !(ct = contactoCrear.valor())) return;
     boton.disabled = true;
     try {
-      let r = await Datos.operacion('opCrear', f.tramite.value, f.nombres.value, idOp, false);
+      let r = await Datos.operacion('opCrear', f.tramite.value, f.nombres.value, idOp, false, ct);
       if (r && r.repetido) {
         if (!(await confirmar({ titulo: '¿Crear de todos modos?', texto: r.error, boton: 'Crear otro' }))) return;
-        r = await Datos.operacion('opCrear', f.tramite.value, f.nombres.value, idOp, true);
+        r = await Datos.operacion('opCrear', f.tramite.value, f.nombres.value, idOp, true, ct);
       }
       if (!r || !r.ok) throw new Error((r && r.error) || 'No se pudo crear.');
-      idOp = crypto.randomUUID(); f.nombres.value = '';
+      idOp = crypto.randomUUID(); f.nombres.value = ''; contactoCrear.limpia(); $('#crear-contacto').hidden = true;
       const msgs = [...(r.grupo ? [{ nombre: `Grupo ${r.codigo} (${r.personas.length} personas)`, link: r.grupo.link, msg: r.grupo.msg }] : []), ...r.personas];
       $('#creados').innerHTML = `<div class="pila" style="gap:.5rem">${msgs.map((p, i) => `<div class="tarjeta" style="padding:.7rem .9rem">
           <b>${h(p.nombre)}</b><p class="chico" style="white-space:pre-wrap;margin:.3rem 0">${h(p.msg)}</p>
@@ -479,6 +505,7 @@ async function vistaLinks(_, ajustes) {
       $$('#creados [data-la]').forEach((b) => b.addEventListener('click', () => copiarAlterno(msgs[b.dataset.la].msg, 'Mensaje con link alterno copiado')));
       $$('#creados [data-l]').forEach((b) => b.addEventListener('click', () => copiarTexto(msgs[b.dataset.l].link, 'Link copiado')));
       toast(`${r.personas.length} link(s) creado(s)`);
+      avisaContacto(r);
       cargar();
     } catch (err) { errorOp(err); } finally { boton.disabled = false; }
   });
@@ -803,6 +830,60 @@ async function docRecibidoOtraVia(lista, x, despues) {
 }
 
 /** «Agregar personas» sin formulario (opAgregar de Operación): solo fila en Trámites y carpeta en Drive. */
+/**
+ * «¿Quién es el contacto del grupo?»: se elige entre los nombres escritos o entre las personas ya registradas.
+ * Si esa persona ya tiene teléfono en su ficha se pone solo; si no, se pide. `nombres()` da la lista del momento.
+ */
+function campoContactoGrupo(caja, nombres) {
+  caja.innerHTML = `<div class="pila" style="gap:.6rem">
+    <label class="campo"><span>¿Quién es el contacto del grupo?</span><select data-ct-quien></select></label>
+    <div data-ct-busca hidden><label class="campo"><span>Buscar persona registrada</span><input data-ct-q type="search" autocomplete="off" placeholder="Nombre o teléfono"></label><div data-ct-lista class="pila" style="gap:.25rem;margin-top:.35rem"></div></div>
+    <label class="campo"><span>WhatsApp del contacto</span><input data-ct-tel type="tel" inputmode="tel" maxlength="40" autocomplete="off" placeholder="10 dígitos"></label>
+    <small class="tenue" data-ct-nota></small></div>`;
+  const quien = $('[data-ct-quien]', caja), busca = $('[data-ct-busca]', caja), q = $('[data-ct-q]', caja), lista = $('[data-ct-lista]', caja), tel = $('[data-ct-tel]', caja), nota = $('[data-ct-nota]', caja);
+  let personas = [], otra = null, puesto = '';
+  const elegido = () => (quien.value === '*' ? otra && otra.nombre : quien.value) || '';
+  const fichaDe = (n) => personas.filter((p) => claveContacto(p.nombre) === claveContacto(n)).sort((a, b) => (b.whatsapp ? 1 : 0) - (a.whatsapp ? 1 : 0))[0];
+  /** Al cambiar de persona se trae su teléfono; lo escrito a mano para la misma persona no se pisa. */
+  const ponTel = () => {
+    const n = elegido(), f = n ? fichaDe(n) : null, t = String((f && f.whatsapp) || '');
+    if (claveContacto(n) !== puesto) { puesto = claveContacto(n); tel.value = t; }
+    else if (t && !tel.value) tel.value = t;
+    nota.textContent = !n ? '' : t ? 'Teléfono tomado de su ficha.' : f ? 'Su ficha no tiene teléfono: escríbelo.' : 'Todavía no tiene ficha: escribe su teléfono.';
+  };
+  const refresca = () => {
+    const ns = nombres(), antes = quien.value;
+    quien.innerHTML = `<option value="">Elige…</option>${ns.map((n) => `<option value="${h(n)}">${h(n)}</option>`).join('')}<option value="*">Otra persona ya registrada…</option>`;
+    quien.value = antes === '*' || ns.includes(antes) ? antes : '';
+    busca.hidden = quien.value !== '*';
+    ponTel();
+  };
+  const busqueda = () => {
+    const t = q.value.trim();
+    const hay = t ? personas.filter((p) => coincide(`${p.nombre} ${p.whatsapp || ''}`, consultaBusca(t))).slice(0, 6) : [];
+    lista.innerHTML = hay.map((p, i) => `<button type="button" class="boton chico fantasma" style="justify-content:flex-start" data-i="${i}">${h(p.nombre)}${p.whatsapp ? ` · ${h(p.whatsapp)}` : ''}</button>`).join('') || (t ? '<small class="tenue">Nadie coincide.</small>' : '');
+    $$('button', lista).forEach((b) => b.addEventListener('click', () => { otra = hay[b.dataset.i]; q.value = otra.nombre; lista.innerHTML = ''; ponTel(); }));
+  };
+  quien.addEventListener('change', () => { busca.hidden = quien.value !== '*'; if (!busca.hidden) q.focus(); ponTel(); });
+  q.addEventListener('input', () => { otra = null; busqueda(); ponTel(); });
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+  Datos.listar('personas').then((p) => { personas = p; refresca(); }).catch(() => { /* sin fichas: se escribe a mano */ });
+  refresca();
+  return {
+    refresca,
+    limpia() { otra = null; puesto = ''; q.value = ''; lista.innerHTML = ''; quien.value = ''; tel.value = ''; refresca(); },
+    /** { nombre, whatsapp } o null (y avisa qué falta). */
+    valor() {
+      const nombre = elegido(), whatsapp = tel.value.trim(), dig = whatsapp.replace(/\D/g, '').length;
+      if (!nombre) { toast('Elige quién es el contacto del grupo', 'error'); quien.focus(); return null; }
+      if (dig < 10 || dig > 15) { toast('Escribe el WhatsApp del contacto con sus 10 dígitos', 'error'); tel.focus(); return null; }
+      return { nombre, whatsapp };
+    },
+  };
+}
+/** Nombres escritos (uno por renglón), sin repetidos. */
+const nombresEscritos = (t) => [...new Map(String(t || '').split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter((x) => x.length >= 3).map((x) => [claveContacto(x), x])).values()];
+const avisaContacto = (r) => { if (r && r.contactoOk === false) toast('OJO: se creó, pero no se pudo guardar el contacto. Ponlo desde la ficha.', 'error'); };
 async function agregarSinFormulario(login) {
   const paises = (login.paises || []).flatMap((p) => (p === 'China' ? [{ v: 'China|Estándar', t: 'China · Estándar' }, { v: 'China|Integral', t: 'China · Integral' }] : [{ v: p, t: p }]));
   const estatus = login.estatus || ESTATUS_OP;
@@ -814,13 +895,15 @@ async function agregarSinFormulario(login) {
       <label class="campo"><span>Estatus</span><select name="estatus">${estatus.map((e) => `<option ${e === 'Nuevo' ? 'selected' : ''}>${h(e)}</option>`).join('')}</select></label>
       <label class="campo"><span>Nombre completo de cada persona (uno por renglón, máximo 20; 2 o más quedan juntas como un grupo)</span><textarea name="nombres" rows="4" required></textarea></label>
       <label class="campo" data-grupo hidden><span>Grupo (opcional; si lo dejas vacío se crea un código M####)</span><input name="grupo"></label>
+      <div data-contacto hidden></div>
       <label class="campo" data-id><span>ID o correo (opcional)</span><input name="id"></label>
       <label class="campo"><span>Notas (opcional)</span><textarea name="notas" rows="2"></textarea></label>
     </div>
     <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Agregar</button></div></form>`,
   (d, cerrar) => {
     const f = $('#sf', d), nombres = () => [...new Set(f.nombres.value.split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter((x) => x.length >= 3))];
-    f.nombres.addEventListener('input', () => { const n = nombres().length; $('[data-grupo]', d).hidden = n < 2; $('[data-id]', d).hidden = n > 1; });
+    const contacto = campoContactoGrupo($('[data-contacto]', d), () => nombresEscritos(f.nombres.value));
+    f.nombres.addEventListener('input', () => { const n = nombres().length; $('[data-grupo]', d).hidden = n < 2; $('[data-id]', d).hidden = n > 1; $('[data-contacto]', d).hidden = n < 2; contacto.refresca(); });
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       const ns = nombres(), b = $('.dialogo-pie .primario', d);
@@ -828,6 +911,7 @@ async function agregarSinFormulario(login) {
       if (ns.length > 20) return toast('Máximo 20 personas a la vez', 'error');
       const [pais, tipo = ''] = f.pais.value.split('|');
       const datos = { idOp, pais, tipo, estatus: f.estatus.value, solicitante: ns.join('\n'), grupo: ns.length > 1 ? f.grupo.value.trim() : '', id: ns.length > 1 ? '' : f.id.value.trim(), notas: f.notas.value.trim(), confirmaRepetido: false };
+      if (ns.length > 1 && !(datos.contacto = contacto.valor())) return;
       if (!(await confirmarLista({ titulo: `¿Agregar ${ns.length} ${ns.length === 1 ? 'persona' : 'personas'}?`, lineas: ns, nota: `${f.pais.selectedOptions[0].text} (sin formulario)${ns.length > 1 ? '\nQuedarán juntas como un grupo.' : ''}\nLas mayúsculas se ajustan solas.`, boton: 'Agregar' }))) return;
       b.disabled = true; b.textContent = 'Agregando…';
       try {
