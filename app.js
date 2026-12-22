@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-99';
+const VERSION_APP = 'tfms-app-100';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -211,9 +211,10 @@ function totales(c) {
       else porConfirmar = true;
     }
   }
-  const subtotal = Math.max(0, honorarios - (c.descuento || 0));
-  const iva = c.iva ? Math.round(subtotal * TASA_IVA * 100) / 100 : 0; // IVA 16 % sobre los honorarios, opcional
-  return { honorarios, subtotal, iva, total: subtotal + iva, oficiales, porConfirmar };
+  const envio = c.conEnvio ? Math.max(0, +c.envio || 0) : 0; // gastos de envío, a mano; el descuento no los toca
+  const subtotal = Math.max(0, honorarios - (c.descuento || 0)) + envio;
+  const iva = c.iva ? Math.round(subtotal * TASA_IVA * 100) / 100 : 0; // IVA 16 % sobre honorarios y envío, opcional
+  return { honorarios, envio, subtotal, iva, total: subtotal + iva, oficiales, porConfirmar };
 }
 function renglonDesdeTramite(t, personas = 1) {
   return { tramiteId: t.id, nombre: t.nombre, personas, honorarios: t.honorarios, oficial: t.oficial, moneda: t.moneda, incluida: t.incluida, nota: t.nota, extras: [] };
@@ -228,8 +229,10 @@ function mensajeWhatsApp(c, persona) {
     for (const e of r.extras) l.push(`   + ${e.nombre}${e.cantidad > 1 ? ` (${e.cantidad})` : ''}: ${dinero(e.monto * e.cantidad * r.personas)}`);
   }
   if (c.descuento) l.push(`Descuento: −${dinero(c.descuento)}`);
-  if (c.iva) l.push('', `Subtotal: ${dinero(t.subtotal)}`, `IVA (16%): ${dinero(t.iva)}`, `Total de honorarios (IVA incluido): ${dinero(t.total)}`);
-  else l.push('', `Total de honorarios: ${dinero(t.total)}`);
+  if (t.envio) l.push(`Gastos de envío: ${dinero(t.envio)}`);
+  const rotulo = t.envio ? 'Total' : 'Total de honorarios';
+  if (c.iva) l.push('', `Subtotal: ${dinero(t.subtotal)}`, `IVA (16%): ${dinero(t.iva)}`, `${rotulo} (IVA incluido): ${dinero(t.total)}`);
+  else l.push('', `${rotulo}: ${dinero(t.total)}`);
   const of = Object.entries(t.oficiales).map(([m, v]) => dinero(v, m)).join(' + ');
   if (of) l.push(`Pagos oficiales (aparte, directo a la autoridad): ${of}`);
   if (t.porConfirmar) l.push('Hay una tarifa oficial por confirmar; te la decimos antes de pagar.');
@@ -897,13 +900,14 @@ function htmlPdf(c, persona, t, datosPago) {
       <div class="pdf-resumen">
         <div class="pdf-pago">
           <h3>Forma de pago</h3>
-          ${pago ? `<p>Honorarios por transferencia bancaria:</p><div class="pdf-pago-datos">${h(pago)}</div>` : '<p>Honorarios por transferencia bancaria. Te enviamos los datos al confirmar.</p>'}
+          ${pago ? `<p>${t.envio ? 'Honorarios y envío' : 'Honorarios'} por transferencia bancaria:</p><div class="pdf-pago-datos">${h(pago)}</div>` : `<p>${t.envio ? 'Honorarios y envío' : 'Honorarios'} por transferencia bancaria. Te enviamos los datos al confirmar.</p>`}
         </div>
         <div class="pdf-totales">
           <div><span>Honorarios (${nPers} ${nPers === 1 ? 'persona' : 'personas'})</span><span>${dinero(t.honorarios)}</span></div>
           ${c.descuento ? `<div><span>Descuento</span><span>−${dinero(c.descuento)}</span></div>` : ''}
+          ${t.envio ? `<div><span>Gastos de envío</span><span>${dinero(t.envio)}</span></div>` : ''}
           ${c.iva ? `<div><span>Subtotal</span><span>${dinero(t.subtotal)}</span></div><div><span>IVA (16%)</span><span>${dinero(t.iva)}</span></div>` : ''}
-          <div class="grande"><span>Total de honorarios${c.iva ? ' (IVA incluido)' : ''}</span><span>${dinero(t.total)}</span></div>
+          <div class="grande"><span>${t.envio ? 'Total' : 'Total de honorarios'}${c.iva ? ' (IVA incluido)' : ''}</span><span>${dinero(t.total)}</span></div>
           ${Object.entries(t.oficiales).map(([m, v]) => `<div class="oficial"><span>Pago oficial aparte (${m})</span><span>${dinero(v, m)}</span></div>`).join('')}
         </div>
       </div>
@@ -996,6 +1000,11 @@ async function vistaCotizacion(idCrudo, ajustes) {
                   <span style="margin-left:auto" class="renglon-sub">${dinero(subtotalRenglon(r))}</span>
                 </div>
               </div>`; }).join('')}
+            ${editable || t.envio ? `<div class="renglon">
+              <div>${editable ? `<label class="extra-op ${c.conEnvio ? 'activo' : ''}"><input type="checkbox" id="c-con-envio" ${c.conEnvio ? 'checked' : ''}> Agregar gastos de envío</label>` : '<div class="renglon-nombre"><b>Gastos de envío</b></div>'}</div>
+              <div>${editable && c.conEnvio ? `<span class="moneda-input"><input type="number" min="0" step="any" id="c-envio" value="${c.envio || ''}" placeholder="0" style="width:8rem" aria-label="Costo del envío"></span>` : ''}</div>
+              <span class="renglon-sub">${c.conEnvio ? dinero(t.envio) : ''}</span>
+            </div>` : ''}
             <div class="tarjeta-cuerpo">${editable ? `<button class="agregar" id="agregar">${ic('mas')} Agregar trámite</button>` : c.renglones.length ? '' : '<p class="tenue">Sin trámites.</p>'}</div>
           </section>
           <section class="tarjeta">
@@ -1017,6 +1026,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
             <div class="tarjeta-cuerpo">
               <div class="linea-total"><span>Honorarios</span><b>${dinero(t.honorarios)}</b></div>
               <div class="linea-total"><span>Descuento</span>${editable ? `<span class="moneda-input"><input type="number" min="0" id="c-desc" value="${c.descuento || 0}"></span>` : `<b>−${dinero(c.descuento || 0)}</b>`}</div>
+              ${t.envio ? `<div class="linea-total"><span>Envío</span><b>${dinero(t.envio)}</b></div>` : ''}
               <label class="extra-op ${c.iva ? 'activo' : ''}" style="align-self:flex-start;margin:.3rem 0"><input type="checkbox" id="c-iva" ${c.iva ? 'checked' : ''} ${dis}> Agregar IVA (16%)</label>
               ${c.iva ? `<div class="linea-total"><span>Subtotal</span><b>${dinero(t.subtotal)}</b></div><div class="linea-total"><span>IVA (16%)</span><b>${dinero(t.iva)}</b></div>` : ''}
               <div class="linea-total grande"><span>Total${c.iva ? ' (con IVA)' : ''}</span><b>${dinero(t.total)}</b></div>
@@ -1109,7 +1119,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
   const leerCampos = () => {
     if (!editable) return;
     c.personaId = $('#c-persona').value; c.fecha = $('#c-fecha').value || hoyISO(); c.vigenciaDias = Math.max(1, +$('#c-vig').value || 1);
-    c.notas = $('#c-notas').value; c.iva = !!$('#c-iva')?.checked; c.conNota = !!$('#c-con-nota')?.checked; if ($('#c-nota-pdf')) c.notaPdf = $('#c-nota-pdf').value; if ($('#c-desc')) c.descuento = Math.max(0, +$('#c-desc').value || 0);
+    c.notas = $('#c-notas').value; c.iva = !!$('#c-iva')?.checked; c.conNota = !!$('#c-con-nota')?.checked; if ($('#c-nota-pdf')) c.notaPdf = $('#c-nota-pdf').value; if ($('#c-con-envio')) c.conEnvio = $('#c-con-envio').checked; if ($('#c-envio')) c.envio = Math.max(0, +$('#c-envio').value || 0); if ($('#c-desc')) c.descuento = Math.max(0, +$('#c-desc').value || 0);
   };
   async function guardar(descripcion) {
     leerCampos();
@@ -1169,7 +1179,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
       if (!personas.some((x) => x.id === p.id)) personas.push(p);
       c.personaId = p.id; pinta(); toast(`Cotización para ${p.nombre}`);
     });
-    ['#c-fecha', '#c-vig', '#c-desc', '#c-iva', '#c-con-nota'].forEach((s) => $(s)?.addEventListener('change', () => { leerCampos(); pinta(); }));
+    ['#c-fecha', '#c-vig', '#c-desc', '#c-iva', '#c-con-nota', '#c-con-envio', '#c-envio'].forEach((s) => $(s)?.addEventListener('change', () => { leerCampos(); pinta(); }));
     $('#agregar')?.addEventListener('click', async () => {
       leerCampos();
       const tt = await elegirTramite(tramites.filter((x) => x.activo));
