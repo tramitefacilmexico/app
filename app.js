@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-103';
+const VERSION_APP = 'tfms-app-104';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -877,6 +877,36 @@ async function vistaCotizaciones(_, ajustes) {
 }
 
 /** Hoja del PDF de una cotización (se imprime; en Ajustes se muestra como vista previa). */
+/** Importe con letra, como en las facturas mexicanas: «(MIL NOVECIENTOS CATORCE PESOS 00/100 M.N.)». */
+function importeConLetra(n) {
+  const U = ['', 'UN', 'DOS', 'TRES', 'CUATRO', 'CINCO', 'SEIS', 'SIETE', 'OCHO', 'NUEVE', 'DIEZ', 'ONCE', 'DOCE', 'TRECE', 'CATORCE', 'QUINCE', 'DIECISÉIS', 'DIECISIETE', 'DIECIOCHO', 'DIECINUEVE', 'VEINTE', 'VEINTIÚN', 'VEINTIDÓS', 'VEINTITRÉS', 'VEINTICUATRO', 'VEINTICINCO', 'VEINTISÉIS', 'VEINTISIETE', 'VEINTIOCHO', 'VEINTINUEVE'];
+  const D = ['', '', '', 'TREINTA', 'CUARENTA', 'CINCUENTA', 'SESENTA', 'SETENTA', 'OCHENTA', 'NOVENTA'];
+  const C = ['', 'CIENTO', 'DOSCIENTOS', 'TRESCIENTOS', 'CUATROCIENTOS', 'QUINIENTOS', 'SEISCIENTOS', 'SETECIENTOS', 'OCHOCIENTOS', 'NOVECIENTOS'];
+  const cientos = (x) => {
+    if (x === 100) return 'CIEN';
+    const r = x % 100, dec = r < 30 ? U[r] : D[Math.floor(r / 10)] + (r % 10 ? ' Y ' + U[r % 10] : '');
+    return [C[Math.floor(x / 100)], dec].filter(Boolean).join(' ');
+  };
+  const centavosTot = Math.round((+n || 0) * 100), entero = Math.floor(centavosTot / 100), centavos = centavosTot % 100;
+  const millones = Math.floor(entero / 1e6), miles = Math.floor(entero / 1000) % 1000, resto = entero % 1000;
+  const partes = [];
+  if (millones) partes.push(millones === 1 ? 'UN MILLÓN' : cientos(millones) + ' MILLONES');
+  if (miles) partes.push(miles === 1 ? 'MIL' : cientos(miles) + ' MIL');
+  if (resto) partes.push(cientos(resto));
+  const letras = partes.join(' ') || 'CERO';
+  return `(${letras} ${millones && !miles && !resto ? 'DE ' : ''}${entero === 1 ? 'PESO' : 'PESOS'} ${String(centavos).padStart(2, '0')}/100 M.N.)`;
+}
+/** Conceptos como los pide una factura: cantidad, unidad, descripción, precio unitario e importe. Cada extra y el envío van aparte. */
+function conceptosDe(c, t) {
+  const l = [];
+  for (const r of c.renglones) {
+    const personas = `${r.personas} ${r.personas === 1 ? 'persona' : 'personas'}`;
+    l.push({ cantidad: r.personas, descripcion: `Servicio de gestoría: ${r.nombre}`, detalle: [`Para ${personas}.`, r.nota, r.incluida ? 'Pago oficial incluido.' : r.oficial ? `Pago oficial aparte: ${dinero(r.oficial, r.moneda)} por persona.` : 'Pago oficial por confirmar.'].filter(Boolean).join(' '), unitario: r.honorarios });
+    for (const e of r.extras) l.push({ cantidad: e.cantidad * r.personas, descripcion: `${e.nombre}: ${r.nombre}`, detalle: e.cantidad > 1 ? `${e.cantidad} por persona, ${personas}.` : `Para ${personas}.`, unitario: e.monto });
+  }
+  if (t.envio) l.push({ cantidad: 1, descripcion: 'Gastos de envío', detalle: 'Envío de documentos.', unitario: t.envio });
+  return l.map((x) => ({ ...x, unidad: 'Servicio (E48)', importe: x.cantidad * x.unitario }));
+}
 function htmlPdf(c, persona, t, datosPago) {
     const pago = String(datosPago || '').trim();
     const vence = fechaLarga(sumarDias(c.fecha, c.vigenciaDias));
@@ -892,11 +922,8 @@ function htmlPdf(c, persona, t, datosPago) {
         <div class="pdf-dato"><small>Fecha</small><b>${fechaLarga(c.fecha)}</b></div>
         <div class="pdf-dato"><small>Vigente hasta</small><b>${vence}</b></div>
       </div>
-      <table class="pdf-tabla"><thead><tr><th>Trámite</th><th class="num">Personas</th><th class="num">Honorarios c/u</th><th>Pago oficial</th><th class="num">Importe</th></tr></thead><tbody>
-        ${c.renglones.map((r) => `<tr><td><b>${h(r.nombre)}</b>${r.extras.map((e) => `<small>+ ${h(e.nombre)}${e.cantidad > 1 ? ` (${e.cantidad})` : ''}: ${dinero(e.monto * e.cantidad)} c/u</small>`).join('')}</td>
-          <td class="num">${r.personas}</td><td class="num">${dinero(r.honorarios)}</td>
-          <td>${r.incluida ? 'Incluido' : r.oficial ? `${dinero(r.oficial, r.moneda)} c/u, aparte` : 'Por confirmar'}</td><td class="num">${dinero(subtotalRenglon(r))}</td></tr>`).join('')}
-        ${t.envio ? `<tr><td><b>Gastos de envío</b></td><td class="num"></td><td class="num"></td><td></td><td class="num">${dinero(t.envio)}</td></tr>` : ''}
+      <table class="pdf-tabla"><thead><tr><th class="num">Cantidad</th><th>Unidad</th><th>Descripción</th><th class="num">Precio unitario</th><th class="num">Importe</th></tr></thead><tbody>
+        ${conceptosDe(c, t).map((x) => `<tr><td class="num">${x.cantidad}</td><td>${x.unidad}</td><td><b>${h(x.descripcion)}</b><small>${h(x.detalle)}</small></td><td class="num">${dinero(x.unitario)}</td><td class="num">${dinero(x.importe)}</td></tr>`).join('')}
       </tbody></table>
       <div class="pdf-resumen">
         <div class="pdf-pago">
@@ -904,18 +931,25 @@ function htmlPdf(c, persona, t, datosPago) {
           ${pago ? `<p>${t.envio ? 'Honorarios y envío' : 'Honorarios'} por transferencia bancaria:</p><div class="pdf-pago-datos">${h(pago)}</div>` : `<p>${t.envio ? 'Honorarios y envío' : 'Honorarios'} por transferencia bancaria. Te enviamos los datos al confirmar.</p>`}
         </div>
         <div class="pdf-totales">
-          <div><span>${t.envio ? 'Honorarios y envío' : 'Honorarios'} (${nPers} ${nPers === 1 ? 'persona' : 'personas'})</span><span>${dinero(t.honorarios + t.envio)}</span></div>
+          <div><span>Subtotal</span><span>${dinero(t.honorarios + t.envio)}</span></div>
           ${c.descuento ? `<div><span>Descuento</span><span>−${dinero(c.descuento)}</span></div>` : ''}
-          ${c.iva ? `<div><span>Subtotal</span><span>${dinero(t.subtotal)}</span></div><div><span>IVA (16%)</span><span>${dinero(t.iva)}</span></div>` : ''}
-          <div class="grande"><span>${t.envio ? 'Total' : 'Total de honorarios'}${c.iva ? ' (IVA incluido)' : ''}</span><span>${dinero(t.total)}</span></div>
+          ${c.iva ? `<div><span>IVA trasladado (16%)</span><span>${dinero(t.iva)}</span></div>` : ''}
+          <div class="grande"><span>Total${c.iva ? ' (IVA incluido)' : ''}</span><span>${dinero(t.total)}</span></div>
+          <p class="pdf-letra">${importeConLetra(t.total)}</p>
           ${Object.entries(t.oficiales).map(([m, v]) => `<div class="oficial"><span>Pago oficial aparte (${m})</span><span>${dinero(v, m)}</span></div>`).join('')}
         </div>
+      </div>
+      <div class="pdf-factura">
+        <h3>¿Necesitas factura (CFDI 4.0)?</h3>
+        <p>Envíanos tu Constancia de Situación Fiscal o estos datos: RFC, nombre o razón social, código postal del domicilio fiscal, régimen fiscal, uso del CFDI y correo para recibirla.</p>
+        <p>Moneda: MXN · Forma de pago: transferencia electrónica de fondos · Método de pago: pago en una sola exhibición (PUE).</p>
       </div>
       <ul class="pdf-condiciones">
         ${c.conNota && String(c.notaPdf || '').trim() ? `<li style="white-space:pre-line">${h(String(c.notaPdf).trim())}</li>` : ''}
         <li>Los pagos oficiales se hacen directo a la autoridad correspondiente y no forman parte de nuestros honorarios.</li>
         ${t.porConfirmar ? '<li>Hay una tarifa oficial por confirmar; te la decimos antes de que pagues.</li>' : ''}
-        <li>Precios en pesos mexicanos, válidos hasta el ${vence}.</li>
+        <li>Precios en pesos mexicanos, válidos hasta el ${vence}.${c.iva ? '' : ' No incluyen IVA; si requieres factura se agrega el 16%.'}</li>
+        <li>Esta cotización no es un comprobante fiscal.</li>
       </ul>
       <div class="pdf-pie"><b>Trámite Fácil México</b><span>WhatsApp +52 56 6192 6021</span><span>roxana.delgado@tramitefacilmexico.com</span></div>
       ${Datos.modo === 'local' ? '<p class="pdf-prueba">Documento de prueba con datos ficticios.</p>' : ''}

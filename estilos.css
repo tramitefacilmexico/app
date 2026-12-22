@@ -460,6 +460,10 @@ tr.guardado td { animation: destello 1.2s ease; }
 .pdf-totales .oficial { color: #4a5568; font-size: 10.5px; }
 .pdf-condiciones { margin: 18px 0 24px; padding: 0 0 0 16px; color: #5b6678; font-size: 10px; }
 .pdf-condiciones li { margin: 2px 0; }
+.pdf-totales .pdf-letra { margin: 0 2px 4px; font-size: 9.5px; color: #4a5568; }
+.pdf-factura { margin-top: 16px; border: 1px solid var(--l); border-radius: 8px; padding: 9px 14px; break-inside: avoid; font-size: 10.5px; color: #4a5568; }
+.pdf-factura h3 { margin: 0 0 3px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--m); }
+.pdf-factura p { margin: 0 0 2px; }
 .pdf-pie { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--l); color: #5b6678; font-size: 10px; }
 .pdf-pie b { color: var(--m); }
 .pdf-prueba { text-align: center; color: #b42318; font-weight: 700; font-size: 10px; margin: 8px 0 0; }
