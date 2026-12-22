@@ -1684,7 +1684,7 @@ async function vistaFicha(token, ajustes) {
   const textoSec = (s) => s.titulo + '\n' + s.campos.map((c) => `${c.label}: ${c.textos.join(' · ')}`).join('\n');
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>${h(f.nombre || '(sin nombre)')}</h1><p>${porNombre ? 'Todo lo de esta persona' : h(f.pais) + (f.tipo ? ' · ' + h(f.tipo) : '')}</p></div>
-      <div class="acciones"><button class="boton primario" id="fi-nuevo-caso">${ic('mas')} Nuevo caso</button><button class="boton" id="fi-nombre" title="Corrige el nombre de la ficha y el de sus casos, link y fila de Trámites">${ic('info')} Corregir nombre</button>${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button><button class="boton" id="fi-alt" title="Si el principal no le abre">Link alterno</button>` : ''}</div></div>
+      <div class="acciones"><button class="boton primario" id="fi-cotizar">${ic('mas')} Nueva cotización</button><button class="boton" id="fi-nuevo-caso">${ic('mas')} Nuevo caso</button><button class="boton" id="fi-nombre" title="Corrige el nombre de la ficha y el de sus casos, link y fila de Trámites">${ic('info')} Corregir nombre</button>${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button><button class="boton" id="fi-alt" title="Si el principal no le abre">Link alterno</button>` : ''}</div></div>
     <div class="herramientas"><div class="segmentos" id="fi-tabs">${porNombre ? '' : '<button data-t="resp">Respuestas</button>'}<button data-t="todo">Todo de la persona</button><button data-t="arch">Archivos</button><button data-t="hist">Historial</button></div></div>
     <div id="fi-ct"></div>
     <div id="fi-id"></div>
@@ -1707,6 +1707,25 @@ async function vistaFicha(token, ajustes) {
       });
     } catch (e) { /* sin casos: no sale el botón */ }
   })();
+  // «Nueva cotización» de esta persona: su prospecto sale del caso de este formulario o del nombre; si no existe, se agrega.
+  $('#fi-cotizar').addEventListener('click', async (e) => {
+    const boton = e.currentTarget; boton.disabled = true;
+    try {
+      const [personas, casos] = await Promise.all([Datos.listar('personas'), Datos.listar('casos')]);
+      const tokDe = (k) => { try { return new URL((k.datos && k.datos.formLink) || '').searchParams.get('t') || ''; } catch (err) { return ''; } };
+      const delLink = porNombre ? null : casos.find((k) => tokDe(k) === token && claveContacto(k.cliente) === claveContacto(f.nombre));
+      let p = (delLink && personas.find((x) => x.id === delLink.personaId))
+        || personas.filter((x) => claveContacto(x.nombre) === claveContacto(f.nombre)).sort((x, y) => String(y.creado || '').localeCompare(String(x.creado || '')))[0];
+      if (!p) {
+        if (!claveContacto(f.nombre)) { toast('Esta ficha no tiene nombre: corrígelo primero.', 'error'); return; }
+        if (!(await confirmar({ titulo: `¿Agregar a ${f.nombre} a Prospectos?`, texto: 'La cotización necesita a la persona en Prospectos y todavía no está.', boton: 'Agregar y cotizar' }))) return;
+        const ct = contactoDe(f.nombre);
+        p = await Datos.guardar('personas', { nombre: f.nombre, whatsapp: String((ct && ct.whatsapp) || '').replace(/\D/g, '').slice(-10), correo: '', origen: 'WhatsApp', estado: 'Prospecto', siguiente: hoyISO(), motivo: 'Cotizar', notas: [], creado: hoyISO() }, `Creó prospecto ${f.nombre}`);
+      }
+      location.hash = '#cotizacion/nueva?persona=' + encodeURIComponent(p.id);
+    } catch (err) { toast(err.message, 'error'); }
+    finally { boton.disabled = false; }
+  });
   $('#fi-nuevo-caso').addEventListener('click', async () => {
     const ct = contactoDe(f.nombre); const pre = { cliente: f.nombre, whatsapp: (ct && ct.whatsapp) || '' };
     try { // link y carpeta que ya tiene (activos); si el perfil falla, se abre igual sin ellos

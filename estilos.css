@@ -363,7 +363,7 @@ tr.guardado td { animation: destello 1.2s ease; }
   .barra { padding: .7rem 1rem; }
   .barra-titulo { display: none; }
   .buscador { width: auto; flex: 1; margin-left: 0; }
-  .buscador kbd, #barra-nueva span { display: none; }
+  .buscador kbd { display: none; }
   main { padding: 1.1rem 1rem 6rem; }
   h1 { font-size: 1.35rem; }
   .rejilla, .rejilla.tres, .columnas.iguales, .rejilla.crear-links { grid-template-columns: 1fr; }
