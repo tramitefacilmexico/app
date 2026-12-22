@@ -272,6 +272,103 @@ async function vistaLinks(_, ajustes) {
       toast(r.msg || 'Listo'); await cargar();
     } catch (e) { errorOp(e); }
   };
+  /** Personas nuevas al grupo de los marcados (o de un link): se crean como en «Crear links» y quedan juntas; el link del grupo no cambia. */
+  const agregarAlGrupo = async (sel) => {
+    try {
+      const pais = String(sel[0].clave).split('|')[0];
+      if (sel.some((l) => String(l.clave).split('|')[0] !== pais)) return toast('Todas las personas deben ser del mismo país.', 'error');
+      if (sel.some((l) => l.estado === 'Cancelado')) return toast('Quita de la selección los links cancelados.', 'error');
+      const juntos = sel.length === 1 || (!!sel[0].grupo && sel.every((l) => l.grupo === sel[0].grupo));
+      if (!juntos && !admin) return toast('Juntar personas en un grupo lo hacen solo Roxana o Iván.', 'error');
+      if (!loginOp || !loginOp.tramitesPar) loginOp = await Datos.operacion('opLogin');
+      if (!loginOp.tramitesPar) return toast('El servidor todavía no tiene esta función.', 'error');
+      const opciones = loginOp.tramites.filter((t) => (loginOp.tramitesPar[t] || [])[0] === pais);
+      const suyo = opciones.find((t) => loginOp.tramitesPar[t][1] === String(sel[0].clave).split('|')[1]);
+      const datos = await abrirDialogo(`
+        <form id="dlg-f"><div class="dialogo-cab"><h2>Agregar personas ${sel[0].grupo ? 'al grupo ' + h(sel[0].grupo) : 'a su grupo'}</h2><p>${h(sel.map((l) => l.nombre).join(', '))}${juntos ? '' : '. Primero se juntan en un grupo.'}</p></div>
+        <div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.75rem">
+          <label class="campo"><span>Trámite de las personas nuevas</span><select name="t" required>${suyo ? '' : '<option value="">Elige…</option>'}${opciones.map((t) => `<option ${t === suyo ? 'selected' : ''}>${h(t)}</option>`).join('')}</select></label>
+          <label class="campo"><span>Nombres, uno por renglón, como en el pasaporte</span><textarea name="n" rows="4" required></textarea></label></div>
+        <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Crear y agregar</button></div></form>`,
+      (d, cerrar) => { const f = $('#dlg-f', d); f.n.focus(); f.addEventListener('submit', (e) => { e.preventDefault(); cerrar({ t: f.t.value, n: f.n.value.trim() }); }); });
+      if (!datos || !datos.n) return;
+      if (!juntos) { const j = await Datos.operacion('opJuntaGrupo', sel.map((l) => l.token)); if (!j || j.ok === false) throw new Error((j && j.error) || 'No se pudo juntar.'); marcados.clear(); }
+      const id = crypto.randomUUID();
+      let r = await Datos.operacion('opAgregaAlGrupo', sel[0].token, datos.t, datos.n, id, false);
+      if (r && r.repetido) {
+        if (!(await confirmar({ titulo: '¿Crear de todos modos?', texto: r.error, boton: 'Crear otro' }))) return cargar();
+        r = await Datos.operacion('opAgregaAlGrupo', sel[0].token, datos.t, datos.n, id, true);
+      }
+      if (!r || !r.ok) throw new Error((r && r.error) || 'No se pudo agregar.');
+      marcados.clear(); await cargar();
+      mostrarMensajes(`Grupo ${r.codigo} (${r.total} personas)`, [...(r.grupo ? [{ nombre: 'Mensaje del grupo', msg: r.grupo.msg }] : []), ...r.personas]);
+    } catch (e) { errorOp(e); await cargar(); }
+  };
+  // ---------- Acciones para las personas marcadas ----------
+  const elegidos = () => links.filter((l) => marcados.has(l.token));
+  const ACC_LINK = {
+    renovar: { t: 'Renovar links', boton: 'Renovar', nota: 'Quedan vigentes 60 días más, contados desde hoy.', vale: (l) => ['Activo', 'En proceso', 'Vencido'].includes(l.estado) },
+    cancelar: { t: 'Cancelar links', boton: 'Cancelar links', nota: 'Ya no podrán entrar con su link. Se puede reactivar.', peligro: true, vale: (l) => ['Activo', 'En proceso'].includes(l.estado) },
+    reactivar: { t: 'Reactivar links', boton: 'Reactivar', nota: '', vale: (l) => l.estado === 'Cancelado' },
+    eliminar: { t: 'Eliminar links', boton: 'Eliminar', nota: 'No tienen carpeta ni fila en Trámites. No se puede deshacer.', peligro: true, soloAdmin: true, vale: (l) => l.borrable },
+  };
+  /** Hace algo persona por persona; una falla no detiene a las demás. */
+  const porCadaUno = async (sel, hacer) => {
+    const fallos = []; let n = 0;
+    for (const l of sel) {
+      toast(`${++n} de ${sel.length}: ${l.nombre}`);
+      try { const r = await hacer(l); if (r && r.ok === false) throw new Error(r.error || 'No se pudo.'); } catch (e) { fallos.push(`${l.nombre}: ${e.message || e}`); }
+    }
+    return fallos;
+  };
+  const terminaEnGrupo = async (total, fallos, texto) => {
+    marcados.clear(); await cargar();
+    if (fallos.length) await confirmarLista({ titulo: `${texto}: ${total - fallos.length} de ${total}`, lineas: fallos, nota: 'Esas no se cambiaron.', boton: 'Entendido' });
+    else toast(`${texto}: ${total}`);
+  };
+  const accionMarcados = async (acc) => {
+    const sel = elegidos();
+    if (!sel.length) return;
+    try {
+      if (acc === 'copiar' || acc === 'alterno') {
+        const t = sel.map((l) => `${l.nombre}: ${l.link}`).join('\n');
+        return acc === 'copiar' ? copiarTexto(t, `${sel.length} links copiados`) : copiarAlterno(t, `${sel.length} links alternos copiados`);
+      }
+      if (acc === 'agregar') return agregarAlGrupo(sel);
+      if (acc === 'tramite') {
+        if (!loginOp) loginOp = await Datos.operacion('opLogin');
+        const t = await pedirValor({ titulo: `Cambiar de trámite (${sel.length})`, texto: 'A cada persona se le crea un link nuevo del trámite correcto y se borra el equivocado.', etiqueta: 'Trámite correcto', opciones: loginOp.tramites.map((x) => ({ v: x, t: x })), boton: 'Revisar' });
+        if (!t) return;
+        const listos = [], no = await porCadaUno(sel, async (l) => { const p = await Datos.operacion('opCambiaTramite', l.token, t, false); if (!p || !p.preview) throw new Error((p && p.error) || 'No se puede.'); listos.push(l); });
+        if (!listos.length) return confirmarLista({ titulo: 'Ninguna se puede cambiar', lineas: no, boton: 'Entendido' });
+        if (!(await confirmarLista({ titulo: `¿Cambiar a «${t}» a ${listos.length} persona(s)?`, lineas: listos.map((l) => `${l.nombre} · ${l.pais}`), nota: 'Lo escrito en Trámites, sus respuestas, documentos y casos se conservan. Hay que mandarles su link nuevo.' + (no.length ? '\n\nNo se cambian:\n' + no.join('\n') : ''), boton: 'Cambiar' }))) return;
+        const nuevos = [], fallos = await porCadaUno(listos, async (l) => { const r = await Datos.operacion('opCambiaTramite', l.token, t, true); if (r && r.personas) nuevos.push(...r.personas); if (r && /NO borré|no pude borrar/.test(r.msg || '')) throw new Error(r.msg); return r; });
+        await terminaEnGrupo(listos.length, fallos, 'Trámite cambiado');
+        if (nuevos.length) mostrarMensajes('Links nuevos', nuevos);
+        return;
+      }
+      if (acc === 'borrar') {
+        const previas = [], no = await porCadaUno(sel, async (l) => { const p = await Datos.operacion('opBorraPersona', l.token, false); previas.push({ l, p }); });
+        if (!previas.length) return confirmarLista({ titulo: 'No se puede borrar', lineas: no, boton: 'Entendido' });
+        const lineas = previas.map(({ p }) => [`${p.nombre} (${p.pais})`, p.carpeta ? `carpeta con ${p.archivos} archivo(s)` : 'sin carpeta',
+          p.tramitesConDatos ? 'CON pagos y notas en Trámites' : '', p.avance ? 'formulario a medias' : '', p.casosTableros && p.casosTableros.length ? 'casos: ' + p.casosTableros.join(', ') : '', p.esPrueba ? '' : '⚠ no parece prueba'].filter(Boolean).join(' · '));
+        if (!(await confirmarLista({ titulo: `Borrar definitivamente a ${previas.length} persona(s)`, lineas, nota: 'Se borran su link, respuestas, fila de Trámites y casos. Las carpetas van a la papelera de Drive (30 días); lo demás NO se puede deshacer.' + (no.length ? '\n\nNo se borran:\n' + no.join('\n') : ''), boton: 'Borrar', peligro: true }))) return;
+        const fallos = await porCadaUno(previas.map((x) => x.l), async (l) => { const r = await Datos.operacion('opBorraPersona', l.token, true); if (r && r.fallos && r.fallos.length) throw new Error('no se pudo ' + r.fallos.join('; ')); return r; });
+        return terminaEnGrupo(previas.length, fallos, 'Borradas');
+      }
+      const a = ACC_LINK[acc], si = sel.filter(a.vale), no = sel.length - si.length;
+      if (!(await confirmarLista({ titulo: `¿${a.t} (${si.length})?`, lineas: si.map((l) => `${l.nombre} · ${l.pais}`), nota: a.nota + (no ? `\n${no} de las marcadas no aplican y se quedan igual.` : ''), boton: a.boton, peligro: !!a.peligro }))) return;
+      const fallos = await porCadaUno(si, (l) => Datos.operacion('opEnlaceAccion', l.token, acc));
+      await terminaEnGrupo(si.length, fallos, a.t);
+    } catch (e) { errorOp(e); await cargar(); }
+  };
+  const menuMarcados = () => {
+    const sel = elegidos(), n = sel.length;
+    const op = [['agregar', 'Agregar personas al grupo', n], ['copiar', 'Copiar links', n], ['alterno', 'Copiar links alternos', n],
+      ...Object.entries(ACC_LINK).filter(([, a]) => admin || !a.soloAdmin).map(([k, a]) => [k, a.t, sel.filter(a.vale).length]),
+      ...(admin ? [['tramite', 'Cambiar de trámite', n], ['borrar', 'Borrar a las personas', n]] : [])].filter((x) => x[2]);
+    return op.map(([k, t, c]) => `<button class="boton chico ${k === 'borrar' || k === 'eliminar' ? 'peligro' : 'fantasma'}" data-masivo="${k}">${t}${c < n ? ` <small>(${c})</small>` : ''}</button>`).join('');
+  };
   const pinta = () => {
     const q = consultaBusca(uiOp.linkTexto);
     const cuenta = { todos: 0, sin: 0, recibido: 0, vencido: 0, cancelado: 0 };
@@ -295,10 +392,11 @@ async function vistaLinks(_, ajustes) {
         l.estado === 'Activo' || l.estado === 'En proceso' ? `<button class="boton chico fantasma" data-acc="cancelar" data-i="${i}">Cancelar link</button>` : '',
         ['Activo', 'En proceso'].includes(l.estado) ? `<button class="boton chico fantasma" data-acc="renovar" data-i="${i}" title="Le da 60 días más desde hoy">Renovar link</button>` : '',
         l.estado === 'Cancelado' ? `<button class="boton chico fantasma" data-acc="reactivar" data-i="${i}">Reactivar link</button>` : '',
+        l.estado !== 'Cancelado' ? `<button class="boton chico fantasma" data-suma="${i}">Agregar personas al grupo</button>` : '',
         `<button class="boton chico fantasma" data-mas="${i}">Más acciones…</button>`,
         l.borrable ? `<button class="boton chico peligro" data-acc="eliminar" data-i="${i}">${ic('basura')} Eliminar link</button>` : ''].join('');
       return `<div class="lk-fila ${clase}"><span class="lk-punto" aria-hidden="true"></span>
-        <div class="lk-dato"><div class="lk-nombre">${admin && l.estado !== 'Cancelado' ? `<input type="checkbox" class="marca-link" data-t="${h(l.token)}" ${marcados.has(l.token) ? 'checked' : ''} aria-label="Marcar a ${h(l.nombre || 'esta persona')}">` : ''}${l.nombre ? `<a href="${h(hrefPersona(l.nombre))}">${h(l.nombre)}</a>` : '<b>sin nombre</b>'}<small class="tenue">${enMarco ? '' : h(l.pais)}${l.tipo && l.tipo !== 'Nuevo' ? ' · ' + h(l.tipo) : ''}</small></div>
+        <div class="lk-dato"><div class="lk-nombre">${admin ? `<input type="checkbox" class="marca-link" data-t="${h(l.token)}" ${marcados.has(l.token) ? 'checked' : ''} aria-label="Marcar a ${h(l.nombre || 'esta persona')}">` : ''}${l.nombre ? `<a href="${h(hrefPersona(l.nombre))}">${h(l.nombre)}</a>` : '<b>sin nombre</b>'}<small class="tenue">${enMarco ? '' : h(l.pais)}${l.tipo && l.tipo !== 'Nuevo' ? ' · ' + h(l.tipo) : ''}</small></div>
           <div class="lk-meta"><span>${sit}</span>${plazo}</div>
           ${(() => { const k = casoDeLink(casosL, l); if (!k) return ''; const ab = k.estado === 'Abierto', resp = ab ? pasoDe(k).resp : '';
             return `<div class="lk-meta">${resp ? `<span class="pildora${tocaA(resp, yosL) ? ' mio' : ''}" title="Le toca el paso «${h(pasoDe(k).que)}» del caso ${h(k.id)}">${ic('personas')}${h(resp)}</span>` : ''}<a href="#caso/${h(k.id)}" title="Abrir el caso ${h(k.id)}">${ab ? `Paso ${k.paso + 1} de ${k.pasos.length}: ${h(pasoDe(k).que)}` : `Caso ${h(String(k.estado).toLowerCase())}`}</a></div>`; })()}
@@ -309,20 +407,27 @@ async function vistaLinks(_, ajustes) {
     // las personas de un mismo grupo van juntas en un marco, con el link del grupo arriba
     const bloques = []; lista.forEach((l, i) => { const ult = bloques[bloques.length - 1]; if (l.grupo && ult && claveGrupoLink(ult.items[0][0]) === claveGrupoLink(l)) ult.items.push([l, i]); else bloques.push({ grupo: l.grupo, items: [[l, i]] }); });
     const html = bloques.map((b) => b.grupo && b.items.length > 1
-      ? `<div class="lk-grupo"><div class="lk-grupo-cab"><span>${chipGrupo(b.grupo)} <small>${b.items.length} personas · ${h([...new Set(b.items.map(([x]) => x.pais))].join(' / '))}</small></span>${b.items[0][0].gl ? `<button class="boton chico primario" data-grupo="${b.items[0][1]}">${ic('personas')} Copiar link del grupo</button>` : ''}</div>${b.items.map(([l, i]) => fila(l, i, true)).join('')}</div>`
+      ? `<div class="lk-grupo"><div class="lk-grupo-cab"><span>${chipGrupo(b.grupo)} <small>${b.items.length} personas · ${h([...new Set(b.items.map(([x]) => x.pais))].join(' / '))}</small></span><span class="acciones">${b.items[0][0].estado !== 'Cancelado' ? `<button class="boton chico" data-suma="${b.items[0][1]}">${ic('mas')} Agregar personas</button>` : ''}${b.items[0][0].gl ? `<button class="boton chico primario" data-grupo="${b.items[0][1]}">${ic('personas')} Copiar link del grupo</button>` : ''}</span></div>${b.items.map(([l, i]) => fila(l, i, true)).join('')}</div>`
       : b.items.map(([l, i]) => fila(l, i, false)).join('')).join('');
-    $('#lista-links').innerHTML = (admin ? `<div class="acciones" style="margin-bottom:.6rem"><button class="boton chico" id="juntar" disabled>${ic('personas')} Juntar en un grupo <small id="n-marcados"></small></button><span class="tenue chico">Marca 2 o más personas del mismo trámite.</span></div>` : '') +
+    $('#lista-links').innerHTML = (admin ? `<div class="acciones" style="margin-bottom:.6rem"><button class="boton chico" id="juntar" disabled>${ic('personas')} Juntar en un grupo <small id="n-marcados"></small></button><details class="menu-mas lk-menu lk-masivo" id="masivo" hidden><summary class="boton chico">Acciones ▾</summary><div class="menu-mas-lista" id="masivo-lista"></div></details><span class="tenue chico">Marca personas para juntarlas o hacer algo con todas.</span></div>` : '') +
       (lista.length ? `<div class="lk-lista">${html}</div>${paginas > 1 ? `<div class="acciones" style="padding:.8rem;justify-content:center"><button class="boton chico" id="l-ant" ${uiOp.linkPagina <= 1 ? 'disabled' : ''}>Anterior</button><span class="tenue chico">Página ${uiOp.linkPagina} de ${paginas} · ${todas.length} links</span><button class="boton chico" id="l-sig" ${uiOp.linkPagina >= paginas ? 'disabled' : ''}>Siguiente</button></div>` : ''}`
         : `<section class="tarjeta"><div class="vacio">${ic('check')}<div>${links.length ? 'Ningún link coincide. Cambia el filtro o la búsqueda.' : 'Todavía no hay links. Crea el primero con el panel de la izquierda.'}</div></div></section>`);
     $$('#lista-links .menu-mas button').forEach((x) => x.addEventListener('click', () => x.closest('details').removeAttribute('open')));
-    const nMarcados = () => { const n = marcados.size; if ($('#juntar')) { $('#juntar').disabled = n < 2; $('#n-marcados').textContent = n ? `(${n})` : ''; } };
+    const nMarcados = () => {
+      const sel = elegidos(), n = sel.length;
+      if (!$('#juntar')) return;
+      $('#juntar').disabled = n < 2 || sel.some((l) => l.estado === 'Cancelado'); $('#n-marcados').textContent = n ? `(${n})` : '';
+      $('#masivo').hidden = !n; if (!n) $('#masivo').open = false;
+      $('#masivo-lista').innerHTML = menuMarcados();
+      $$('#masivo-lista [data-masivo]').forEach((x) => x.addEventListener('click', () => { $('#masivo').open = false; accionMarcados(x.dataset.masivo); }));
+    };
     $$('#lista-links .marca-link').forEach((c) => c.addEventListener('change', () => { c.checked ? marcados.add(c.dataset.t) : marcados.delete(c.dataset.t); nMarcados(); }));
     nMarcados();
     $('#l-ant')?.addEventListener('click', () => { uiOp.linkPagina--; pinta(); });
     $('#l-sig')?.addEventListener('click', () => { uiOp.linkPagina++; pinta(); });
     $('#juntar')?.addEventListener('click', async (e) => {
-      const elegidos = links.filter((l) => marcados.has(l.token));
-      if (!(await confirmarLista({ titulo: `¿Juntar a ${elegidos.length} personas en un grupo?`, lineas: elegidos.map((l) => `${l.nombre} · ${l.pais}`), nota: 'Quedan con un link de grupo para ver la lista y llenar cada quien su formulario.', boton: 'Juntar' }))) return;
+      const sel = elegidos();
+      if (!(await confirmarLista({ titulo: `¿Juntar a ${sel.length} personas en un grupo?`, lineas: sel.map((l) => `${l.nombre} · ${l.pais}`), nota: 'Quedan con un link de grupo para ver la lista y llenar cada quien su formulario.', boton: 'Juntar' }))) return;
       e.target.disabled = true;
       try {
         const r = await Datos.operacion('opJuntaGrupo', [...marcados]);
@@ -331,6 +436,7 @@ async function vistaLinks(_, ajustes) {
         mostrarMensajes(`Grupo ${r.codigo} (${r.total} personas)`, [{ nombre: 'Mensaje del grupo', msg: r.msg || r.link }]);
       } catch (err) { errorOp(err); e.target.disabled = false; }
     });
+    $$('#lista-links [data-suma]').forEach((b) => b.addEventListener('click', () => agregarAlGrupo([lista[b.dataset.suma]])));
     $$('#lista-links [data-mas]').forEach((b) => b.addEventListener('click', () => masAcciones(lista[b.dataset.mas])));
     $$('#lista-links [data-copiar]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.copiar].link, 'Link copiado')));
     $$('#lista-links [data-alt]').forEach((b) => b.addEventListener('click', () => copiarAlterno(lista[b.dataset.alt].link)));

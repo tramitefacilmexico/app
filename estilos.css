@@ -787,6 +787,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--verde-osc); box-
 .lk-acc { display: flex; gap: .4rem; align-items: center; }
 .lk-menu .menu-mas-lista { display: flex; flex-direction: column; gap: 2px; min-width: 13rem; }
 .lk-menu .menu-mas-lista .boton { justify-content: flex-start; width: 100%; }
+.lk-masivo[hidden] { display: none; }
+.lk-masivo .menu-mas-lista { left: 0; right: auto; }
+@media (max-width: 600px) { .lk-masivo .menu-mas-lista { left: auto; right: 0; } }
 .lk-grupo { border: 1px solid var(--linea-2); border-radius: calc(var(--radio) + 2px); background: var(--superficie-2); padding: .5rem; display: flex; flex-direction: column; gap: .4rem; }
 .lk-grupo-cab { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .15rem .4rem .1rem; flex-wrap: wrap; }
 .lk-grupo-cab small { color: var(--tenue); }
