@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-104';
+const VERSION_APP = 'tfms-app-105';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -907,7 +907,7 @@ function conceptosDe(c, t) {
   if (t.envio) l.push({ cantidad: 1, descripcion: 'Gastos de envío', detalle: 'Envío de documentos.', unitario: t.envio });
   return l.map((x) => ({ ...x, unidad: 'Servicio (E48)', importe: x.cantidad * x.unitario }));
 }
-function htmlPdf(c, persona, t, datosPago) {
+function htmlPdf(c, persona, t, datosPago, emisor) { // emisor: datos fiscales (ajuste emisorFiscal; no van en el código, el repo de la página es público)
     const pago = String(datosPago || '').trim();
     const vence = fechaLarga(sumarDias(c.fecha, c.vigenciaDias));
     const nPers = c.renglones.reduce((s, r) => s + r.personas, 0);
@@ -917,6 +917,7 @@ function htmlPdf(c, persona, t, datosPago) {
         <div class="pdf-marca"><img class="marca-logo" src="logo.png" alt=""><div><b>Trámite Fácil México</b><span>Trámites de viaje y documentos</span></div></div>
         <div class="pdf-folio"><small>Cotización</small><b>${h(c.folio)}</b></div>
       </div>
+      ${emisor && emisor.rfc ? `<p class="pdf-emisor"><b>Emisor: ${h(emisor.nombre)}</b> · RFC ${h(emisor.rfc)} · C.P. ${h(emisor.cp)}<br>Régimen fiscal: ${h(emisor.regimen)}</p>` : ''}
       <div class="pdf-datos">
         <div class="pdf-dato"><small>Para</small><b>${h(persona?.nombre || '—')}</b>${[persona?.whatsapp, persona?.correo].filter(Boolean).map((x) => `<span>${h(x)}</span>`).join('')}</div>
         <div class="pdf-dato"><small>Fecha</small><b>${fechaLarga(c.fecha)}</b></div>
@@ -1147,7 +1148,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
     $('#c-nota-pdf')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 
-  const pdf = (c, persona, t) => htmlPdf(c, persona, t, ajustes.datosPago);
+  const pdf = (c, persona, t) => htmlPdf(c, persona, t, ajustes.datosPago, ajustes.emisorFiscal);
 
   const leerCampos = () => {
     if (!editable) return;
@@ -1324,7 +1325,7 @@ async function vistaPrecios(_, ajustes) {
 
 // ---------- Ajustes ----------
 /** Vista previa del PDF con una cotización ficticia y los datos para el pago escritos (aunque no estén guardados). */
-async function vistaPreviaPdf(datosPago, vigenciaDias) {
+async function vistaPreviaPdf(datosPago, vigenciaDias, emisor) {
   let tramites = [];
   try { tramites = (await Datos.listar('tramites')).filter((t) => t.activo !== false); } catch (e) { /* sin catálogo: ejemplo fijo */ }
   const t0 = tramites.find((t) => t.oficial > 0) || tramites[0] || { id: 'x', nombre: 'Visa de turista (ejemplo)', honorarios: 1500, oficial: 185, moneda: 'USD', incluida: false };
@@ -1332,7 +1333,7 @@ async function vistaPreviaPdf(datosPago, vigenciaDias) {
   const persona = { nombre: 'Cliente de Ejemplo', whatsapp: '5500000000', correo: 'cliente@ejemplo.com' };
   await abrirDialogo(`
     <div class="dialogo-cab"><h2>Vista previa del PDF</h2><p>Cotización de ejemplo con datos ficticios${String(datosPago || '').trim() ? ' y los datos para el pago escritos' : '; sin datos para el pago sale el texto general'}.</p></div>
-    <div class="vista-pdf">${htmlPdf(c, persona, totales(c), datosPago).replace('class="solo-imprimir pdf"', 'class="pdf pdf-en-pantalla"')}</div>
+    <div class="vista-pdf">${htmlPdf(c, persona, totales(c), datosPago, emisor).replace('class="solo-imprimir pdf"', 'class="pdf pdf-en-pantalla"')}</div>
     <div class="dialogo-pie"><button class="boton primario" data-cerrar>Cerrar</button></div>`,
   (dlg) => dlg.classList.add('dialogo-ancho'));
   $('#dialogo').classList.remove('dialogo-ancho');
@@ -1429,7 +1430,7 @@ async function vistaAjustes(_, ajustes) {
 
   $('#a-rol')?.addEventListener('change', async (e) => { await Datos.guardarAjustes({ rol: e.target.value }); toast(`Ahora pruebas como ${e.target.value}`); render(); });
   $('#a-vig').addEventListener('change', async (e) => { await Datos.guardarAjustes({ vigenciaDias: Math.max(1, +e.target.value || 7) }); toast('Vigencia guardada'); });
-  $('#a-vista').addEventListener('click', () => vistaPreviaPdf($('#a-pago').value, +$('#a-vig').value || ajustes.vigenciaDias));
+  $('#a-vista').addEventListener('click', () => vistaPreviaPdf($('#a-pago').value, +$('#a-vig').value || ajustes.vigenciaDias, ajustes.emisorFiscal));
   $('#a-pago').addEventListener('change', async (e) => {
     try { await Datos.guardarAjustes({ datosPago: e.target.value.trim().slice(0, 600) }); toast('Datos para el pago guardados'); }
     catch (err) { toast(err.message, 'error'); }

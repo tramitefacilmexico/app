@@ -433,6 +433,7 @@ tr.guardado td { animation: destello 1.2s ease; }
 .pdf-marca .marca-logo { width: 72px; height: 72px; padding: 0; object-fit: contain; }
 .pdf-marca b { font-size: 18px; color: var(--m); display: block; letter-spacing: -.01em; }
 .pdf-marca span { color: #5b6678; font-size: 11px; }
+.pdf-emisor { margin: -6px 0 14px; font-size: 10.5px; color: #4a5568; }
 .pdf-folio { text-align: right; }
 .pdf-folio small { display: block; text-transform: uppercase; letter-spacing: .14em; font-size: 10px; color: var(--a); font-weight: 700; }
 .pdf-folio b { display: block; font-size: 20px; color: var(--m); }
