@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-106';
+const VERSION_APP = 'tfms-app-107';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -917,7 +917,7 @@ function htmlPdf(c, persona, t, datosPago, emisor) { // emisor: datos fiscales (
         <div class="pdf-marca"><img class="marca-logo" src="logo.png" alt=""><div><b>Trámite Fácil México</b><span>Tu trámite migratorio en manos expertas</span></div></div>
         <div class="pdf-folio"><small>Cotización</small><b>${h(c.folio)}</b></div>
       </div>
-      ${emisor && emisor.rfc ? `<p class="pdf-emisor"><b>Emisor: ${h(emisor.nombre)}</b> · RFC ${h(emisor.rfc)} · C.P. ${h(emisor.cp)}<br>Régimen fiscal: ${h(emisor.regimen)}</p>` : ''}
+      ${c.iva && emisor && emisor.rfc ? `<p class="pdf-emisor"><b>Emisor: ${h(emisor.nombre)}</b> · RFC ${h(emisor.rfc)} · C.P. ${h(emisor.cp)}<br>Régimen fiscal: ${h(emisor.regimen)}</p>` : ''}
       <div class="pdf-datos">
         <div class="pdf-dato"><small>Para</small><b>${h(persona?.nombre || '—')}</b>${[persona?.whatsapp, persona?.correo].filter(Boolean).map((x) => `<span>${h(x)}</span>`).join('')}</div>
         <div class="pdf-dato"><small>Fecha</small><b>${fechaLarga(c.fecha)}</b></div>
@@ -940,11 +940,11 @@ function htmlPdf(c, persona, t, datosPago, emisor) { // emisor: datos fiscales (
           ${Object.entries(t.oficiales).map(([m, v]) => `<div class="oficial"><span>Pago oficial aparte (${m})</span><span>${dinero(v, m)}</span></div>`).join('')}
         </div>
       </div>
-      <div class="pdf-factura">
+      ${c.iva ? `<div class="pdf-factura">
         <h3>¿Necesitas factura (CFDI 4.0)?</h3>
         <p>Envíanos tu Constancia de Situación Fiscal o estos datos: RFC, nombre o razón social, código postal del domicilio fiscal, régimen fiscal, uso del CFDI y correo para recibirla.</p>
-        <p>Moneda: MXN · Forma de pago: transferencia electrónica de fondos · Método de pago: pago en una sola exhibición (PUE).</p>
-      </div>
+        <p>Moneda: MXN · Forma de pago: transferencia electrónica de fondos · Método de pago: pago en una sola exhibición (PUE) o pago en parcialidades o diferido (PPD).</p>
+      </div>` : ''}
       <ul class="pdf-condiciones">
         ${c.conNota && String(c.notaPdf || '').trim() ? `<li style="white-space:pre-line">${h(String(c.notaPdf).trim())}</li>` : ''}
         <li>Los pagos oficiales se hacen directo a la autoridad correspondiente y no forman parte de nuestros honorarios.</li>
@@ -952,7 +952,7 @@ function htmlPdf(c, persona, t, datosPago, emisor) { // emisor: datos fiscales (
         <li>Precios en pesos mexicanos, válidos hasta el ${vence}.${c.iva ? '' : ' No incluyen IVA; si requieres factura se agrega el 16%.'}</li>
         <li>Esta cotización no es un comprobante fiscal.</li>
       </ul>
-      <div class="pdf-pie"><b>Trámite Fácil México</b><span>WhatsApp +52 56 6192 6021</span><span>roxana.delgado@tramitefacilmexico.com</span></div>
+      <div class="pdf-pie"><b>Trámite Fácil México</b><span>WhatsApp +52 56 6192 6021</span><span>facturacion@tramitefacilmexico.com</span></div>
       ${Datos.modo === 'local' ? '<p class="pdf-prueba">Documento de prueba con datos ficticios.</p>' : ''}
     </div>`;
   }
