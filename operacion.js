@@ -315,6 +315,29 @@ async function vistaLinks(_, ajustes) {
       mostrarMensajes(`Grupo ${r.codigo} (${r.total} personas)`, [...(r.grupo ? [{ nombre: 'Mensaje del grupo', msg: r.grupo.msg }] : []), ...r.personas]);
     } catch (e) { errorOp(e); await cargar(); }
   };
+  // ---------- Contacto del grupo (encabezado) ----------
+  const integrantes = (cod) => links.filter((l) => l.grupo === cod);
+  /** «Contacto: Nombre · teléfono» (toca el teléfono para WhatsApp) o el botón para ponerlo. */
+  const contactoCab = (cod) => {
+    const cs = [...new Map(integrantes(cod).map((l) => contactoDe(l.nombre)).filter(Boolean).map((c) => [claveContacto(c.contacto) + c.whatsapp, c])).values()];
+    if (!cs.length) return `<button type="button" class="boton chico fantasma" data-pon-contacto="${h(cod)}">${ic('mas')} Poner contacto</button>`;
+    return `<span class="lk-contacto">Contacto: ${cs.map((c) => `<b>${h(c.contacto)}</b>${c.whatsapp ? ` <a target="_blank" rel="noopener" href="${linkWhatsApp(c.whatsapp)}">${h(c.whatsapp)}</a>` : ''}`).join(' / ')}</span>`;
+  };
+  const ponContacto = async (cod) => {
+    const sel = integrantes(cod);
+    let campo = null;
+    const ct = await abrirDialogo(`
+      <form id="dlg-c"><div class="dialogo-cab"><h2>Contacto del grupo ${h(cod)}</h2><p>Queda para las ${sel.length} personas.</p></div>
+      <div class="dialogo-cuerpo" style="padding:0 1.2rem" data-contacto></div>
+      <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Guardar</button></div></form>`,
+    (d, cerrar) => { campo = campoContactoGrupo($('[data-contacto]', d), () => sel.map((l) => l.nombre)); $('#dlg-c', d).addEventListener('submit', (e) => { e.preventDefault(); const v = campo.valor(); if (v) cerrar(v); }); });
+    if (!ct) return;
+    try {
+      for (const l of sel) if (claveContacto(l.nombre) !== claveContacto(ct.nombre)) await Datos.contactoGuardar({ solicitante: l.nombre, contacto: ct.nombre, whatsapp: ct.whatsapp });
+      toast('Contacto guardado');
+    } catch (e) { errorOp(e); }
+    await cargaContactos(); pinta();
+  };
   // ---------- Acciones para las personas marcadas ----------
   const elegidos = () => links.filter((l) => marcados.has(l.token));
   const ACC_LINK = {
@@ -418,7 +441,7 @@ async function vistaLinks(_, ajustes) {
     // las personas de un mismo grupo van juntas en un marco, con el link del grupo arriba
     const bloques = []; lista.forEach((l, i) => { const ult = bloques[bloques.length - 1]; if (l.grupo && ult && claveGrupoLink(ult.items[0][0]) === claveGrupoLink(l)) ult.items.push([l, i]); else bloques.push({ grupo: l.grupo, items: [[l, i]] }); });
     const html = bloques.map((b) => b.grupo && b.items.length > 1
-      ? `<div class="lk-grupo"><div class="lk-grupo-cab"><span>${chipGrupo(b.grupo)} <small>${b.items.length} personas · ${h([...new Set(b.items.map(([x]) => x.pais))].join(' / '))}</small></span><span class="acciones">${b.items[0][0].estado !== 'Cancelado' ? `<button class="boton chico" data-suma="${b.items[0][1]}">${ic('mas')} Agregar personas</button>` : ''}${b.items[0][0].gl ? `<button class="boton chico primario" data-grupo="${b.items[0][1]}">${ic('personas')} Copiar link del grupo</button>` : ''}</span></div>${b.items.map(([l, i]) => fila(l, i, true)).join('')}</div>`
+      ? `<div class="lk-grupo"><div class="lk-grupo-cab"><span>${chipGrupo(b.grupo)} <small>${b.items.length} personas · ${h([...new Set(b.items.map(([x]) => x.pais))].join(' / '))}</small> ${contactoCab(b.grupo)}</span><span class="acciones">${b.items[0][0].estado !== 'Cancelado' ? `<button class="boton chico" data-suma="${b.items[0][1]}">${ic('mas')} Agregar personas</button>` : ''}${b.items[0][0].gl ? `<button class="boton chico primario" data-grupo="${b.items[0][1]}">${ic('personas')} Copiar link del grupo</button>` : ''}</span></div>${b.items.map(([l, i]) => fila(l, i, true)).join('')}</div>`
       : b.items.map(([l, i]) => fila(l, i, false)).join('')).join('');
     $('#lista-links').innerHTML = `<div class="acciones" style="margin-bottom:.6rem">${admin ? `<button class="boton chico" id="juntar" disabled>${ic('personas')} Juntar en un grupo <small id="n-marcados"></small></button>` : ''}<details class="menu-mas lk-menu lk-masivo" id="masivo" hidden><summary class="boton chico">Acciones ▾</summary><div class="menu-mas-lista" id="masivo-lista"></div></details><span class="tenue chico">${admin ? 'Marca personas para juntarlas o hacer algo con todas.' : 'Marca personas para hacer algo con todas.'}</span></div>` +
       (lista.length ? `<div class="lk-lista">${html}</div>${paginas > 1 ? `<div class="acciones" style="padding:.8rem;justify-content:center"><button class="boton chico" id="l-ant" ${uiOp.linkPagina <= 1 ? 'disabled' : ''}>Anterior</button><span class="tenue chico">Página ${uiOp.linkPagina} de ${paginas} · ${todas.length} links</span><button class="boton chico" id="l-sig" ${uiOp.linkPagina >= paginas ? 'disabled' : ''}>Siguiente</button></div>` : ''}`
@@ -456,6 +479,7 @@ async function vistaLinks(_, ajustes) {
         mostrarMensajes(`Grupo ${r.codigo} (${r.total} personas)`, [{ nombre: 'Mensaje del grupo', msg: r.msg || r.link }]);
       } catch (err) { errorOp(err); e.target.disabled = false; }
     });
+    $$('#lista-links [data-pon-contacto]').forEach((b) => b.addEventListener('click', () => ponContacto(b.dataset.ponContacto)));
     $$('#lista-links [data-suma]').forEach((b) => b.addEventListener('click', () => agregarAlGrupo([lista[b.dataset.suma]])));
     $$('#lista-links [data-mas]').forEach((b) => b.addEventListener('click', () => masAcciones(lista[b.dataset.mas])));
     $$('#lista-links [data-copiar]').forEach((b) => b.addEventListener('click', () => copiarTexto(lista[b.dataset.copiar].link, 'Link copiado')));
@@ -470,7 +494,7 @@ async function vistaLinks(_, ajustes) {
     }));
   };
   $('#l-exporta')?.addEventListener('click', (e) => { e.preventDefault(); descargarCSV('Links creados', [['Nombre', 'Trámite', 'Estado', 'Vence', 'Grupo', 'Link'], ...links.map((x) => [x.nombre, x.pais, x.estado, x.vence, x.grupo, x.link])]); });
-  const cargar = async () => { try { await leerOp('opEnlaces', [], (d) => { links = d; links.forEach((l, n) => { l._n = n; }); pinta(); }); } catch (e) { $('#lista-links').innerHTML = `<div class="vacio">${h(e.message)}</div>`; } };
+  const cargar = async () => { try { await cargaContactos(); await leerOp('opEnlaces', [], (d) => { links = d; links.forEach((l, n) => { l._n = n; }); pinta(); }); } catch (e) { $('#lista-links').innerHTML = `<div class="vacio">${h(e.message)}</div>`; } };
   $('#l-buscar').addEventListener('input', (e) => { uiOp.linkTexto = e.target.value; uiOp.linkPagina = 1; pinta(); });
   $('#l-orden').addEventListener('change', (e) => { uiOp.linkOrden = e.target.value; uiOp.linkPagina = 1; pinta(); });
   cargar();

@@ -793,6 +793,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--verde-osc); box-
 .lk-grupo { border: 1px solid var(--linea-2); border-radius: calc(var(--radio) + 2px); background: var(--superficie-2); padding: .5rem; display: flex; flex-direction: column; gap: .4rem; }
 .lk-grupo-cab { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .15rem .4rem .1rem; flex-wrap: wrap; }
 .lk-grupo-cab small { color: var(--tenue); }
+.lk-contacto { font-size: .85rem; margin-left: .5rem; overflow-wrap: anywhere; }
 @media (max-width: 900px) { .lk-pagina { grid-template-columns: minmax(0, 1fr); } .lk-crear { position: static; } }
 @media (max-width: 600px) { .lk-fila { grid-template-columns: 12px minmax(0, 1fr); } .lk-acc { grid-column: 2; } }
 .lk-det > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
