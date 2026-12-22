@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-88';
+const VERSION_APP = 'tfms-app-89';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -301,7 +301,7 @@ async function pintarMarco(seccion, ajustes) {
     $('#salir').addEventListener('click', async () => { await Datos.salir(); toast('Sesión cerrada'); render(); });
   }
 }
-// Roles iguales a Operación. Rox (Roxana) e Iván pueden todo; Lisette y Amelia no cambian precios, descuentos ni pasos, ni borran.
+// Roles iguales a Operación. Rox (Roxana) e Iván pueden todo; Lisette y Amelia sí ponen descuentos, pero no cambian precios ni pasos, ni borran.
 const ROLES_TFM = ['Rox', 'Lisette', 'Amelia', 'Iván'];
 const NOMBRE_ROL = { Rox: 'Roxana', Lisette: 'Alex', Amelia: 'Amelia', 'Iván': 'Iván' };
 const esAdmin = (rol) => rol === 'Rox' || rol === 'Iván';
@@ -1013,7 +1013,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
             ${pasos(ef)}
             <div class="tarjeta-cuerpo">
               <div class="linea-total"><span>Honorarios</span><b>${dinero(t.honorarios)}</b></div>
-              <div class="linea-total"><span>Descuento</span>${editable && puedePrecios ? `<span class="moneda-input"><input type="number" min="0" id="c-desc" value="${c.descuento || 0}"></span>` : `<b>−${dinero(c.descuento || 0)}</b>`}</div>
+              <div class="linea-total"><span>Descuento</span>${editable ? `<span class="moneda-input"><input type="number" min="0" id="c-desc" value="${c.descuento || 0}"></span>` : `<b>−${dinero(c.descuento || 0)}</b>`}</div>
               <label class="extra-op ${c.iva ? 'activo' : ''}" style="align-self:flex-start;margin:.3rem 0"><input type="checkbox" id="c-iva" ${c.iva ? 'checked' : ''} ${dis}> Agregar IVA (16%)</label>
               ${c.iva ? `<div class="linea-total"><span>Subtotal</span><b>${dinero(t.subtotal)}</b></div><div class="linea-total"><span>IVA (16%)</span><b>${dinero(t.iva)}</b></div>` : ''}
               <div class="linea-total grande"><span>Total${c.iva ? ' (con IVA)' : ''}</span><b>${dinero(t.total)}</b></div>
@@ -1022,7 +1022,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
                 ${t.porConfirmar ? '<span class="chico">Hay una tarifa oficial por confirmar.</span>' : ''}</div>` : ''}
               <div class="pila" style="gap:.5rem;margin-top:.5rem">${botonesEstado(ef)}</div>
               ${ef === 'Pagada' ? `<div class="nota-etapa">${ic('info')}<span>Pagada${c.pagadaEl ? ` el ${fechaLarga(c.pagadaEl)}` : ''}. ${casosDeCot.length ? `Casos: ${casosDeCot.map((k) => `<a href="#caso/${k.id}">${h(k.id)}</a>`).join(', ')}` : 'Sin casos (el trámite no tiene pasos activos).'}</span></div>` : ''}
-              ${!puedePrecios && editable ? `<p class="tenue chico">${ic('candado')} Con el rol Equipo no se cambian honorarios ni descuentos.</p>` : ''}
+              ${!puedePrecios && editable ? `<p class="tenue chico">${ic('candado')} Con el rol Equipo no se cambian honorarios.</p>` : ''}
               <p class="tenue chico" style="margin:0">Los precios se guardan como estaban el día de la cotización.</p>
             </div>
           </section>
@@ -1255,7 +1255,7 @@ async function vistaAjustes(_, ajustes) {
         <label class="campo"><span>Vigencia (días)</span><input id="a-vig" type="number" min="1" value="${ajustes.vigenciaDias}" ${admin ? '' : 'disabled'}></label>
         <label class="campo ancho"><span>Datos para el pago (salen en el PDF de cada cotización)</span><textarea id="a-pago" rows="5" maxlength="600" placeholder="Banco, titular, CLABE y concepto" ${admin ? '' : 'disabled'}>${h(ajustes.datosPago || '')}</textarea></label>
         <div class="ancho acciones"><button type="button" id="a-vista" class="boton">${ic('imprimir')} Vista previa del PDF</button></div>
-        <p class="ancho tenue chico" style="margin:0">Rox (Roxana) e Iván pueden todo. Lisette y Amelia no cambian precios ni descuentos, ni borran prospectos.</p>
+        <p class="ancho tenue chico" style="margin:0">Rox (Roxana) e Iván pueden todo. Lisette y Amelia ponen descuentos, pero no cambian precios ni borran prospectos.</p>
       </div>
     </section>`;
 
