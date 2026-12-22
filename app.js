@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-107';
+const VERSION_APP = 'tfms-app-108';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -139,16 +139,17 @@ function pedirTexto({ titulo, etiqueta: et, boton = 'Guardar' }) {
     </form>`,
   (d, cerrar) => { const i = $('#dlg-txt', d); i.focus(); $('form', d).addEventListener('submit', (e) => { e.preventDefault(); if (i.value.trim()) cerrar(i.value.trim()); }); });
 }
-function elegirTramite(tramites) {
+function elegirTramite(tramites, conNuevo) {
   return abrirDialogo(`
     <div class="dialogo-cab"><h2>Agregar trámite</h2><p>Escribe para filtrar; Enter agrega el primero.</p></div>
     <div class="dialogo-cuerpo">
       <div class="campo-busqueda" style="max-width:none">${ic('buscar')}<input id="dlg-buscar" placeholder="Visa, pasaporte, ETA…" autocomplete="off"></div>
       <ul class="selector-lista" id="dlg-lista"></ul>
     </div>
-    <div class="dialogo-pie"><button class="boton fantasma" data-cerrar>Cerrar</button></div>`,
+    <div class="dialogo-pie">${conNuevo ? `<button type="button" class="boton" id="dlg-nuevo" style="margin-right:auto">${ic('mas')} Crear uno nuevo</button>` : ''}<button class="boton fantasma" data-cerrar>Cerrar</button></div>`,
   (d, cerrar) => {
     const input = $('#dlg-buscar', d); const lista = $('#dlg-lista', d); let vis = []; let sel = 0;
+    $('#dlg-nuevo', d)?.addEventListener('click', () => cerrar({ crearNuevo: true, nombre: input.value.trim() }));
     const pinta = () => {
       const q = consultaBusca(input.value);
       vis = tramites.filter((t) => coincide(t.nombre, q));
@@ -163,6 +164,29 @@ function elegirTramite(tramites) {
     });
     lista.addEventListener('click', (e) => { const li = e.target.closest('li[data-i]'); if (li) cerrar(vis[+li.dataset.i]); });
     pinta(); input.focus();
+  });
+}
+
+/** Trámite o producto que solo existe en esta cotización: no entra al catálogo de Precios. */
+function pedirRenglonLibre(nombre) {
+  return abrirDialogo(`
+    <form class="dialogo-forma" method="dialog">
+      <div class="dialogo-cab"><h2>Trámite o producto nuevo</h2><p>Solo para esta cotización; no se agrega a Precios.</p></div>
+      <div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.5rem">
+        <label class="campo"><span>Nombre</span><input id="rl-nom" required maxlength="120" autocomplete="off" value="${h(nombre || '')}"></label>
+        <label class="campo"><span>Precio (MXN)</span><input id="rl-precio" type="number" required min="0" step="any" inputmode="decimal"></label>
+        <label class="campo"><span>Tipo (para la factura)</span><select id="rl-unidad"><option value="Servicio (E48)">Servicio</option><option value="Pieza (H87)">Producto (pieza)</option></select></label>
+      </div>
+      <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Agregar</button></div>
+    </form>`,
+  (d, cerrar) => {
+    d.onclick = null; // un toque fuera no debe perder lo escrito
+    $('#rl-nom', d).focus();
+    $('form', d).addEventListener('submit', (e) => {
+      e.preventDefault();
+      const n = $('#rl-nom', d).value.trim(), precio = Math.max(0, +$('#rl-precio', d).value || 0);
+      if (n) cerrar({ tramiteId: 'libre-' + Date.now(), libre: true, unidad: $('#rl-unidad', d).value, nombre: n, personas: 1, honorarios: precio, oficial: 0, moneda: 'MXN', incluida: false, nota: '', extras: [] });
+    });
   });
 }
 
@@ -206,7 +230,7 @@ function totales(c) {
   let honorarios = 0; const oficiales = {}; let porConfirmar = false;
   for (const r of c.renglones) {
     honorarios += subtotalRenglon(r);
-    if (!r.incluida) {
+    if (!r.incluida && !r.libre) {
       if (r.oficial > 0) oficiales[r.moneda] = (oficiales[r.moneda] || 0) + r.oficial * r.personas;
       else porConfirmar = true;
     }
@@ -225,7 +249,7 @@ function mensajeWhatsApp(c, persona) {
   const ct = persona && contactoDe(persona.nombre);
   const l = [ct ? `Hola ${String(ct.contacto).split(' ')[0]}, te compartimos la cotización de ${nombre} de Trámite Fácil México.` : `Hola ${nombre}, te compartimos tu cotización de Trámite Fácil México.`, `Folio: ${c.folio}`, ''];
   for (const r of c.renglones) {
-    l.push(`• ${r.nombre} × ${r.personas} ${r.personas === 1 ? 'persona' : 'personas'}: ${dinero(r.honorarios * r.personas)}`);
+    l.push(`• ${r.nombre} × ${r.personas}${r.libre ? '' : r.personas === 1 ? ' persona' : ' personas'}: ${dinero(r.honorarios * r.personas)}`);
     for (const e of r.extras) l.push(`   + ${e.nombre}${e.cantidad > 1 ? ` (${e.cantidad})` : ''}: ${dinero(e.monto * e.cantidad * r.personas)}`);
   }
   if (t.envio) l.push(`• Gastos de envío: ${dinero(t.envio)}`);
@@ -901,11 +925,12 @@ function conceptosDe(c, t) {
   const l = [];
   for (const r of c.renglones) {
     const personas = `${r.personas} ${r.personas === 1 ? 'persona' : 'personas'}`;
+    if (r.libre) { l.push({ cantidad: r.personas, unidad: r.unidad, descripcion: r.nombre, detalle: '', unitario: r.honorarios }); continue; }
     l.push({ cantidad: r.personas, descripcion: `Servicio de gestoría: ${r.nombre}`, detalle: [`Para ${personas}.`, r.nota, r.incluida ? 'Pago oficial incluido.' : r.oficial ? `Pago oficial aparte: ${dinero(r.oficial, r.moneda)} por persona.` : 'Pago oficial por confirmar.'].filter(Boolean).join(' '), unitario: r.honorarios });
     for (const e of r.extras) l.push({ cantidad: e.cantidad * r.personas, descripcion: `${e.nombre}: ${r.nombre}`, detalle: e.cantidad > 1 ? `${e.cantidad} por persona, ${personas}.` : `Para ${personas}.`, unitario: e.monto });
   }
   if (t.envio) l.push({ cantidad: 1, descripcion: 'Gastos de envío', detalle: 'Envío de documentos.', unitario: t.envio });
-  return l.map((x) => ({ ...x, unidad: 'Servicio (E48)', importe: x.cantidad * x.unitario }));
+  return l.map((x) => ({ ...x, unidad: x.unidad || 'Servicio (E48)', importe: x.cantidad * x.unitario }));
 }
 function htmlPdf(c, persona, t, datosPago, emisor) { // emisor: datos fiscales (ajuste emisorFiscal; no van en el código, el repo de la página es público)
     const pago = String(datosPago || '').trim();
@@ -924,7 +949,7 @@ function htmlPdf(c, persona, t, datosPago, emisor) { // emisor: datos fiscales (
         <div class="pdf-dato"><small>Vigente hasta</small><b>${vence}</b></div>
       </div>
       <table class="pdf-tabla"><thead><tr><th class="num">Cantidad</th><th>Unidad</th><th>Descripción</th><th class="num">Precio unitario</th><th class="num">Importe</th></tr></thead><tbody>
-        ${conceptosDe(c, t).map((x) => `<tr><td class="num">${x.cantidad}</td><td>${x.unidad}</td><td><b>${h(x.descripcion)}</b><small>${h(x.detalle)}</small></td><td class="num">${dinero(x.unitario)}</td><td class="num">${dinero(x.importe)}</td></tr>`).join('')}
+        ${conceptosDe(c, t).map((x) => `<tr><td class="num">${x.cantidad}</td><td>${h(x.unidad)}</td><td><b>${h(x.descripcion)}</b><small>${h(x.detalle)}</small></td><td class="num">${dinero(x.unitario)}</td><td class="num">${dinero(x.importe)}</td></tr>`).join('')}
       </tbody></table>
       <div class="pdf-resumen">
         <div class="pdf-pago">
@@ -1027,8 +1052,8 @@ async function vistaCotizacion(idCrudo, ajustes) {
                 <div class="numero" title="Personas"><button type="button" class="menos" ${dis}>−</button><input type="number" min="1" class="r-personas" value="${r.personas}" ${dis} aria-label="Personas"><button type="button" class="mas" ${dis}>+</button></div>
                 <div class="quitar-celda">${editable ? `<button class="boton icono fantasma quitar" title="Quitar">${ic('x')}</button>` : ''}</div>
                 <div class="renglon-detalle">
-                  <span class="campo-mini">Honorarios c/u ${editable && puedePrecios ? `<span class="moneda-input"><input type="number" min="0" class="r-hon" value="${r.honorarios}"></span>` : `<b>${dinero(r.honorarios)}</b>`}</span>
-                  <span>Oficial: ${r.incluida ? '<b>incluido</b>' : r.oficial ? `<b>${dinero(r.oficial, r.moneda)}</b> c/u aparte` : '<b>por confirmar</b>'}</span>
+                  <span class="campo-mini">${r.libre ? 'Precio c/u' : 'Honorarios c/u'} ${editable && puedePrecios ? `<span class="moneda-input"><input type="number" min="0" class="r-hon" value="${r.honorarios}"></span>` : `<b>${dinero(r.honorarios)}</b>`}</span>
+                  <span>${r.libre ? 'Solo en esta cotización' : `Oficial: ${r.incluida ? '<b>incluido</b>' : r.oficial ? `<b>${dinero(r.oficial, r.moneda)}</b> c/u aparte` : '<b>por confirmar</b>'}`}</span>
                   ${disp.map((e) => { const sel = r.extras.find((x) => x.id === e.id);
                     return `<label class="extra-op ${sel ? 'activo' : ''}"><input type="checkbox" class="r-extra" data-extra="${e.id}" ${sel ? 'checked' : ''} ${dis}> ${h(e.nombre)} · ${dinero(e.monto)}${e.porDia ? '/día' : ''}
                       ${e.porDia && sel ? `<input type="number" min="1" class="r-dias" data-extra="${e.id}" value="${sel.cantidad}" ${dis}> días` : ''}</label>`; }).join('')}
@@ -1216,8 +1241,9 @@ async function vistaCotizacion(idCrudo, ajustes) {
     ['#c-fecha', '#c-vig', '#c-desc', '#c-iva', '#c-con-nota', '#c-con-envio', '#c-envio'].forEach((s) => $(s)?.addEventListener('change', () => { leerCampos(); pinta(); }));
     $('#agregar')?.addEventListener('click', async () => {
       leerCampos();
-      const tt = await elegirTramite(tramites.filter((x) => x.activo));
-      if (tt) { c.renglones.push(renglonDesdeTramite(tt)); pinta(); toast(`${tt.nombre} agregado`); }
+      const tt = await elegirTramite(tramites.filter((x) => x.activo), puedePrecios);
+      const r = tt && (tt.crearNuevo ? await pedirRenglonLibre(tt.nombre) : renglonDesdeTramite(tt));
+      if (r) { c.renglones.push(r); pinta(); toast(`${r.nombre} agregado`); }
     });
     $$('.renglon[data-i]').forEach((el) => {
       const r = c.renglones[+el.dataset.i];
