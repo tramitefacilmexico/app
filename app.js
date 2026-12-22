@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-98';
+const VERSION_APP = 'tfms-app-99';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -934,6 +934,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
   const editable = c.estado === 'Borrador';
   const dis = editable ? '' : 'disabled';
   let plantillas = ajustes.notaPlantillas || [];
+  let deAdmin = [], pnQ = ''; // las de Administración → Plantillas
 
   const pasos = (ef) => {
     const orden = ['Borrador', 'Enviada', 'Aceptada', 'Por verificar', 'Pagada'];
@@ -1030,9 +1031,14 @@ async function vistaCotizacion(idCrudo, ajustes) {
           </section>
           ${editable || puedePrecios ? `<section class="tarjeta">
             <div class="tarjeta-cab"><h2>Plantillas de nota</h2>${puedePrecios ? `<button type="button" class="boton chico fantasma" id="pn-nueva">${ic('mas')} Nueva</button>` : ''}</div>
-            <div class="tarjeta-cuerpo pila" style="gap:.4rem;max-height:40vh;overflow:auto">
+            <div class="tarjeta-cuerpo pila" style="gap:.4rem">
               ${plantillas.map((p, i) => `<div style="display:flex;gap:.4rem;align-items:center"><button type="button" class="boton pn-usar" data-i="${i}" title="${h(p.texto)}" style="flex:1;min-width:0;justify-content:flex-start;text-align:left;white-space:normal" ${dis}>${h(p.nombre)}</button>${puedePrecios ? `<button type="button" class="boton chico fantasma pn-editar" data-i="${i}" aria-label="Editar la plantilla ${h(p.nombre)}">Editar</button>` : ''}</div>`).join('') || `<p class="tenue chico" style="margin:0">${puedePrecios ? 'Todavía no hay plantillas. Con «Nueva» guardas una.' : 'Todavía no hay plantillas.'}</p>`}
               ${plantillas.length && editable ? '<p class="tenue chico" style="margin:0">Toca una para ponerla en la nota para el cliente.</p>' : ''}
+              <div id="pn-adm" class="pila" style="gap:.4rem" hidden>
+                <div style="display:flex;justify-content:space-between;gap:.5rem;align-items:baseline;margin-top:.4rem"><b class="chico">De Administración</b>${puedePrecios ? '<a class="chico" href="#administracion/plantillas">Editar allá</a>' : ''}</div>
+                <input type="search" id="pn-q" placeholder="Buscar plantilla" aria-label="Buscar en las plantillas de Administración" value="${h(pnQ)}">
+                <div id="pn-adm-lista" class="pila" style="gap:.4rem;max-height:30vh;overflow:auto"></div>
+              </div>
             </div></section>` : ''}
           ${c.id ? `<section class="tarjeta">
             <div class="tarjeta-cab"><h2>Mensaje de WhatsApp</h2><span class="sub">Vista previa</span></div>
@@ -1050,6 +1056,15 @@ async function vistaCotizacion(idCrudo, ajustes) {
     ${c.id ? pdf(c, persona, t) : ''}`;
     conectar();
   };
+
+  // Lista de las plantillas de Administración: se repinta sola (al buscar o al llegar del servidor) sin tocar el resto de la pantalla.
+  function pintaDeAdmin() {
+    const caja = $('#pn-adm'); if (!caja || !deAdmin.length) return;
+    caja.hidden = false;
+    const q = consultaBusca(pnQ), lista = $('#pn-adm-lista');
+    lista.innerHTML = deAdmin.map((p, i) => (coincide(`${p.nombre} ${p.texto}`, q) ? `<button type="button" class="boton" data-i="${i}" title="${h(p.texto)}" style="flex:none;justify-content:flex-start;text-align:left;white-space:normal" ${dis}>${h(p.nombre)}</button>` : '')).join('') || '<p class="tenue chico" style="margin:0">Sin resultados.</p>';
+    lista.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => usarPlantilla(deAdmin[b.dataset.i])));
+  }
 
   // Alta, cambio y baja de plantillas de la nota (solo Roxana e Iván). Una nueva arranca con lo que ya esté escrito en la nota.
   async function editarPlantilla(p) {
@@ -1084,7 +1099,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
   async function usarPlantilla(p) {
     leerCampos();
     const ya = c.conNota ? String(c.notaPdf || '').trim() : '';
-    if (ya && ya !== p.texto && !plantillas.some((x) => x.texto === ya) && !(await confirmarLista({ titulo: 'Cambiar la nota', nota: `Lo que está escrito se cambia por la plantilla «${p.nombre}».`, boton: 'Cambiar' }))) return;
+    if (ya && ya !== p.texto && ![...plantillas, ...deAdmin].some((x) => x.texto === ya) && !(await confirmarLista({ titulo: 'Cambiar la nota', nota: `Lo que está escrito se cambia por la plantilla «${p.nombre}».`, boton: 'Cambiar' }))) return;
     c.conNota = true; c.notaPdf = p.texto; pinta();
     $('#c-nota-pdf')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
@@ -1129,6 +1144,8 @@ async function vistaCotizacion(idCrudo, ajustes) {
   function conectar() {
     $('#pn-nueva')?.addEventListener('click', () => editarPlantilla(null));
     document.querySelectorAll('.pn-editar').forEach((b) => b.addEventListener('click', () => editarPlantilla(plantillas[b.dataset.i])));
+    $('#pn-q')?.addEventListener('input', (e) => { pnQ = e.target.value; pintaDeAdmin(); });
+    pintaDeAdmin();
     document.querySelectorAll('.pn-usar').forEach((b) => b.addEventListener('click', () => usarPlantilla(plantillas[b.dataset.i])));
     $('#imprimir')?.addEventListener('click', () => {
       // El título es el nombre del archivo PDF que propone el navegador.
@@ -1199,6 +1216,8 @@ async function vistaCotizacion(idCrudo, ajustes) {
     });
   }
   pinta();
+  // Las de Administración llegan después; si el servidor no responde, el resto de la pantalla sigue igual.
+  if (Datos.modo !== 'local' && (editable || puedePrecios)) leerOp('opPlantillasNota', [], (r) => { deAdmin = r.plantillas || []; pintaDeAdmin(); }).catch(() => { /* sin ellas */ });
 }
 
 // ---------- Precios ----------

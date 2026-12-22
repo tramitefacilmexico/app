@@ -155,14 +155,14 @@ const DatosGoogle = (() => {
   const enVuelo = new Map(); // la misma lectura pedida dos veces a la vez viaja una sola vez
   // Funciones de Operación que solo leen (se pueden guardar, repetir y precargar). opPaginaVieja y opResumenAnio solo leen sin su último dato.
   const LECTURAS_OP = ['opLogin', 'opEnlaces', 'opTramites', 'opSeguimiento', 'opPorRevisar', 'opCarpetasPendientes', 'opAusencias', 'opCorte', 'opCorteOtros', 'opResumen',
-    'opTarifas', 'opActividad', 'opMensajes', 'opPlantillas', 'opClientes', 'opBorrados'];
+    'opTarifas', 'opActividad', 'opMensajes', 'opPlantillas', 'opPlantillasNota', 'opClientes', 'opBorrados'];
   // Ni se guardan ni borran lo guardado: la ficha de una persona (cada apertura queda en la bitácora) y sus partes.
   const NEUTRAS_OP = ['opFicha', 'opPerfil', 'opArchivos', 'opHistorial', 'opVersion'];
   const PANEL_LECTURAS = ['panelCasos', 'panelHistorial'];
   const esLecturaOp = (fn, args) => LECTURAS_OP.includes(fn) || (fn === 'opPaginaVieja' && typeof args[0] !== 'boolean') || (fn === 'opPanel' && PANEL_LECTURAS.includes(args[0]));
   const llaveOp = (fn, args) => fn + JSON.stringify(args);
   // Lecturas que solo cambian con ciertas funciones; todas las demás (casi todo lee la pestaña Trámites o Enlaces) se olvidan tras cualquier cambio.
-  const SOLO_CAMBIAN_CON = { opLogin: ['opCobertura'], opTarifas: [], opMensajes: ['opMensajeGuarda'], opPlantillas: ['opPlantillaGuarda'],
+  const SOLO_CAMBIAN_CON = { opLogin: ['opCobertura'], opTarifas: [], opMensajes: ['opMensajeGuarda'], opPlantillas: ['opPlantillaGuarda'], opPlantillasNota: ['opPlantillaGuarda'],
     opAusencias: ['opCobertura', 'opCorreoAtrasados'], opPaginaVieja: ['opPaginaVieja'] };
   function olvidarAfectadas(fn) {
     const m = copiasOp();
