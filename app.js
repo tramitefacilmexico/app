@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-109';
+const VERSION_APP = 'tfms-app-110';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -139,7 +139,7 @@ function pedirTexto({ titulo, etiqueta: et, boton = 'Guardar' }) {
     </form>`,
   (d, cerrar) => { const i = $('#dlg-txt', d); i.focus(); $('form', d).addEventListener('submit', (e) => { e.preventDefault(); if (i.value.trim()) cerrar(i.value.trim()); }); });
 }
-function elegirTramite(tramites, conNuevo) {
+function elegirTramite(tramites, conNuevo) { // conNuevo: ofrece «Crear uno nuevo»
   return abrirDialogo(`
     <div class="dialogo-cab"><h2>Agregar trámite</h2><p>Escribe para filtrar; Enter agrega el primero.</p></div>
     <div class="dialogo-cuerpo">
@@ -1052,7 +1052,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
                 <div class="numero" title="Personas"><button type="button" class="menos" ${dis}>−</button><input type="number" min="1" class="r-personas" value="${r.personas}" ${dis} aria-label="Personas"><button type="button" class="mas" ${dis}>+</button></div>
                 <div class="quitar-celda">${editable ? `<button class="boton icono fantasma quitar" title="Quitar">${ic('x')}</button>` : ''}</div>
                 <div class="renglon-detalle">
-                  <span class="campo-mini">${r.libre ? 'Precio c/u' : 'Honorarios c/u'} ${editable && puedePrecios ? `<span class="moneda-input"><input type="number" min="0" class="r-hon" value="${r.honorarios}"></span>` : `<b>${dinero(r.honorarios)}</b>`}</span>
+                  <span class="campo-mini">${r.libre ? 'Precio c/u' : 'Honorarios c/u'} ${editable && (puedePrecios || r.libre) ? `<span class="moneda-input"><input type="number" min="0" step="any" class="r-hon" value="${r.honorarios}"></span>` : `<b>${dinero(r.honorarios)}</b>`}</span>
                   <span>${r.libre ? 'Solo en esta cotización' : `Oficial: ${r.incluida ? '<b>incluido</b>' : r.oficial ? `<b>${dinero(r.oficial, r.moneda)}</b> c/u aparte` : '<b>por confirmar</b>'}`}</span>
                   ${disp.map((e) => { const sel = r.extras.find((x) => x.id === e.id);
                     return `<label class="extra-op ${sel ? 'activo' : ''}"><input type="checkbox" class="r-extra" data-extra="${e.id}" ${sel ? 'checked' : ''} ${dis}> ${h(e.nombre)} · ${dinero(e.monto)}${e.porDia ? '/día' : ''}
@@ -1242,7 +1242,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
     $('#c-quita-envio')?.addEventListener('click', () => { leerCampos(); c.conEnvio = false; c.envio = 0; pinta(); });
     $('#agregar')?.addEventListener('click', async () => {
       leerCampos();
-      const tt = await elegirTramite(tramites.filter((x) => x.activo), puedePrecios);
+      const tt = await elegirTramite(tramites.filter((x) => x.activo), true);
       const r = tt && (tt.crearNuevo ? await pedirRenglonLibre(tt.nombre) : renglonDesdeTramite(tt));
       if (r) { c.renglones.push(r); pinta(); toast(`${r.nombre} agregado`); }
     });
