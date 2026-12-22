@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-91';
+const VERSION_APP = 'tfms-app-92';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -301,7 +301,7 @@ async function pintarMarco(seccion, ajustes) {
     $('#salir').addEventListener('click', async () => { await Datos.salir(); toast('Sesión cerrada'); render(); });
   }
 }
-// Roles iguales a Operación. Rox (Roxana) e Iván pueden todo; Lisette y Amelia sí ponen descuentos, pero no cambian precios ni pasos, ni borran.
+// Roles iguales a Operación. Rox (Roxana) e Iván pueden todo; Lisette y Amelia sí ponen descuentos y borran personas desde Links, pero no cambian precios ni pasos.
 const ROLES_TFM = ['Rox', 'Lisette', 'Amelia', 'Iván'];
 const NOMBRE_ROL = { Rox: 'Roxana', Lisette: 'Alex', Amelia: 'Amelia', 'Iván': 'Iván' };
 const esAdmin = (rol) => rol === 'Rox' || rol === 'Iván';
