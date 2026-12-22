@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-102';
+const VERSION_APP = 'tfms-app-103';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -228,8 +228,8 @@ function mensajeWhatsApp(c, persona) {
     l.push(`• ${r.nombre} × ${r.personas} ${r.personas === 1 ? 'persona' : 'personas'}: ${dinero(r.honorarios * r.personas)}`);
     for (const e of r.extras) l.push(`   + ${e.nombre}${e.cantidad > 1 ? ` (${e.cantidad})` : ''}: ${dinero(e.monto * e.cantidad * r.personas)}`);
   }
+  if (t.envio) l.push(`• Gastos de envío: ${dinero(t.envio)}`);
   if (c.descuento) l.push(`Descuento: −${dinero(c.descuento)}`);
-  if (t.envio) l.push(`Gastos de envío: ${dinero(t.envio)}`);
   const rotulo = t.envio ? 'Total' : 'Total de honorarios';
   if (c.iva) l.push('', `Subtotal: ${dinero(t.subtotal)}`, `IVA (16%): ${dinero(t.iva)}`, `${rotulo} (IVA incluido): ${dinero(t.total)}`);
   else l.push('', `${rotulo}: ${dinero(t.total)}`);
@@ -896,6 +896,7 @@ function htmlPdf(c, persona, t, datosPago) {
         ${c.renglones.map((r) => `<tr><td><b>${h(r.nombre)}</b>${r.extras.map((e) => `<small>+ ${h(e.nombre)}${e.cantidad > 1 ? ` (${e.cantidad})` : ''}: ${dinero(e.monto * e.cantidad)} c/u</small>`).join('')}</td>
           <td class="num">${r.personas}</td><td class="num">${dinero(r.honorarios)}</td>
           <td>${r.incluida ? 'Incluido' : r.oficial ? `${dinero(r.oficial, r.moneda)} c/u, aparte` : 'Por confirmar'}</td><td class="num">${dinero(subtotalRenglon(r))}</td></tr>`).join('')}
+        ${t.envio ? `<tr><td><b>Gastos de envío</b></td><td class="num"></td><td class="num"></td><td></td><td class="num">${dinero(t.envio)}</td></tr>` : ''}
       </tbody></table>
       <div class="pdf-resumen">
         <div class="pdf-pago">
@@ -903,9 +904,8 @@ function htmlPdf(c, persona, t, datosPago) {
           ${pago ? `<p>${t.envio ? 'Honorarios y envío' : 'Honorarios'} por transferencia bancaria:</p><div class="pdf-pago-datos">${h(pago)}</div>` : `<p>${t.envio ? 'Honorarios y envío' : 'Honorarios'} por transferencia bancaria. Te enviamos los datos al confirmar.</p>`}
         </div>
         <div class="pdf-totales">
-          <div><span>Honorarios (${nPers} ${nPers === 1 ? 'persona' : 'personas'})</span><span>${dinero(t.honorarios)}</span></div>
+          <div><span>${t.envio ? 'Honorarios y envío' : 'Honorarios'} (${nPers} ${nPers === 1 ? 'persona' : 'personas'})</span><span>${dinero(t.honorarios + t.envio)}</span></div>
           ${c.descuento ? `<div><span>Descuento</span><span>−${dinero(c.descuento)}</span></div>` : ''}
-          ${t.envio ? `<div><span>Gastos de envío</span><span>${dinero(t.envio)}</span></div>` : ''}
           ${c.iva ? `<div><span>Subtotal</span><span>${dinero(t.subtotal)}</span></div><div><span>IVA (16%)</span><span>${dinero(t.iva)}</span></div>` : ''}
           <div class="grande"><span>${t.envio ? 'Total' : 'Total de honorarios'}${c.iva ? ' (IVA incluido)' : ''}</span><span>${dinero(t.total)}</span></div>
           ${Object.entries(t.oficiales).map(([m, v]) => `<div class="oficial"><span>Pago oficial aparte (${m})</span><span>${dinero(v, m)}</span></div>`).join('')}
@@ -1024,9 +1024,8 @@ async function vistaCotizacion(idCrudo, ajustes) {
           <section class="tarjeta resumen">
             ${pasos(ef)}
             <div class="tarjeta-cuerpo">
-              <div class="linea-total"><span>Honorarios</span><b>${dinero(t.honorarios)}</b></div>
+              <div class="linea-total"><span>${t.envio ? 'Honorarios y envío' : 'Honorarios'}</span><b>${dinero(t.honorarios + t.envio)}</b></div>
               <div class="linea-total"><span>Descuento</span>${editable ? `<span class="moneda-input"><input type="number" min="0" id="c-desc" value="${c.descuento || 0}"></span>` : `<b>−${dinero(c.descuento || 0)}</b>`}</div>
-              ${t.envio ? `<div class="linea-total"><span>Envío</span><b>${dinero(t.envio)}</b></div>` : ''}
               <label class="extra-op ${c.iva ? 'activo' : ''}" style="align-self:flex-start;margin:.3rem 0"><input type="checkbox" id="c-iva" ${c.iva ? 'checked' : ''} ${dis}> Agregar IVA (16%)</label>
               ${c.iva ? `<div class="linea-total"><span>Subtotal</span><b>${dinero(t.subtotal)}</b></div><div class="linea-total"><span>IVA (16%)</span><b>${dinero(t.iva)}</b></div>` : ''}
               <div class="linea-total grande"><span>Total${c.iva ? ' (con IVA)' : ''}</span><b>${dinero(t.total)}</b></div>
