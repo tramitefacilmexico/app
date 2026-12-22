@@ -2047,7 +2047,7 @@ async function vistaFicha(token, ajustes) {
 Object.assign(rutas, { links: vistaLinks, tramites: vistaTramites, seguimiento: vistaSeguimiento, administracion: vistaAdministracion, china: vistaChina, fichas: vistaFichas, ficha: vistaFicha });
 
 // ---------- Correos a clientes (solo Roxana e Iván; salen de su dirección de Proton) ----------
-/** El correo con diseño: logo, mensaje y la firma. La misma función está en la página (vista previa) y en el servidor. */
+/** El correo con diseño: mensaje y firma (el logo ya viene en la firma). La misma función está en la página (vista previa) y en el servidor. */
 function correoHtml_(texto, firma) {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let t = String(texto || '').replace(/\r/g, '');
@@ -2057,10 +2057,8 @@ function correoHtml_(texto, firma) {
     + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7"><tr><td align="center" style="padding:24px 12px">'
     + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#1f2a3a">'
     + '<tr><td style="height:6px;background:#1F3555;font-size:0;line-height:0">&nbsp;</td></tr><tr><td style="height:3px;background:#7EC64E;font-size:0;line-height:0">&nbsp;</td></tr>'
-    + '<tr><td align="center" style="padding:22px 28px 6px"><img src="https://tramitefacilmexico.github.io/app/logo.png" width="130" alt="Trámite Fácil México" style="display:block;border:0;width:130px;height:auto"></td></tr>'
     + '<tr><td style="padding:16px 32px 8px">' + parrafos + '</td></tr>'
     + (firma ? '<tr><td style="padding:4px 32px 22px"><div style="border-top:1px solid #dde3ec;padding-top:14px">' + firma + '</div></td></tr>' : '')
-    + '<tr><td align="center" style="background:#1F3555;padding:14px 20px;font-size:12px;color:#cfd8e6"><a href="https://tramitefacilmexico.net" style="color:#ffffff;text-decoration:none">tramitefacilmexico.net</a></td></tr>'
     + '</table></td></tr></table></body></html>';
 }
 /** Ventana para escribir un correo a una persona, con plantillas. {nombre} en una plantilla se cambia por su primer nombre. */
