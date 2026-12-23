@@ -2258,16 +2258,17 @@ const PLANTILLAS_CITA_ = [
   { nombre: 'Recordatorio de entrevista', asunto: 'Recordatorio: tu entrevista consular es el {fecha}', texto: 'Hola {nombre},\n\nTe recordamos tu entrevista consular.\n\n' + DATOS_CITA_ + '\n\nLleva impreso:\n1.- Formato DS-160\n2.- Correo de la cita\n3.- Pasaporte\n4.- Comprobantes de ingresos y estudios\n\nSi es menor de edad, además:\n1.- Acta de nacimiento del menor\n2.- Visa del padre o tutor' + PIE_CITA_ },
   { nombre: 'Recordatorio de cita', asunto: 'Recordatorio: tu cita es el {fecha}', texto: 'Hola {nombre},\n\nTe recordamos tu cita.\n\n' + DATOS_CITA_ + '\n\nLleva tu pasaporte y tu cita impresa.' + PIE_CITA_ },
 ];
-/** Los recordatorios que tocan hoy en un caso abierto: la cita es de hoy a 3 días y ese aviso aún no se manda. */
-function recordatoriosCita(c) {
+/** Los recordatorios que tocan hoy en un caso abierto: la cita es de hoy a 3 días y ese aviso aún no se manda.
+ *  Con `todas` salen también las citas que faltan más, para ver el correo desde antes (esas no quedan marcadas). */
+function recordatoriosCita(c, todas) {
   if (!c || c.estado !== 'Abierto') return [];
   const f = c.datos || {}, usa = /^visa-usa/.test(c.tramiteId || ''), ya = f.recordCorreo || {};
   const citas = [['bio', f.biometricos, f.horaBio, f.sedeBio, usa ? 'Recordatorio de biométricos' : 'Recordatorio de cita', 'Biométricos']];
   if (c.tramiteId !== 'visa-usa-r') citas.push(['cita', f.cita, f.horaCita, f.sedeCita, usa ? 'Recordatorio de entrevista' : 'Recordatorio de cita', usa ? 'Entrevista' : 'Cita']);
   return citas.map(([tipo, fecha, hora, sede, plantilla, nombre]) => {
     if (!fecha) return null;
-    const dias = difDias(fecha); if (!(dias >= 0 && dias <= 3)) return null;
-    const marca = tipo + '|' + fecha + '|' + (dias <= 1 ? 1 : 3); if (ya[marca]) return null;
+    const dias = difDias(fecha); if (!(dias >= 0 && (todas || dias <= 3))) return null;
+    const marca = tipo + '|' + fecha + '|' + (dias > 3 ? 0 : dias <= 1 ? 1 : 3); if (ya[marca]) return null;
     const larga = new Date(fecha + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const llena = (t) => String(t || '').replace(/^(Hora|Lugar): \{(hora|sede)\}\n?/gm, (m, et, k) => ((k === 'hora' ? hora : sede) ? m : '')).replace(/\{fecha\}/g, larga).replace(/\{hora\}/g, hora || '').replace(/\{sede\}/g, sede || '');
     return { marca, plantilla, nombre, dias, fecha, hora: hora || '', llena };
@@ -2276,15 +2277,15 @@ function recordatoriosCita(c) {
 const cuandoCita_ = (r) => (r.dias === 0 ? 'hoy' : r.dias === 1 ? 'mañana' : 'en ' + r.dias + ' días') + (r.hora ? ' a las ' + r.hora : '');
 /** Tarjeta del caso con el botón para revisar y enviar. */
 function tarjetaRecordatorios(c) {
-  const l = recordatoriosCita(c);
-  return l.length ? `<section class="tarjeta" style="padding:.7rem 1rem;margin-bottom:.7rem">${l.map((r) => `<div style="display:flex;gap:.6rem;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>${ic('correo')} <b>Recordatorio pendiente:</b> ${h(r.nombre.toLowerCase())} ${h(cuandoCita_(r))}</span><button type="button" class="boton chico primario" data-recordar="${h(c.id)}" data-marca="${h(r.marca)}">Revisar y enviar</button></div>`).join('')}</section>` : '';
+  const l = recordatoriosCita(c, true);
+  return l.length ? `<section class="tarjeta" style="padding:.7rem 1rem;margin-bottom:.7rem">${l.map((r) => `<div style="display:flex;gap:.6rem;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>${ic('correo')} <b>${r.dias > 3 ? 'Recordatorio programado' : 'Recordatorio pendiente'}:</b> ${h(r.nombre.toLowerCase())} ${h(cuandoCita_(r))}${r.dias > 3 ? ' <span class="tenue chico">(avisa 3 días antes)</span>' : ''}</span><button type="button" class="boton chico primario" data-recordar="${h(c.id)}" data-marca="${h(r.marca)}">${r.dias > 3 ? 'Ver correo' : 'Revisar y enviar'}</button></div>`).join('')}</section>` : '';
 }
 // Al enviar se vuelve a leer el caso: con datos sin guardar se perderían.
 function casoSinGuardar_() { const si = !!document.querySelector('#guardar-datos:not([disabled])'); if (si) toast('Primero guarda los datos del caso', 'error'); return si; }
 document.addEventListener('click', async (e) => {
   const b = e.target.closest && e.target.closest('[data-recordar]'); if (!b || casoSinGuardar_()) return;
   const c = (await Datos.listar('casos')).find((x) => x.id === b.dataset.recordar);
-  const r = recordatoriosCita(c).find((x) => x.marca === b.dataset.marca);
+  const r = recordatoriosCita(c, true).find((x) => x.marca === b.dataset.marca);
   if (r) abrirCorreo(c.cliente, c.id, r);
 });
 
@@ -2345,7 +2346,7 @@ async function abrirCorreo(nombreCompleto, casoId, previo) {
     $('form', d).addEventListener('submit', async (e) => {
       e.preventDefault();
       const b = $('#co-envia', d); if (b.disabled) return; b.disabled = true;
-      try { const r = await Datos.operacion('opCorreoEnvia', { para: $('#co-para', d).value.trim(), asunto: ponPrecios(asunto.value), texto: ponPrecios(texto.value), casoId: casoId || '', marca: previo ? previo.marca : '' }); toast(r.msg); cerrar(true);
+      try { const r = await Datos.operacion('opCorreoEnvia', { para: $('#co-para', d).value.trim(), asunto: ponPrecios(asunto.value), texto: ponPrecios(texto.value), casoId: casoId || '', marca: previo && !previo.marca.endsWith('|0') ? previo.marca : '' }); toast(r.msg); cerrar(true);
         // El envío anota en la bitácora del caso: se vuelve a leer para no guardar encima de una versión vieja.
         if (casoId) { await Datos.refrescar(); render(); } }
       catch (err) { errorOp(err); b.disabled = false; }
