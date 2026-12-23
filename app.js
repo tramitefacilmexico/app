@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-110';
+const VERSION_APP = 'tfms-app-111';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1149,6 +1149,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
       </form>`,
     (d, cerrar) => {
       d.onclick = null; // un toque fuera no debe perder lo escrito
+      cargaPrecios().then(() => { const s = selectorPrecio($('#pn-texto', d)); if (s) $('#pn-texto', d).closest('label').after(s); });
       const guarda = async (nombre, texto, aviso) => {
         try { plantillas = await Datos.notaPlantilla(nombre, texto, p ? p.nombre : ''); cerrar(true); toast(aviso); leerCampos(); pinta(); } catch (e) { toast(e.message, 'error'); }
       };
@@ -1167,9 +1168,11 @@ async function vistaCotizacion(idCrudo, ajustes) {
   // Pone la plantilla en la nota; si hay un texto escrito a mano (que no sea otra plantilla), pregunta antes de cambiarlo.
   async function usarPlantilla(p) {
     leerCampos();
+    await cargaPrecios();
+    const texto = ponPrecios(p.texto);
     const ya = c.conNota ? String(c.notaPdf || '').trim() : '';
-    if (ya && ya !== p.texto && ![...plantillas, ...deAdmin].some((x) => x.texto === ya) && !(await confirmarLista({ titulo: 'Cambiar la nota', nota: `Lo que está escrito se cambia por la plantilla «${p.nombre}».`, boton: 'Cambiar' }))) return;
-    c.conNota = true; c.notaPdf = p.texto; pinta();
+    if (ya && ya !== texto && ![...plantillas, ...deAdmin].some((x) => ponPrecios(x.texto) === ya) && !(await confirmarLista({ titulo: 'Cambiar la nota', nota: `Lo que está escrito se cambia por la plantilla «${p.nombre}».`, boton: 'Cambiar' }))) return;
+    c.conNota = true; c.notaPdf = texto; pinta();
     $('#c-nota-pdf')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 
@@ -1291,12 +1294,56 @@ async function vistaCotizacion(idCrudo, ajustes) {
   if (Datos.modo !== 'local' && (editable || puedePrecios)) leerOp('opPlantillasNota', [], (r) => { deAdmin = r.plantillas || []; pintaDeAdmin(); }).catch(() => { /* sin ellas */ });
 }
 
+// ---------- Precios dentro de plantillas y mensajes ----------
+// En el texto se escribe una marca y sale el precio vigente de Precios: {honorarios:visa-canada}, {oficial:visa-canada},
+// {pesos:visa-usa-1} (pago oficial en dólares × tipo de cambio consular) y {extra:dias-adelanto}.
+let catPrecios = null;
+const MARCA_PRECIO = /\{(honorarios|oficial|pesos|extra):([\w-]+)\}/g;
+async function cargaPrecios() {
+  try {
+    const [tramites, extras, a] = await Promise.all([Datos.listar('tramites'), Datos.listar('extras'), Datos.ajustes()]);
+    catPrecios = { tramites, extras, cambio: +a.cambioConsular || 0 };
+  } catch (e) { /* sin catálogo: las marcas se quedan como están */ }
+  return catPrecios;
+}
+function valorPrecio(tipo, id) {
+  const x = catPrecios && (tipo === 'extra' ? catPrecios.extras : catPrecios.tramites).find((y) => y.id === id);
+  if (!x) return 0;
+  if (tipo === 'extra') return +x.monto || 0;
+  if (tipo === 'honorarios') return +x.honorarios || 0;
+  if (tipo === 'oficial') return +x.oficial || 0;
+  return x.moneda === 'MXN' ? +x.oficial || 0 : x.moneda === 'USD' ? Math.round((+x.oficial || 0) * catPrecios.cambio) : 0;
+}
+/** Cambia las marcas por el precio. Si el precio no existe o está en 0, deja un aviso visible para que no se mande un número falso. */
+const ponPrecios = (texto) => String(texto || '').replace(MARCA_PRECIO, (_, tipo, id) => {
+  const v = valorPrecio(tipo, id);
+  return v ? '$' + v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '[precio por confirmar]';
+});
+/** Lista «Insertar precio…» que escribe la marca donde esté el cursor del cuadro de texto. Devuelve null si no hay catálogo. */
+function selectorPrecio(area) {
+  if (!catPrecios) return null;
+  const s = document.createElement('select');
+  s.setAttribute('aria-label', 'Insertar un precio de Precios'); s.style.cssText = 'width:auto;max-width:100%';
+  const op = (tipo, id, nombre, que, moneda) => (valorPrecio(tipo, id) ? `<option value="{${tipo}:${h(id)}}">${h(nombre)} · ${que} ${h(ponPrecios(`{${tipo}:${id}}`))} ${moneda}</option>` : '');
+  s.innerHTML = '<option value="">Insertar precio…</option>' + catPrecios.tramites.filter((t) => t.activo !== false).map((t) =>
+    op('honorarios', t.id, t.nombre, 'honorarios', 'MXN') + op('oficial', t.id, t.nombre, 'pago oficial', t.moneda) + (t.moneda === 'USD' ? op('pesos', t.id, t.nombre, 'pago oficial', 'MXN') : '')).join('')
+    + catPrecios.extras.map((e) => op('extra', e.id, e.nombre, 'extra', 'MXN')).join('');
+  s.addEventListener('change', () => {
+    const v = s.value; s.value = ''; if (!v || area.disabled) return;
+    const a = area.selectionStart ?? area.value.length, z = area.selectionEnd ?? a;
+    area.value = area.value.slice(0, a) + v + area.value.slice(z); area.focus(); area.selectionStart = area.selectionEnd = a + v.length;
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  return s;
+}
+
 // ---------- Precios ----------
 async function vistaPrecios(_, ajustes) {
   titulo(['Precios']);
   const puede = esAdmin(ajustes.rol);
   const [tramites, extras] = await Promise.all([Datos.listar('tramites'), Datos.listar('extras')]);
   const dis = puede ? '' : 'disabled';
+  const cambio = +(await Datos.ajustes()).cambioConsular || 0;
   main().innerHTML = `
     <div class="pagina-cab">
       <div><h1>Precios</h1><p>${tramites.filter((t) => t.activo).length} trámites activos · cada cambio guarda el precio anterior</p></div>
@@ -1315,6 +1362,10 @@ async function vistaPrecios(_, ajustes) {
       <td><input class="p-nota nota-in" value="${h(t.nota)}" ${dis}></td>
       <td>${t.historialPrecios.length ? `<details><summary class="pildora">${ic('reloj')}${t.historialPrecios.length}</summary>${t.historialPrecios.map((x) => `<div class="chico">${fechaCorta(x.hasta)}: ${dinero(x.honorarios)} / ${dinero(x.oficial, x.moneda)}</div>`).join('')}</details>` : ''}</td></tr>`).join('')}
     </tbody></table></div></section>
+    <section class="tarjeta" style="margin-bottom:1.2rem">
+      <div class="tarjeta-cab"><h2>Tipo de cambio consular</h2><span class="sub">Pesos por dólar de la embajada de EE. UU. Se usa en las plantillas que piden el pago en pesos.</span></div>
+      <div class="tarjeta-cuerpo"><span class="moneda-input"><input type="number" min="0" step="0.01" id="p-cambio" class="corto" value="${cambio || ''}" ${dis}></span></div>
+    </section>
     <section class="tarjeta">
       <div class="tarjeta-cab"><h2>Extras</h2><span class="sub">Provisional: «Trámite urgente» aplica a visas de EE. UU., Canadá y China estándar</span></div>
       <ul class="filas">${extras.map((e) => `<li class="fila" data-extra="${e.id}"><div class="fila-texto"><b>${h(e.nombre)}</b><small>${e.porDia ? 'Por día, por persona' : 'Por persona'}</small></div>
@@ -1338,6 +1389,10 @@ async function vistaPrecios(_, ajustes) {
     if (cambioPrecio) { await vistaPrecios(_, ajustes); $(`tr[data-id="${t.id}"]`)?.classList.add('guardado'); }
     else { tr.classList.remove('guardado'); void tr.offsetWidth; tr.classList.add('guardado'); }
   }));
+  $('#p-cambio').addEventListener('change', async (ev) => {
+    try { await Datos.guardarAjustes({ cambioConsular: +ev.target.value || 0 }); toast('Tipo de cambio guardado'); }
+    catch (e) { toast(e.message, 'error'); }
+  });
   $$('[data-extra]').forEach((li) => $('.e-monto', li).addEventListener('change', async (ev) => {
     const e = extras.find((x) => x.id === li.dataset.extra); e.monto = +ev.target.value || 0;
     await Datos.guardar('extras', e, `Cambió extra ${e.nombre}`); toast('Extra guardado');

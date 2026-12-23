@@ -1404,7 +1404,7 @@ function admActividadPinta(cuerpo, r) {
 }
 
 /** Tarjeta para editar un texto (mensaje o plantilla). guardar(nuevo) → { texto, aviso }; lanza error si falla. */
-function tarjetaTexto(x, { vars = [], ayuda = {}, filas = 3, max = 1500, conRestaurar = false, alGuardar }) {
+function tarjetaTexto(x, { vars = [], ayuda = {}, filas = 3, max = 1500, conRestaurar = false, precios = false, alGuardar }) {
   const d = document.createElement('div');
   d.className = 'tarjeta'; d.style.cssText = 'padding:.7rem .9rem;margin:.5rem 0';
   d.innerHTML = `${x.titulo ? `<div><b>${h(x.titulo)}</b> <small class="tenue">${h(x.desc || '')}</small></div>` : ''}
@@ -1420,7 +1420,14 @@ function tarjetaTexto(x, { vars = [], ayuda = {}, filas = 3, max = 1500, conRest
     ta.value = ta.value.slice(0, a) + v + ta.value.slice(z); ta.focus(); ta.selectionStart = ta.selectionEnd = a + v.length; estado();
   }));
   rs?.addEventListener('click', () => { ta.value = x.defecto; estado(); toast('Texto original puesto; pulsa «Guardar» para usarlo'); });
-  $('[data-c]', d).addEventListener('click', () => copiarTexto(ta.value));
+  $('[data-c]', d).addEventListener('click', () => copiarTexto(precios ? ponPrecios(ta.value) : ta.value));
+  if (precios) {
+    const sel = selectorPrecio(ta), vista = document.createElement('p');
+    vista.className = 'chico tenue'; vista.style.cssText = 'white-space:pre-wrap;margin:.5rem 0 0';
+    const verPrecios = () => { vista.hidden = ponPrecios(ta.value) === ta.value; vista.textContent = 'Así sale:\n' + ponPrecios(ta.value); };
+    if (sel) ta.after(sel);
+    ta.addEventListener('input', verPrecios); d.appendChild(vista); verPrecios();
+  }
   g.addEventListener('click', async () => {
     const nuevo = ta.value.trim(); if (!nuevo || nuevo === x.texto.trim()) return;
     g.disabled = true; g.textContent = 'Guardando…';
@@ -1432,7 +1439,7 @@ function tarjetaTexto(x, { vars = [], ayuda = {}, filas = 3, max = 1500, conRest
 }
 
 // Mensajes de WhatsApp que genera Operación (links, Seguimiento, tableros): opMensajes / opMensajeGuarda.
-async function admMensajes(cuerpo) { return leerOp('opMensajes', [], (r) => admMensajesPinta(cuerpo, r)); }
+async function admMensajes(cuerpo) { await cargaPrecios(); return leerOp('opMensajes', [], (r) => admMensajesPinta(cuerpo, r)); }
 function admMensajesPinta(cuerpo, r) {
   cuerpo.innerHTML = `
     <p class="tenue chico" style="margin:0 0 .7rem">Todos los mensajes de WhatsApp que genera la app. Edita el texto y pulsa «Guardar»: se usa desde ese momento en los links, el Seguimiento y los tableros. Lo que va entre llaves, como {nombre}, se llena solo.</p>
@@ -1447,7 +1454,7 @@ function admMensajesPinta(cuerpo, r) {
       if (s.grp !== grp) { grp = s.grp; el.insertAdjacentHTML('beforeend', `<h3 class="chico tenue" style="margin:1rem 0 .4rem">${h(grp)}</h3>`); }
       const det = document.createElement('details'); det.className = 'tarjeta'; det.style.cssText = 'padding:.6rem .9rem;margin-bottom:.5rem';
       det.innerHTML = `<summary style="cursor:pointer"><b>${h(s.tit)}</b> <small class="tenue">${items.length} mensaje${items.length === 1 ? '' : 's'}</small></summary>`;
-      const arma = () => { if (det.children.length > 1) return; items.forEach((x) => det.appendChild(tarjetaTexto(x, { vars: x.vars || [], ayuda: r.ayuda || {}, conRestaurar: true, alGuardar: async (nuevo) => {
+      const arma = () => { if (det.children.length > 1) return; items.forEach((x) => det.appendChild(tarjetaTexto(x, { vars: x.vars || [], ayuda: r.ayuda || {}, conRestaurar: true, precios: /^fl:/.test(x.id), alGuardar: async (nuevo) => {
         if (x.texto.includes('{link}') && !nuevo.includes('{link}') && !(await confirmarLista({ titulo: '¿Guardar sin {link}?', nota: 'Este mensaje antes llevaba {link} y el nuevo ya no. Sin el link el cliente no podrá entrar.', boton: 'Guardar así', peligro: true }))) return null;
         const z = await Datos.operacion('opMensajeGuarda', x.id, nuevo);
         if (z && z.sinCambio) toast('Sin cambios'); else { x.texto = nuevo; toast('Mensaje guardado' + (/^sg:/.test(x.id) ? ' · Seguimiento actualizado' : '')); }
@@ -1465,7 +1472,7 @@ function admMensajesPinta(cuerpo, r) {
 }
 
 // Plantillas de WhatsApp (copia de las de Odoo; guardar aquí no cambia Odoo): opPlantillas / opPlantillaGuarda.
-async function admPlantillas(cuerpo) { return leerOp('opPlantillas', [], (r) => admPlantillasPinta(cuerpo, r)); }
+async function admPlantillas(cuerpo) { await cargaPrecios(); return leerOp('opPlantillas', [], (r) => admPlantillasPinta(cuerpo, r)); }
 function admPlantillasPinta(cuerpo, r) {
   const todas = r.plantillas || [];
   cuerpo.innerHTML = `
@@ -1480,7 +1487,7 @@ function admPlantillasPinta(cuerpo, r) {
     lista.forEach((x) => {
       const det = document.createElement('details'); det.className = 'tarjeta'; det.style.cssText = 'padding:.6rem .9rem;margin-bottom:.5rem';
       det.innerHTML = `<summary style="cursor:pointer"><b>${h(x.nombre)}</b> <small class="tenue">${h(x.estado)}${x.imagen ? ' · lleva imagen en Odoo' : ''}</small></summary>`;
-      det.addEventListener('toggle', () => { if (det.open && det.children.length < 2) det.appendChild(tarjetaTexto(x, { filas: 4, max: 4000, alGuardar: async (nuevo, ta) => {
+      det.addEventListener('toggle', () => { if (det.open && det.children.length < 2) det.appendChild(tarjetaTexto(x, { filas: 4, max: 4000, precios: true, alGuardar: async (nuevo, ta) => {
         let z = await Datos.operacion('opPlantillaGuarda', x.id, nuevo, x.texto);
         if (z && z.conflicto) {
           if (!(await confirmarLista({ titulo: 'Otra persona cambió esta plantilla', nota: 'La cambiaron mientras la editabas. ¿Guardar tu texto encima del suyo?', boton: 'Guardar encima', peligro: true }))) { x.texto = z.texto; ta.value = z.texto; ta.dispatchEvent(new Event('input')); return null; }
@@ -2068,6 +2075,7 @@ async function abrirCorreo(nombreCompleto, casoId) {
   try { info = await Datos.operacion('opCorreoDatos', nombre); } catch (e) { errorOp(e); return; }
   const primero = nombre.split(' ')[0].toLowerCase().replace(/^\p{L}/u, (l) => l.toUpperCase());
   const llena = (t) => String(t || '').replace(/\{nombre\}/g, primero);
+  await cargaPrecios(); // las marcas de precio se quedan en el cuadro (para no perderlas al guardar la plantilla) y salen ya con número en la vista y en el envío
   let plantillas = info.plantillas || [];
   const opciones = () => '<option value="">Sin plantilla</option>' + plantillas.map((p, i) => `<option value="${i}">${h(p.nombre)}</option>`).join('');
   await abrirDialogo(`
@@ -2091,13 +2099,14 @@ async function abrirCorreo(nombreCompleto, casoId) {
     d.onclick = null; // un toque fuera no debe perder lo escrito
     d.classList.add('correo'); d.addEventListener('close', () => d.classList.remove('correo'), { once: true });
     const vista = () => {
-      $('#co-v-asunto', d).textContent = asunto.value || '(sin asunto)';
+      $('#co-v-asunto', d).textContent = ponPrecios(asunto.value) || '(sin asunto)';
       $('#co-v-para', d).textContent = 'Para: ' + ($('#co-para', d).value || '—');
-      $('#co-v', d).srcdoc = correoHtml_(texto.value, info.firma || '');
+      $('#co-v', d).srcdoc = correoHtml_(ponPrecios(texto.value), info.firma || '');
     };
     let reloj; [asunto, texto, $('#co-para', d)].forEach((el) => el.addEventListener('input', () => { clearTimeout(reloj); reloj = setTimeout(vista, 250); }));
     sel.addEventListener('change', () => { const p = plantillas[sel.value]; $('#co-quita', d).hidden = !p; if (p) { asunto.value = llena(p.asunto); texto.value = llena(p.texto); } vista(); });
     $('#co-quita', d).hidden = true; vista();
+    { const s = selectorPrecio(texto); if (s) texto.closest('label').after(s); }
     const guarda = async (nom, a, t, aviso) => {
       try { plantillas = (await Datos.operacion('opCorreoPlantilla', nom, a, t)).plantillas; sel.innerHTML = opciones(); $('#co-quita', d).hidden = true; $('#co-nueva', d).hidden = true; toast(aviso); } catch (e) { errorOp(e); }
     };
@@ -2112,7 +2121,7 @@ async function abrirCorreo(nombreCompleto, casoId) {
     $('form', d).addEventListener('submit', async (e) => {
       e.preventDefault();
       const b = $('#co-envia', d); if (b.disabled) return; b.disabled = true;
-      try { const r = await Datos.operacion('opCorreoEnvia', { para: $('#co-para', d).value.trim(), asunto: asunto.value, texto: texto.value, casoId: casoId || '' }); toast(r.msg); cerrar(true); }
+      try { const r = await Datos.operacion('opCorreoEnvia', { para: $('#co-para', d).value.trim(), asunto: ponPrecios(asunto.value), texto: ponPrecios(texto.value), casoId: casoId || '' }); toast(r.msg); cerrar(true); }
       catch (err) { errorOp(err); b.disabled = false; }
     });
   });
@@ -2124,7 +2133,7 @@ async function admCorreos(cuerpo) {
   let firma = '';
   const pinta = (lista) => {
     cuerpo.innerHTML = `
-      <p class="tenue chico" style="margin:0 0 .7rem">Plantillas de correo. Escribe {nombre} donde vaya el primer nombre del cliente.</p>
+      <p class="tenue chico" style="margin:0 0 .7rem">Plantillas de correo. Escribe {nombre} donde vaya el primer nombre del cliente. Con «Insertar precio…» el monto sale siempre de Precios.</p>
       <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem"><b>Firma de todos los correos</b>
         <p class="tenue chico" style="margin:.3rem 0">Cópiala de Proton (abre un correo nuevo, selecciona la firma y copia) y pégala en el recuadro.</p>
         <div id="pc-firma" class="correo-firma" contenteditable="true"></div>
@@ -2147,6 +2156,7 @@ async function admCorreos(cuerpo) {
       </form>`,
     (d, cerrar) => {
       d.onclick = null; // un toque fuera no debe perder lo escrito
+      cargaPrecios().then(() => { const s = selectorPrecio($('#pc-texto', d)); if (s) $('#pc-texto', d).closest('label').after(s); });
       $('form', d).addEventListener('submit', async (e) => {
         e.preventDefault();
         const nombre = $('#pc-nombre', d).value.trim(), antes = previa ? previa.nombre : '';

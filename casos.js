@@ -175,6 +175,7 @@ function llenarMensaje(c, ctx) {
   let msg = (esPasoForm(c) && ctx.textoForm) || (vivo ? vivo.msg : pasoDe(c).msg) || ''; if (!msg) return '';
   const f = c.datos || {};
   if (msg.includes('||OFICINA||')) { const [env, ofi] = msg.split('||OFICINA||'); msg = (f.recibe === 'Oficina' ? ofi : env).trim(); }   // un paso con dos textos: el de envío y, tras «||OFICINA||», el de recoger en oficina
+  msg = ponPrecios(msg);
   const valores = { nombre: String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').split(' ')[0], cita: f.cita ? fechaLarga(f.cita) : '', biometricos: f.biometricos ? fechaLarga(f.biometricos) : '',
     horaBio: f.horaBio, sedeBio: f.sedeBio, horaCita: f.horaCita, sedeCita: f.sedeCita, faltante: f.faltante, link: urlSegura(f.formLink), proveedor: f.prov, guia: f.guia, rastreo: f.rastreo, guiaReg: f.guiaReg, llegaPas: f.llegaPas ? fechaLarga(f.llegaPas) : '', llegaDocs: f.llegaDocs ? fechaLarga(f.llegaDocs) : '' };
   const etiquetas = { llegaPas: 'fecha estimada de entrega', llegaDocs: 'fecha estimada de llegada', cita: 'fecha de la cita', biometricos: 'fecha de biométricos', horaBio: 'hora', sedeBio: 'sede', horaCita: 'hora', sedeCita: 'sede', faltante: 'lo que falta', link: 'link del formulario', proveedor: 'proveedor de guías', guia: 'guía', rastreo: 'link de rastreo', guiaReg: 'guía de regreso' };
@@ -350,6 +351,7 @@ async function vistaCaso(id, ajustes) {
   let sucio = false;
   let perfilId = null;
   const ctxMsg = { flujo: null, textoForm: '', pedido: '' };
+  await cargaPrecios();
   try { ctxMsg.flujo = (await Datos.listar('flujos')).find((x) => x.id === c.tramiteId) || null; } catch (e) { /* sin flujo vivo: se usa el texto del caso */ }
   // El texto de «Falta enviar el formulario» sale del servidor (lleva servicio, link y vigencia); se pide una vez por link.
   const pideTextoForm = () => {
@@ -588,6 +590,7 @@ async function vistaFlujos(_, ajustes) {
   titulo(['Casos', '#casos'], ['Pasos por trámite']);
   const puede = esAdmin(ajustes.rol);
   const flujos = await Datos.listar('flujos');
+  await cargaPrecios();
   if (!flujos.length) { main().innerHTML = `<div class="tarjeta vacio">${ic('lista')}<div>Todavía no hay pasos definidos.</div></div>`; return; }
   if (!flujos.some((f) => f.id === ui.flujoSel)) ui.flujoSel = flujos[0].id;
   let f = flujos.find((x) => x.id === ui.flujoSel);
@@ -631,6 +634,7 @@ async function vistaFlujos(_, ajustes) {
       $('.e-que', li).addEventListener('input', (e) => { p.que = e.target.value; marcar(); });
       $('.e-resp', li).addEventListener('change', (e) => { p.resp = e.target.value; marcar(); });
       $('.e-msg', li).addEventListener('input', (e) => { p.msg = e.target.value; marcar(); });
+      const sp = selectorPrecio($('.e-msg', li)); if (sp) $('.e-msg', li).after(sp);
       const plazo = () => { const t = $('.e-tplazo', li).value; const n = $('.e-nplazo', li).value; p.plazo = t === 'mismodia' ? t : `${t} ${n || (t === 'diaria' ? 11 : 1)}`; marcar(); };
       $('.e-tplazo', li).addEventListener('change', () => { plazo(); pinta(); });
       $('.e-nplazo', li).addEventListener('change', plazo);
