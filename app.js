@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-119';
+const VERSION_APP = 'tfms-app-120';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -332,6 +332,7 @@ async function pintarMarco(seccion, ajustes) {
 const ROLES_TFM = ['Rox', 'Lisette', 'Amelia', 'Iván'];
 const NOMBRE_ROL = { Rox: 'Roxana', Lisette: 'Alex', Amelia: 'Amelia', 'Iván': 'Iván' };
 const esAdmin = (rol) => rol === 'Rox' || rol === 'Iván';
+const puedeCorreo = (rol) => ['Rox', 'Iván', 'Lisette', 'Amelia'].includes(rol); // mandar correos y recordatorios: todo el equipo
 // Aviso en el inicio (solo Roxana e Iván, solo cuando la app corre en Supabase): el respaldo diario falló o lleva más de 36 horas sin hacerse.
 function avisoRespaldo(aj) {
   if (!aj || !esAdmin(aj.rol) || !aj.ultimoRespaldo) return '';
@@ -429,8 +430,8 @@ async function vistaInicio(_, ajustes) {
     <div class="columnas">
       <div class="pila">
         ${(() => { // citas de hoy a 3 días con el correo de recordatorio sin mandar
-          const l = esAdmin(ajustes.rol) && Datos.operacionGuardada ? casos.flatMap((c) => recordatoriosCita(c).map((r) => ({ c, r }))).sort((a, b) => a.r.dias - b.r.dias) : [];
-          const n = esAdmin(ajustes.rol) && Datos.operacionGuardada ? casos.filter((c) => c.estado === 'Abierto').reduce((s, c) => s + Object.values((c.datos || {}).recordProg || {}).length, 0) : 0;
+          const l = puedeCorreo(ajustes.rol) && Datos.operacionGuardada ? casos.flatMap((c) => recordatoriosCita(c).map((r) => ({ c, r }))).sort((a, b) => a.r.dias - b.r.dias) : [];
+          const n = puedeCorreo(ajustes.rol) && Datos.operacionGuardada ? casos.filter((c) => c.estado === 'Abierto').reduce((s, c) => s + Object.values((c.datos || {}).recordProg || {}).length, 0) : 0;
           return l.length || n ? `<section class="tarjeta">
           <div class="tarjeta-cab"><h2>Recordatorios de cita${l.length ? ' por enviar' : ''}</h2><span class="sub">${n ? `<a href="#administracion/correos">${n} programado${n > 1 ? 's' : ''}: ver la cola</a>` : l.length}</span></div>
           <ul class="filas">${l.map(({ c, r }) => `<li class="fila"><div class="fila-texto"><a href="#caso/${h(c.id)}"><b>${h(c.cliente)}</b></a><small>${h(r.nombre)} ${h(cuandoCita_(r))}</small></div><button type="button" class="boton chico primario" data-recordar="${h(c.id)}" data-marca="${h(r.marca)}">Revisar y enviar</button></li>`).join('')}</ul>
@@ -679,7 +680,7 @@ async function vistaPersona(id, ajustes) {
         <div class="acciones"><a class="boton fantasma" href="#prospectos">${ic('atras')} Prospectos</a></div>
         <div class="acciones">
           ${telDePersona(p) ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(telDePersona(p))}">${ic('chat')} WhatsApp${contactoDe(p.nombre) ? ' del contacto' : ''}</a>` : ''}
-          ${esAdmin(ajustes.rol) && Datos.operacionGuardada && p.nombre ? `<button type="button" class="boton" data-correo="${h(p.nombre)}">${ic('correo')} Correo</button>` : ''}
+          ${puedeCorreo(ajustes.rol) && Datos.operacionGuardada && p.nombre ? `<button type="button" class="boton" data-correo="${h(p.nombre)}">${ic('correo')} Correo</button>` : ''}
           <button type="button" class="boton" id="caso-nuevo-p">${ic('mas')} Nuevo caso</button>
           <a class="boton primario" href="#cotizacion/nueva?persona=${p.id}">${ic('mas')} Nueva cotización</a>
           ${esAdmin(ajustes.rol) ? `<button id="borrar" class="boton icono peligro" title="Borrar">${ic('basura')}</button>` : ''}

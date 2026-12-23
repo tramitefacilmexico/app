@@ -1158,6 +1158,10 @@ const pesos = (n) => { const x = Number(n || 0); return '$' + x.toLocaleString('
 
 async function vistaAdministracion(sub, ajustes) {
   titulo(['Administración']);
+  if (!esAdmin(ajustes.rol) && sub === 'correos' && puedeCorreo(ajustes.rol)) { // el resto del equipo solo ve la cola de envío
+    main().innerHTML = `<div class="pagina-cab"><div><h1>Correos programados</h1><p>Lo que va a salir y cuándo. Puedes editarlo o quitarlo.</p></div></div><section class="tarjeta" style="padding:.8rem 1rem" id="pc-cola"><p class="tenue chico">Cargando…</p></section>`;
+    pintaColaCorreos($('#pc-cola')); return;
+  }
   if (!esAdmin(ajustes.rol)) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${ic('candado')}<div>Esta sección es solo para Roxana e Iván.</div></div></section>`; return; }
   if (sub && VISTAS_ADM.some((v) => v[0] === sub)) uiOp.adm = sub;
   main().innerHTML = `
@@ -2098,7 +2102,7 @@ async function vistaFicha(token, ajustes) {
   const textoSec = (s) => s.titulo + '\n' + s.campos.map((c) => `${c.label}: ${c.textos.join(' · ')}`).join('\n');
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>${h(f.nombre || '(sin nombre)')}</h1><p>${porNombre ? 'Todo lo de esta persona' : h(f.pais) + (f.tipo ? ' · ' + h(f.tipo) : '')}</p></div>
-      <div class="acciones"><button class="boton primario" id="fi-cotizar">${ic('mas')} Nueva cotización</button><button class="boton" id="fi-nuevo-caso">${ic('mas')} Nuevo caso</button>${ajustes && esAdmin(ajustes.rol) && f.nombre ? `<button type="button" class="boton" data-correo="${h(f.nombre)}">${ic('correo')} Correo</button>` : ''}<button class="boton" id="fi-nombre" title="Corrige el nombre de la ficha y el de sus casos, link y fila de Trámites">${ic('info')} Corregir nombre</button>${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button><button class="boton" id="fi-alt" title="Si el principal no le abre">Link alterno</button>` : ''}</div></div>
+      <div class="acciones"><button class="boton primario" id="fi-cotizar">${ic('mas')} Nueva cotización</button><button class="boton" id="fi-nuevo-caso">${ic('mas')} Nuevo caso</button>${ajustes && puedeCorreo(ajustes.rol) && f.nombre ? `<button type="button" class="boton" data-correo="${h(f.nombre)}">${ic('correo')} Correo</button>` : ''}<button class="boton" id="fi-nombre" title="Corrige el nombre de la ficha y el de sus casos, link y fila de Trámites">${ic('info')} Corregir nombre</button>${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button><button class="boton" id="fi-alt" title="Si el principal no le abre">Link alterno</button>` : ''}</div></div>
     <div class="herramientas"><div class="segmentos" id="fi-tabs">${porNombre ? '' : '<button data-t="resp">Respuestas</button>'}<button data-t="todo">Todo de la persona</button><button data-t="arch">Archivos</button><button data-t="hist">Historial</button></div></div>
     <div id="fi-ct"></div>
     <div id="fi-id"></div>
@@ -2356,8 +2360,8 @@ async function abrirCorreo(nombreCompleto, casoId, previo) {
         <label class="campo"><span>Plantilla</span><select id="co-pl">${opciones()}</select></label>
         <label class="campo"><span>Asunto</span><input id="co-asunto" required maxlength="200"></label>
         <label class="campo"><span>Mensaje</span><textarea id="co-texto" rows="10" required maxlength="20000">${h(`Hola ${primero},\n\n\n\n--\nTrámite Fácil México`)}</textarea></label>
-        ${programa ? `<label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="co-undia" checked style="width:auto"> Mandar también 1 día antes</label><p class="tenue chico" style="margin:0">Al aprobarlo sale solo el ${h(diaCorto_(sumarDias(previo.fecha, -3)))} a partir de las 9:10 a. m. Mientras, lo puedes editar o quitar en Administración → Correos.</p>` : ''}
-        <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button type="button" class="boton chico fantasma" id="co-guarda">Guardar como plantilla</button><button type="button" class="boton chico fantasma" id="co-quita" hidden>Quitar plantilla</button></div>
+        ${programa ? `<label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="co-undia" checked style="width:auto"> Mandar también 1 día antes</label><p class="tenue chico" style="margin:0">Al aprobarlo sale solo el ${h(diaCorto_(sumarDias(previo.fecha, -3)))} a partir de las 9:10 a. m. Mientras, lo puedes editar o quitar con «Ver la cola».</p>` : ''}
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button type="button" class="boton chico fantasma" id="co-guarda" ${info.edita === false ? 'hidden' : ''}>Guardar como plantilla</button><button type="button" class="boton chico fantasma" id="co-quita" hidden>Quitar plantilla</button></div>
         <div id="co-nueva" hidden><div style="display:flex;gap:.5rem;align-items:end;flex-wrap:wrap"><label class="campo" style="flex:1"><span>Nombre de la plantilla (usa {nombre} en el texto para el nombre del cliente)</span><input id="co-nom" maxlength="80"></label><button type="button" class="boton chico" id="co-nom-ok">Guardar</button></div></div>
       </div>
       <div class="correo-vista"><small class="tenue">Así le llega</small><div class="correo-papel"><div class="correo-meta"><b id="co-v-asunto"></b><span id="co-v-para" class="tenue chico"></span></div><iframe id="co-v" title="Vista previa del correo" sandbox></iframe></div></div>
@@ -2378,7 +2382,7 @@ async function abrirCorreo(nombreCompleto, casoId, previo) {
       $('#co-v', d).srcdoc = correoHtml_(ponPrecios(texto.value), info.firma || '');
     };
     let reloj; [asunto, texto, $('#co-para', d)].forEach((el) => el.addEventListener('input', () => { clearTimeout(reloj); reloj = setTimeout(vista, 250); }));
-    sel.addEventListener('change', () => { const p = plantillas[sel.value]; $('#co-quita', d).hidden = !p; if (p) { asunto.value = llena(p.asunto); texto.value = llena(p.texto); } vista(); });
+    sel.addEventListener('change', () => { const p = plantillas[sel.value]; $('#co-quita', d).hidden = !p || info.edita === false; if (p) { asunto.value = llena(p.asunto); texto.value = llena(p.texto); } vista(); });
     $('#co-quita', d).hidden = true; vista();
     { const s = selectorPrecio(texto); if (s) texto.closest('label').after(s); }
     const guarda = async (nom, a, t, aviso) => {
