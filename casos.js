@@ -163,6 +163,7 @@ function camposDelCaso(c) {
   if (usaCitas) C.push({ k: 'biometricos', t: 'Fecha', tipo: 'fecha', bloque: 'Biométricos' }, { k: 'horaBio', t: 'Hora', tipo: 'hora', bloque: 'Biométricos' }, { k: 'sedeBio', t: 'Sede', tipo: 'sel', ops: SEDES_USA, bloque: 'Biométricos' });
   const soloBio = usaCitas && c.tramiteId === 'visa-usa-r'; // renovación de visa de EE. UU.: no hay entrevista
   if (conCita && !soloBio) C.push({ k: 'cita', t: usaCitas ? 'Fecha' : 'Fecha de la cita', tipo: 'fecha', bloque: usaCitas ? 'Entrevista' : '' });
+  if (conCita && !usaCitas && /canada|usa/.test(c.tramiteId || '')) C.push({ k: 'horaCita', t: 'Hora de la cita', tipo: 'hora' });
   if (usaCitas && !soloBio) C.push({ k: 'horaCita', t: 'Hora', tipo: 'hora', bloque: 'Entrevista' }, { k: 'sedeCita', t: 'Sede', tipo: 'sel', ops: SEDES_USA, bloque: 'Entrevista' });
   if (nombres.has('dhl')) C.push({ k: 'dhl', t: '¿Contrata envío por DHL?', tipo: 'sel', ops: ['Sí', 'No'] });
   if (nombres.has('seguimiento')) C.push({ k: 'resultado', t: 'Resultado', tipo: 'sel', ops: esUSA(c) ? ['Aprobada', 'Negada', 'Proceso administrativo'] : ['Aprobada', 'Negada', 'En proceso'] });

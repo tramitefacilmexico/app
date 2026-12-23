@@ -2259,26 +2259,36 @@ const PLANTILLAS_CITA_ = [
   { nombre: 'Recordatorio de cita', asunto: 'Recordatorio: tu cita es el {fecha}', texto: 'Hola {nombre},\n\nTe recordamos tu cita.\n\n' + DATOS_CITA_ + '\n\nLleva tu pasaporte y tu cita impresa.' + PIE_CITA_ },
 ];
 /** Los recordatorios que tocan hoy en un caso abierto: la cita es de hoy a 3 días y ese aviso aún no se manda.
- *  Con `todas` salen también las citas que faltan más, para ver el correo desde antes (esas no quedan marcadas). */
+ *  Con `todas` salen también las citas que faltan más (para aprobarlas desde antes) y las ya programadas (`prog`). */
 function recordatoriosCita(c, todas) {
   if (!c || c.estado !== 'Abierto') return [];
-  const f = c.datos || {}, usa = /^visa-usa/.test(c.tramiteId || ''), ya = f.recordCorreo || {};
+  const f = c.datos || {}, usa = /^visa-usa/.test(c.tramiteId || ''), ya = f.recordCorreo || {}, cola = f.recordProg || {};
   const citas = [['bio', f.biometricos, f.horaBio, f.sedeBio, usa ? 'Recordatorio de biométricos' : 'Recordatorio de cita', 'Biométricos']];
   if (c.tramiteId !== 'visa-usa-r') citas.push(['cita', f.cita, f.horaCita, f.sedeCita, usa ? 'Recordatorio de entrevista' : 'Recordatorio de cita', usa ? 'Entrevista' : 'Cita']);
   return citas.map(([tipo, fecha, hora, sede, plantilla, nombre]) => {
     if (!fecha) return null;
     const dias = difDias(fecha); if (!(dias >= 0 && (todas || dias <= 3))) return null;
     const marca = tipo + '|' + fecha + '|' + (dias > 3 ? 0 : dias <= 1 ? 1 : 3); if (ya[marca]) return null;
+    const aprobado = dias > 3 ? cola[tipo + '|' + fecha + '|3'] || cola[tipo + '|' + fecha + '|1'] : cola[marca];
+    const cambio = !!aprobado && (aprobado.hora !== (hora || '') || aprobado.sede !== (sede || ''));
+    const prog = aprobado && !cambio ? aprobado : null; if (prog && !todas) return null;
     const larga = new Date(fecha + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const llena = (t) => String(t || '').replace(/^(Hora|Lugar): \{(hora|sede)\}\n?/gm, (m, et, k) => ((k === 'hora' ? hora : sede) ? m : '')).replace(/\{fecha\}/g, larga).replace(/\{hora\}/g, hora || '').replace(/\{sede\}/g, sede || '');
-    return { marca, plantilla, nombre, dias, fecha, hora: hora || '', llena };
+    return { marca, tipo, plantilla, nombre, dias, fecha, hora: hora || '', llena, prog, cambio };
   }).filter(Boolean);
 }
 const cuandoCita_ = (r) => (r.dias === 0 ? 'hoy' : r.dias === 1 ? 'mañana' : 'en ' + r.dias + ' días') + (r.hora ? ' a las ' + r.hora : '');
-/** Tarjeta del caso con el botón para revisar y enviar. */
+/** Tarjeta del caso: aprobar (antes de tiempo), revisar y enviar (ya toca) o ver la cola (ya aprobado). */
+const diaCorto_ = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
 function tarjetaRecordatorios(c) {
   const l = recordatoriosCita(c, true);
-  return l.length ? `<section class="tarjeta" style="padding:.7rem 1rem;margin-bottom:.7rem">${l.map((r) => `<div style="display:flex;gap:.6rem;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>${ic('correo')} <b>${r.dias > 3 ? 'Recordatorio programado' : 'Recordatorio pendiente'}:</b> ${h(r.nombre.toLowerCase())} ${h(cuandoCita_(r))}${r.dias > 3 ? ' <span class="tenue chico">(avisa 3 días antes)</span>' : ''}</span><button type="button" class="boton chico primario" data-recordar="${h(c.id)}" data-marca="${h(r.marca)}">${r.dias > 3 ? 'Ver correo' : 'Revisar y enviar'}</button></div>`).join('')}</section>` : '';
+  const fila = (r) => {
+    const [titulo, nota] = r.prog ? ['Correo programado', 'sale solo el ' + diaCorto_(r.prog.dia)] : r.cambio ? ['La cita cambió', 'apruébalo otra vez'] : r.dias > 3 ? ['Recordatorio por aprobar', ''] : ['Recordatorio pendiente', ''];
+    const boton = r.prog ? '<a class="boton chico" href="#administracion/correos">Ver la cola</a>'
+      : `<button type="button" class="boton chico primario" data-recordar="${h(c.id)}" data-marca="${h(r.marca)}">${r.dias > 3 ? 'Ver y aprobar' : 'Revisar y enviar'}</button>`;
+    return `<div style="display:flex;gap:.6rem;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>${ic('correo')} <b>${titulo}:</b> ${h(r.nombre.toLowerCase())} ${h(cuandoCita_(r))}${nota ? ' <span class="tenue chico">(' + h(nota) + ')</span>' : ''}</span>${boton}</div>`;
+  };
+  return l.length ? `<section class="tarjeta" style="padding:.7rem 1rem;margin-bottom:.7rem">${l.map(fila).join('')}</section>` : '';
 }
 // Al enviar se vuelve a leer el caso: con datos sin guardar se perderían.
 function casoSinGuardar_() { const si = !!document.querySelector('#guardar-datos:not([disabled])'); if (si) toast('Primero guarda los datos del caso', 'error'); return si; }
@@ -2295,7 +2305,8 @@ async function abrirCorreo(nombreCompleto, casoId, previo) {
   let info;
   try { info = await Datos.operacion('opCorreoDatos', nombre); } catch (e) { errorOp(e); return; }
   const primero = nombre.split(' ')[0].toLowerCase().replace(/^\p{L}/u, (l) => l.toUpperCase());
-  const llena = (t) => String(t || '').replace(/\{nombre\}/g, primero);
+  const llena = (t) => { const x = String(t || '').replace(/\{nombre\}/g, primero); return previo && previo.llena ? previo.llena(x) : x; };
+  const enCola = previo && previo.cola, programa = !!(previo && previo.dias > 3); // editar lo ya aprobado, o aprobar antes de tiempo
   await cargaPrecios(); // las marcas de precio se quedan en el cuadro (para no perderlas al guardar la plantilla) y salen ya con número en la vista y en el envío
   let plantillas = info.plantillas || [];
   const opciones = () => '<option value="">Sin plantilla</option>' + plantillas.map((p, i) => `<option value="${i}">${h(p.nombre)}</option>`).join('');
@@ -2308,18 +2319,19 @@ async function abrirCorreo(nombreCompleto, casoId, previo) {
         <label class="campo"><span>Plantilla</span><select id="co-pl">${opciones()}</select></label>
         <label class="campo"><span>Asunto</span><input id="co-asunto" required maxlength="200"></label>
         <label class="campo"><span>Mensaje</span><textarea id="co-texto" rows="10" required maxlength="20000">${h(`Hola ${primero},\n\n\n\n--\nTrámite Fácil México`)}</textarea></label>
+        ${programa ? `<label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="co-undia" checked style="width:auto"> Mandar también 1 día antes</label><p class="tenue chico" style="margin:0">Al aprobarlo sale solo el ${h(diaCorto_(sumarDias(previo.fecha, -3)))} a partir de las 9:10 a. m. Mientras, lo puedes editar o quitar en Administración → Correos.</p>` : ''}
         <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button type="button" class="boton chico fantasma" id="co-guarda">Guardar como plantilla</button><button type="button" class="boton chico fantasma" id="co-quita" hidden>Quitar plantilla</button></div>
         <div id="co-nueva" hidden><div style="display:flex;gap:.5rem;align-items:end;flex-wrap:wrap"><label class="campo" style="flex:1"><span>Nombre de la plantilla (usa {nombre} en el texto para el nombre del cliente)</span><input id="co-nom" maxlength="80"></label><button type="button" class="boton chico" id="co-nom-ok">Guardar</button></div></div>
       </div>
       <div class="correo-vista"><small class="tenue">Así le llega</small><div class="correo-papel"><div class="correo-meta"><b id="co-v-asunto"></b><span id="co-v-para" class="tenue chico"></span></div><iframe id="co-v" title="Vista previa del correo" sandbox></iframe></div></div>
       </div>
-      <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario" id="co-envia" ${info.de ? '' : 'disabled'}>${ic('enviar')} Enviar</button></div>
+      <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario" id="co-envia" ${info.de ? '' : 'disabled'}>${ic('enviar')} ${enCola ? 'Guardar cambios' : programa ? 'Aprobar y programar' : 'Enviar'}</button></div>
     </form>`,
   (d, cerrar) => {
     const sel = $('#co-pl', d), asunto = $('#co-asunto', d), texto = $('#co-texto', d);
     if (previo) { // recordatorio de cita: llega ya escrito, para revisarlo
-      const p = plantillas.find((x) => x.nombre === previo.plantilla) || PLANTILLAS_CITA_.find((x) => x.nombre === previo.plantilla);
-      asunto.value = previo.llena(llena(p.asunto)); texto.value = previo.llena(llena(p.texto));
+      if (enCola) { $('#co-para', d).value = enCola.para; asunto.value = enCola.asunto; texto.value = enCola.texto; }
+      else { const p = plantillas.find((x) => x.nombre === previo.plantilla) || PLANTILLAS_CITA_.find((x) => x.nombre === previo.plantilla); asunto.value = llena(p.asunto); texto.value = llena(p.texto); }
     }
     d.onclick = null; // un toque fuera no debe perder lo escrito
     d.classList.add('correo'); d.addEventListener('close', () => d.classList.remove('correo'), { once: true });
@@ -2346,7 +2358,11 @@ async function abrirCorreo(nombreCompleto, casoId, previo) {
     $('form', d).addEventListener('submit', async (e) => {
       e.preventDefault();
       const b = $('#co-envia', d); if (b.disabled) return; b.disabled = true;
-      try { const r = await Datos.operacion('opCorreoEnvia', { para: $('#co-para', d).value.trim(), asunto: ponPrecios(asunto.value), texto: ponPrecios(texto.value), casoId: casoId || '', marca: previo && !previo.marca.endsWith('|0') ? previo.marca : '' }); toast(r.msg); cerrar(true);
+      const m = { para: $('#co-para', d).value.trim(), asunto: ponPrecios(asunto.value), texto: ponPrecios(texto.value) };
+      try { const r = enCola ? await Datos.operacion('opCorreoColaEdita', enCola.id, m)
+          : programa ? await Datos.operacion('opCorreoPrograma', { ...m, casoId, tipo: previo.tipo, fechaCita: previo.fecha, unDia: $('#co-undia', d).checked })
+          : await Datos.operacion('opCorreoEnvia', { ...m, casoId: casoId || '', marca: previo ? previo.marca : '' });
+        toast(r.msg); cerrar(true);
         // El envío anota en la bitácora del caso: se vuelve a leer para no guardar encima de una versión vieja.
         if (casoId) { await Datos.refrescar(); render(); } }
       catch (err) { errorOp(err); b.disabled = false; }
@@ -2354,6 +2370,24 @@ async function abrirCorreo(nombreCompleto, casoId, previo) {
   });
 }
 document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-correo]'); if (b && !(b.dataset.caso && casoSinGuardar_())) abrirCorreo(b.dataset.correo, b.dataset.caso); });
+
+/** Cola de recordatorios aprobados: qué va a salir y cuándo, con editar y quitar. */
+async function pintaColaCorreos(caja) {
+  let cola;
+  try { cola = (await Datos.operacion('opCorreoCola')).cola; } catch (e) { caja.innerHTML = `<b>Cola de envío</b><p class="tenue chico">${h(e.message || 'No se pudo cargar.')}</p>`; return; }
+  const abiertos = cola.filter((x) => x.estado !== 'enviado'), enviados = cola.filter((x) => x.estado === 'enviado');
+  const estado = (x) => x.estado === 'pendiente' ? (x.aviso ? '⚠️ No va a salir: ' + x.aviso : 'Sale el ' + diaCorto_(x.enviaEl)) : x.estado === 'enviando' ? 'Enviando…' : '⚠️ No salió: ' + (x.nota || '');
+  const fila = (x, i) => `<div style="border-top:1px solid var(--linea, #8883);padding:.55rem 0;display:flex;gap:.6rem;justify-content:space-between;align-items:center;flex-wrap:wrap">
+    <div style="min-width:0"><b>${h(x.cliente)}</b> <span class="tenue chico">${h(x.para)}</span><br><span class="chico">${h(x.asunto)}</span><br><span class="chico tenue">${h(estado(x))}</span></div>
+    <div style="display:flex;gap:.4rem">${x.estado === 'pendiente' ? `<button type="button" class="boton chico" data-cola-edita="${i}">Ver y editar</button>` : ''}${x.estado !== 'enviando' ? `<button type="button" class="boton chico fantasma" data-cola-quita="${i}">Quitar</button>` : ''}</div></div>`;
+  caja.innerHTML = `<b>Cola de envío</b>${abiertos.length ? abiertos.map(fila).join('') : '<p class="tenue chico">No hay correos en cola.</p>'}${enviados.length ? `<details style="margin-top:.4rem"><summary class="chico" style="cursor:pointer">Últimos enviados (${enviados.length})</summary>${enviados.map((x) => `<p class="chico tenue" style="margin:.4rem 0">${h(diaCorto_(x.enviaEl))} · ${h(x.cliente)} · ${h(x.asunto)}</p>`).join('')}</details>` : ''}`;
+  $$('[data-cola-edita]', caja).forEach((b) => b.addEventListener('click', () => { const x = abiertos[b.dataset.colaEdita]; abrirCorreo(x.cliente, x.casoId, { cola: x }); }));
+  $$('[data-cola-quita]', caja).forEach((b) => b.addEventListener('click', async () => {
+    const x = abiertos[b.dataset.colaQuita];
+    if (!(await confirmar({ titulo: '¿Quitar de la cola?', texto: `El correo para ${x.cliente} no se va a mandar.`, boton: 'Quitar', peligro: true }))) return;
+    try { const r = await Datos.operacion('opCorreoColaQuita', x.id); toast(r.msg); await Datos.refrescar(); render(); } catch (e) { errorOp(e); }
+  }));
+}
 
 // Administración → Correos: las plantillas que salen en la ventana «Correo» (casos, fichas y prospectos).
 async function admCorreos(cuerpo) {
@@ -2366,6 +2400,7 @@ async function admCorreos(cuerpo) {
         <p class="tenue chico" style="margin:.3rem 0">Cópiala de Proton (abre un correo nuevo, selecciona la firma y copia) y pégala en el recuadro.</p>
         <div id="pc-firma" class="correo-firma" contenteditable="true"></div>
         <button class="boton chico primario" id="pc-firma-ok" style="margin-top:.5rem">Guardar firma</button></section>
+      <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem" id="pc-cola"><b>Cola de envío</b><p class="tenue chico">Cargando…</p></section>
       <div style="margin-bottom:.7rem"><button class="boton primario" id="pc-nueva">${ic('mas')} Nueva plantilla</button></div>
       ${lista.length ? lista.map((p, i) => `<details class="tarjeta" style="padding:.6rem .9rem;margin-bottom:.5rem">
         <summary style="cursor:pointer"><b>${h(p.nombre)}</b>${botonPapelera(p.nombre).replace('pl-borra"', `pl-borra" data-pc-quitar="${i}"`)}</summary>
@@ -2399,6 +2434,7 @@ async function admCorreos(cuerpo) {
         } catch (err) { errorOp(err); b.disabled = false; }
       });
     });
+    pintaColaCorreos($('#pc-cola', cuerpo));
     // La firma guardada ya viene limpia del servidor.
     $('#pc-firma', cuerpo).innerHTML = firma;
     $('#pc-firma-ok', cuerpo).addEventListener('click', async (e) => {
