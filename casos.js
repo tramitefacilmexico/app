@@ -140,8 +140,9 @@ function faltaParaAvanzar(c) {
     if (!f.biometricos) return ['biometricos', 'Anota la fecha de biométricos.'];
     if (!f.horaBio) return ['horaBio', 'Anota la hora de biométricos.'];
     if (!f.sedeBio) return ['sedeBio', 'Elige la sede de biométricos.'];
-    if (f.cita && !f.horaCita) return ['horaCita', 'Anota la hora de la entrevista.'];
-    if (f.cita && !f.sedeCita) return ['sedeCita', 'Elige la sede de la entrevista.'];
+    const conEntrevista = f.cita && c.tramiteId !== 'visa-usa-r'; // la renovación solo lleva biométricos
+    if (conEntrevista && !f.horaCita) return ['horaCita', 'Anota la hora de la entrevista.'];
+    if (conEntrevista && !f.sedeCita) return ['sedeCita', 'Elige la sede de la entrevista.'];
   }
   if (n === 'info' && c.pasos.some((x) => nombrePaso(x.clave) === 'dhl') && !f.dhl) return ['dhl', 'Anota si el cliente contrata DHL.'];
   if ((n === 'pago' || n === 'ficha') && !f.pago) return ['pago', `Anota cómo se paga la tarifa ${usa ? 'consular' : 'oficial'}.`];
@@ -160,8 +161,9 @@ function camposDelCaso(c) {
   if (nombres.has('grupo')) C.push({ k: 'grupo', t: 'Citas del grupo', tipo: 'sel', ops: ['Juntas', 'Separadas', 'No va en grupo'] });
   if (nombres.has('pago') || nombres.has('ficha')) C.push({ k: 'pago', t: `Pago de la tarifa ${esUSA(c) ? 'consular' : 'oficial'}`, tipo: 'sel', ops: ['La paga el cliente directo', 'La gestiona TFM'] });
   if (usaCitas) C.push({ k: 'biometricos', t: 'Fecha', tipo: 'fecha', bloque: 'Biométricos' }, { k: 'horaBio', t: 'Hora', tipo: 'hora', bloque: 'Biométricos' }, { k: 'sedeBio', t: 'Sede', tipo: 'sel', ops: SEDES_USA, bloque: 'Biométricos' });
-  if (conCita) C.push({ k: 'cita', t: usaCitas ? 'Fecha' : 'Fecha de la cita', tipo: 'fecha', bloque: usaCitas ? 'Entrevista' : '' });
-  if (usaCitas) C.push({ k: 'horaCita', t: 'Hora', tipo: 'hora', bloque: 'Entrevista' }, { k: 'sedeCita', t: 'Sede', tipo: 'sel', ops: SEDES_USA, bloque: 'Entrevista' });
+  const soloBio = usaCitas && c.tramiteId === 'visa-usa-r'; // renovación de visa de EE. UU.: no hay entrevista
+  if (conCita && !soloBio) C.push({ k: 'cita', t: usaCitas ? 'Fecha' : 'Fecha de la cita', tipo: 'fecha', bloque: usaCitas ? 'Entrevista' : '' });
+  if (usaCitas && !soloBio) C.push({ k: 'horaCita', t: 'Hora', tipo: 'hora', bloque: 'Entrevista' }, { k: 'sedeCita', t: 'Sede', tipo: 'sel', ops: SEDES_USA, bloque: 'Entrevista' });
   if (nombres.has('dhl')) C.push({ k: 'dhl', t: '¿Contrata envío por DHL?', tipo: 'sel', ops: ['Sí', 'No'] });
   if (nombres.has('seguimiento')) C.push({ k: 'resultado', t: 'Resultado', tipo: 'sel', ops: esUSA(c) ? ['Aprobada', 'Negada', 'Proceso administrativo'] : ['Aprobada', 'Negada', 'En proceso'] });
   return C;
