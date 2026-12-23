@@ -480,14 +480,7 @@ async function vistaCaso(id, ajustes) {
     const viejo = $('#ir-grupo'); if (viejo) viejo.remove();
     if (!grupoCaso) return;
     const b = document.createElement('button'); b.className = 'boton'; b.id = 'ir-grupo'; b.type = 'button';
-    b.title = 'Ver los casos de todos los del grupo ' + grupoCaso;
-    b.innerHTML = `${ic('personas')} Ir al grupo ${h(grupoCaso)}`;
-    b.addEventListener('click', async () => {
-      b.disabled = true;
-      ui.casoTexto = grupoCaso; ui.casoFiltro = 'Todos'; ui.casoTramite = ''; ui.casoGrupo = null;
-      try { const n = await nombresPorGrupo(grupoCaso); if (n.size) ui.casoGrupo = n; } catch (e) { /* queda la búsqueda por texto */ }
-      location.hash = '#casos';
-    });
+    conectaIrGrupo(b, grupoCaso);
     ac.insertBefore(b, ac.children[1] || null);
   };
   const buscaGrupo = async () => {
@@ -587,6 +580,21 @@ async function vistaCaso(id, ajustes) {
   pinta();
   buscaGrupo();
 }
+
+/** «Ir al grupo» (detalle del caso y ficha): lleva a Casos con el grupo buscado. */
+function conectaIrGrupo(b, grupo) {
+  b.title = 'Ver los casos de todos los del grupo ' + grupo;
+  b.innerHTML = `${ic('personas')} Ir al grupo ${h(grupo)}`;
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    ui.casoTexto = grupo; ui.casoFiltro = 'Todos'; ui.casoTramite = ''; ui.casoGrupo = null;
+    try { const n = await nombresPorGrupo(grupo); if (n.size) ui.casoGrupo = n; } catch (e) { /* queda la búsqueda por texto */ }
+    location.hash = '#casos';
+  });
+}
+
+/** El caso está abierto y justo en su paso de captura («Capturar la solicitud…»). */
+const enCaptura = (c) => c.estado === 'Abierto' && nombrePaso(pasoDe(c).clave) === 'captura';
 
 // ---------- Pasos por trámite (flujos) ----------
 ui.flujoSel = '';

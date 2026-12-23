@@ -2119,7 +2119,44 @@ async function vistaFicha(token, ajustes) {
         e.preventDefault();
         await abrirDialogo(`<div class="dialogo-cab"><h2>Casos de ${h(f.nombre)}</h2></div><div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.5rem">${lista.map((k) => `<a class="boton" style="max-width:100%;white-space:normal;text-align:left" href="#caso/${h(k.id)}" data-cerrar>${h(k.id)} · ${h(k.tramite)} <small class="tenue">${h(k.estado)}</small></a>`).join('')}</div><div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cerrar</button></div>`, () => {});
       });
+      lista.filter(enCaptura).reverse().forEach((k) => botonCaptura(k, lista.length > 1));
     } catch (e) { /* sin casos: no sale el botón */ }
+  })();
+  // «Captura completada»: da por hecho el paso de captura del caso, igual que «Hecho» dentro del caso (se puede regresar desde ahí).
+  const botonCaptura = (k, conId) => {
+    const ver = $('#fi-ver-caso'); if (!ver) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'boton primario';
+    b.innerHTML = `${ic('check')} Captura completada${conId ? ' · ' + h(k.id) : ''}`;
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        const c = await Datos.obtener('casos', k.id);
+        if (!c || !enCaptura(c)) { b.remove(); toast('El caso ya no está en captura', 'error'); return; }
+        c.datos = c.datos || {}; c.pila = c.pila || []; c.bitacora = c.bitacora || [];
+        const sig = siguientePaso(c);
+        if (!(await confirmar({ titulo: '¿Captura completada?', texto: `${c.id} · ${c.tramite}: se marca hecho «${pasoDe(c).que}»${sig === -1 ? ' y el caso queda terminado.' : ` y pasa a «${c.pasos[sig].que}».`}`, boton: 'Sí, completada' }))) { b.disabled = false; return; }
+        const ahora = new Date().toISOString();
+        c.bitacora.push({ fecha: ahora, quien: quienSoy(ajustes), que: `Hecho: ${pasoDe(c).que}` });
+        if (sig === -1) { c.estado = 'Terminado'; c.cerrado = ahora; c.bitacora.push({ fecha: ahora, quien: quienSoy(ajustes), que: 'Caso terminado' }); }
+        else { c.pila.push(c.paso); c.paso = sig; c.inicioPaso = ahora; }
+        resumirCaso(c);
+        await Datos.guardar('casos', c, `${c.id}: ${sig === -1 ? 'terminado' : `paso ${c.paso + 1}`}`);
+        b.remove(); toast(sig === -1 ? 'Caso terminado' : `Siguiente: ${pasoDe(c).que}`);
+        perfil = null; const t = $('#fi-tabs .activo'); if (t) abre(t.dataset.t); // el estatus de Trámites cambió
+      } catch (err) { b.disabled = false; toast(err.message, 'error'); }
+    });
+    ver.after(b);
+  };
+  // «Ir al grupo»: solo si la persona tiene grupo (en Trámites o, si aún no está ahí, en su link).
+  (async () => {
+    try {
+      let grupo = porNombre ? '' : String(((await enlacesParaGrupo()).find((x) => x.token === token) || {}).grupo || '');
+      if (!grupo) grupo = String(((await lPerfil()).tramites.find((t) => t.grupo) || {}).grupo || '');
+      const antes = $('#fi-cotizar'); if (!grupo || !antes || $('#fi-grupo')) return;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'boton'; b.id = 'fi-grupo';
+      conectaIrGrupo(b, grupo);
+      antes.before(b);
+    } catch (e) { /* sin conexión: no sale el botón */ }
   })();
   // «Nueva cotización» de esta persona: su prospecto sale del caso de este formulario o del nombre; si no existe, se agrega.
   $('#fi-cotizar').addEventListener('click', async (e) => {
