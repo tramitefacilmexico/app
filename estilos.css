@@ -907,3 +907,40 @@ dialog.dialogo.correo { width: min(1040px, 96vw); max-height: 94dvh; }
 .correo-firma { min-height: 6rem; max-height: 20rem; overflow: auto; background: #fff; color: #1f2a3a; border: 1px solid rgba(128, 140, 160, .45); border-radius: 10px; padding: .7rem; }
 .correo-firma img { max-width: 100%; }
 @media (min-width: 860px) { .correo-cols { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); } }
+
+/* ---------- Búsqueda de plantillas (como la de Odoo) ---------- */
+.pla-busca { position: relative; max-width: 720px; margin-bottom: .6rem; }
+.pla-caja { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; padding: .25rem .3rem .25rem .7rem; border: 1px solid var(--linea-2); border-radius: 8px; background: var(--superficie); }
+.pla-caja:focus-within { border-color: var(--azul); }
+.pla-caja > svg { width: 1.05rem; height: 1.05rem; flex: none; fill: none; stroke: var(--tenue); stroke-width: 2; }
+#pla-etq { display: contents; }
+.pla-caja input { flex: 1 1 8rem; width: auto; min-width: 0; border: 0; outline: 0; box-shadow: none; background: none; padding: .3rem .2rem; }
+#pla-abre { flex: none; border: 0; background: none; color: var(--texto-2); cursor: pointer; padding: .45rem .7rem; font-size: .7rem; }
+.pla-etq { display: inline-flex; align-items: center; gap: .35rem; max-width: 100%; font-size: .8rem; border: 1px solid var(--linea-2); border-radius: 6px; background: var(--superficie-2); overflow: hidden; }
+.pla-etq b { background: var(--marino); color: #fff; padding: .15rem .45rem; align-self: stretch; display: flex; align-items: center; }
+.pla-etq span { overflow-wrap: anywhere; }
+.pla-etq button { border: 0; background: none; color: var(--texto-2); cursor: pointer; font-size: 1rem; padding: .1rem .5rem; }
+.pla-sug, .pla-menu { position: absolute; z-index: 6; left: 0; right: 0; top: calc(100% + 4px); background: var(--superficie); border: 1px solid var(--linea-2); border-radius: var(--radio-ch); box-shadow: var(--sombra-2); }
+.pla-sug { list-style: none; margin: 0; padding: .3rem 0; max-height: 60vh; overflow: auto; }
+.pla-sug[hidden], .pla-menu[hidden] { display: none; }
+.pla-sug li { display: flex; align-items: center; min-height: 2.3rem; padding: .2rem .8rem .2rem 2rem; cursor: pointer; position: relative; }
+.pla-sug li:hover, .pla-sug li.sel { background: var(--hover); }
+.pla-sug li.hijo { padding-left: 3.2rem; }
+.pla-sug li.aparte { color: var(--azul); }
+.pla-sug [data-abre] { position: absolute; left: 0; top: 0; bottom: 0; width: 2rem; border: 0; background: none; color: inherit; cursor: pointer; }
+.pla-menu { display: flex; flex-wrap: wrap; gap: .4rem; padding: .7rem; max-height: 70vh; overflow: auto; }
+.pla-menu section { flex: 1 1 11rem; display: flex; flex-direction: column; gap: 2px; }
+.pla-menu h3 { font-size: .88rem; margin: 0 0 .3rem; }
+.pla-menu hr { width: 100%; border: 0; border-top: 1px solid var(--linea); }
+.pla-menu button:not(.boton) { display: flex; align-items: center; gap: .3rem; min-height: 2.1rem; text-align: left; border: 0; background: none; color: var(--texto); font: inherit; cursor: pointer; border-radius: 6px; padding: .2rem .4rem; }
+.pla-menu button:not(.boton):hover { background: var(--hover); }
+.pla-menu .pla-marca { width: 1rem; flex: none; }
+.pla-fav { display: flex; }
+.pla-fav button:first-child { flex: 1; }
+.pla-nuevo-fav { display: flex; flex-direction: column; gap: .35rem; margin-top: .4rem; }
+.pla-grupo { margin-bottom: .5rem; }
+.pla-grupo > summary { cursor: pointer; padding: .55rem .4rem; }
+.pla-coincidir select { width: auto; }
+.pla-regla { display: grid; grid-template-columns: 1fr 1fr 1.3fr auto; gap: .35rem; margin: .4rem 0; }
+.pla-regla > * { min-width: 0; }
+@media (max-width: 600px) { .pla-regla { grid-template-columns: 1fr 1fr; } .pla-regla > :nth-child(3) { grid-column: 1; } }

@@ -1151,7 +1151,7 @@ function segAusenciasPinta(cuerpo, r) {
 
 // ---------- Fase 3: administración (todo solo Roxana e Iván; el servidor lo exige con opSoloAdmin_) ----------
 MENU.splice(MENU.findIndex((m) => m[0] === 'seguimiento') + 1, 0, ['administracion', 'Administración', 'escudo', true]);
-Object.assign(uiOp, { encPer: 'todo', encTram: '', adm: 'corte', msgQ: '', plaQ: '', plaF: '', actDias: 7, actSel: '' });
+Object.assign(uiOp, { encPer: 'todo', encTram: '', adm: 'corte', msgQ: '', plaQ: '', plaFac: null, plaGrupo: '', actDias: 7, actSel: '' });
 const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['mensajes', 'Mensajes'], ['plantillas', 'Plantillas'], ['correos', 'Correos'], ['encuestas', 'Encuestas']];
 
 const pesos = (n) => { const x = Number(n || 0); return '$' + x.toLocaleString('en-US', Number.isInteger(x) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
@@ -1472,39 +1472,213 @@ function admMensajesPinta(cuerpo, r) {
 }
 
 // Plantillas de WhatsApp (copia de las de Odoo; guardar aquí no cambia Odoo): opPlantillas / opPlantillaGuarda.
+// La búsqueda imita la de Odoo (Plantillas de WhatsApp): sugerencias por campo, etiquetas, filtros, agrupar, favoritos y filtro personalizado.
+// «Aplica a» no viene en la copia: son los ids de las que en Odoo aplican a Contacto; las demás copiadas aplican a Lead/Oportunidad (leído el 23-dic).
+const PLA_CONTACTO = new Set('119 128 149 170 169 34 167 129 166 127 124 165 164 163 162 115 161 151 160 159 158 157 156 155 154 153 152 150 114 125 118 117 116 63 43 32 46'.split(' '));
+const plaAplica = (x) => (PLA_CONTACTO.has(String(x.id)) ? 'Contacto' : 'Lead/Oportunidad');
+const PLA_CAMPOS = { nombre: ['Nombre', (x) => x.nombre], texto: ['Contenido', (x) => x.texto], aplica: ['Aplica a', plaAplica], estado: ['Estado', (x) => x.estado] };
+const PLA_OPS = { tiene: 'contiene', no_tiene: 'no contiene', igual: 'es igual a', distinto: 'no es igual a', hay: 'tiene algo', vacio: 'está vacío' };
+const PLA_ESTADOS = ['Borrador', 'Pendiente', 'Aprobada'];
+const PLA_GRUPOS = { aplica: 'Aplica a', estado: 'Estado' };
+
+function plaRegla(x, r) {
+  const v = normal(PLA_CAMPOS[r.campo][1](x)), q = normal(r.valor).trim();
+  if (r.op === 'hay') return !!v; if (r.op === 'vacio') return !v;
+  if (r.op === 'igual') return v === q; if (r.op === 'distinto') return v !== q;
+  return v.includes(q) === (r.op === 'tiene');
+}
+const plaDiceRegla = (r) => `${PLA_CAMPOS[r.campo][0]} ${PLA_OPS[r.op]}${r.op === 'hay' || r.op === 'vacio' ? '' : ` «${r.valor}»`}`;
+/** Como en Odoo: valores del mismo campo se suman (o); etiquetas distintas se cumplen todas (y). */
+function plaCumple(x, facetas) {
+  return facetas.every((f) => {
+    if (f.tipo === 'campo') return f.valores.some((v) => normal(PLA_CAMPOS[f.campo][1](x)).includes(normal(v).trim()));
+    if (f.tipo === 'estado') return f.valores.includes(x.estado);
+    return f.todas ? f.reglas.every((r) => plaRegla(x, r)) : f.reglas.some((r) => plaRegla(x, r));
+  });
+}
+const plaEtiqueta = (f) => (f.tipo === 'campo' ? [PLA_CAMPOS[f.campo][0], f.valores.join(' o ')] : f.tipo === 'estado' ? ['Filtro', f.valores.join(' o ')] : ['Personalizado', f.reglas.map(plaDiceRegla).join(f.todas ? ' y ' : ' o ')]);
+const plaFavoritos = { lee: () => { try { return JSON.parse(localStorage.getItem('tfm-pla-favoritos')) || []; } catch { return []; } }, guarda: (l) => { try { localStorage.setItem('tfm-pla-favoritos', JSON.stringify(l)); } catch { toast('Este dispositivo no deja guardar favoritos.', 'error'); } } };
+const plaCopia = (v) => JSON.parse(JSON.stringify(v));
+
+function plaFiltroPersonalizado(todas) {
+  const opciones = (o, sel) => Object.entries(o).map(([v, t]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${h(t)}</option>`).join('');
+  const campos = Object.fromEntries(Object.entries(PLA_CAMPOS).map(([k, v]) => [k, v[0]]));
+  const reglas = [{ campo: 'nombre', op: 'tiene', valor: '' }];
+  let todasReglas = false;
+  return abrirDialogo(`
+    <form class="dialogo-forma" method="dialog">
+      <div class="dialogo-cab"><h2>Filtro personalizado</h2></div>
+      <div class="dialogo-cuerpo">
+        <label class="chico pla-coincidir">Coincidir con <select id="pf-modo"><option value="o">cualquiera</option><option value="y">todas</option></select> de estas reglas:</label>
+        <div id="pf-reglas"></div>
+        <button type="button" class="boton chico fantasma" id="pf-mas">${ic('mas')} Nueva regla</button>
+        <p class="chico tenue" id="pf-n" aria-live="polite"></p>
+      </div>
+      <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Buscar</button></div>
+    </form>`, (d, cerrar) => {
+    const caja = $('#pf-reglas', d);
+    const completas = () => reglas.filter((r) => r.op === 'hay' || r.op === 'vacio' || r.valor.trim());
+    const cuenta = () => { const l = completas(); $('#pf-n', d).textContent = l.length ? `${todas.filter((x) => plaCumple(x, [{ tipo: 'regla', todas: todasReglas, reglas: l }])).length} de ${todas.length} coinciden` : ''; };
+    const pinta = () => {
+      caja.innerHTML = reglas.map((r, i) => {
+        const fijos = r.campo === 'aplica' ? ['Contacto', 'Lead/Oportunidad'] : r.campo === 'estado' ? PLA_ESTADOS : null;
+        const exacto = fijos && (r.op === 'igual' || r.op === 'distinto');
+        if (exacto && !fijos.includes(r.valor)) r.valor = fijos[0];
+        return `<div class="pla-regla" data-i="${i}"><select data-k="campo" aria-label="Campo">${opciones(campos, r.campo)}</select><select data-k="op" aria-label="Condición">${opciones(PLA_OPS, r.op)}</select>
+          ${r.op === 'hay' || r.op === 'vacio' ? '<span></span>' : exacto ? `<select data-k="valor" aria-label="Valor">${opciones(Object.fromEntries(fijos.map((v) => [v, v])), r.valor)}</select>` : `<input data-k="valor" aria-label="Valor" value="${h(r.valor)}">`}
+          <button type="button" class="boton chico fantasma" data-quita aria-label="Quitar regla" ${reglas.length < 2 ? 'disabled' : ''}>${ic('x')}</button></div>`;
+      }).join('');
+      cuenta();
+    };
+    caja.addEventListener('input', (e) => { const k = e.target.dataset.k; if (k !== 'valor') return; reglas[e.target.closest('[data-i]').dataset.i].valor = e.target.value; cuenta(); });
+    caja.addEventListener('change', (e) => { const k = e.target.dataset.k; if (!k) return; reglas[e.target.closest('[data-i]').dataset.i][k] = e.target.value; if (k !== 'valor') pinta(); else cuenta(); });
+    caja.addEventListener('click', (e) => { const b = e.target.closest('[data-quita]'); if (b) { reglas.splice(b.closest('[data-i]').dataset.i, 1); pinta(); } });
+    $('#pf-mas', d).addEventListener('click', () => { reglas.push({ campo: 'nombre', op: 'tiene', valor: '' }); pinta(); });
+    $('#pf-modo', d).addEventListener('change', (e) => { todasReglas = e.target.value === 'y'; cuenta(); });
+    $('form', d).addEventListener('submit', (e) => { e.preventDefault(); const l = completas(); if (!l.length) { toast('Escribe el valor de la regla.', 'error'); return; } cerrar({ tipo: 'regla', todas: todasReglas, reglas: plaCopia(l) }); });
+    pinta();
+  });
+}
+
 async function admPlantillas(cuerpo) { await cargaPrecios(); return leerOp('opPlantillas', [], (r) => admPlantillasPinta(cuerpo, r)); }
 function admPlantillasPinta(cuerpo, r) {
   const todas = r.plantillas || [];
+  if (!uiOp.plaFac) { const f = plaFavoritos.lee().find((x) => x.defecto); uiOp.plaFac = f ? plaCopia(f.facetas) : []; uiOp.plaGrupo = f ? f.grupo : ''; }
   cuerpo.innerHTML = `
     <p class="tenue chico" style="margin:0 0 .7rem">Copia de las plantillas de Odoo (28 de noviembre). Lo que guardes aquí no cambia Odoo. Los números de cuenta y tarjeta salen ocultos hasta que los escribas.</p>
-    <div class="herramientas"><div class="campo-busqueda">${ic('buscar')}<input id="pla-q" type="search" placeholder="Buscar en las plantillas" value="${h(uiOp.plaQ)}"></div>
-      <select id="pla-f" style="width:auto">${[['', 'Todas'], ['Aprobada', 'Aprobada'], ['Borrador', 'Borrador']].map(([v, t]) => `<option value="${v}" ${v === uiOp.plaF ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div class="pla-busca">
+      <div class="pla-caja">${ic('buscar')}<span id="pla-etq"></span><input id="pla-q" type="search" autocomplete="off" role="combobox" aria-controls="pla-sug" aria-expanded="false" placeholder="Buscar…" value="${h(uiOp.plaQ)}">
+        <button type="button" id="pla-abre" aria-label="Filtros, agrupar y favoritos" aria-expanded="false">▼</button></div>
+      <ul class="pla-sug" id="pla-sug" role="listbox" hidden></ul>
+      <div class="pla-menu" id="pla-menu" hidden></div>
+    </div>
     <div id="pla-l"></div>`;
+  const caja = $('.pla-busca', cuerpo), input = $('#pla-q', cuerpo), sug = $('#pla-sug', cuerpo), menu = $('#pla-menu', cuerpo), abre = $('#pla-abre', cuerpo);
+  let sel = 0, filas = [], abierto = false;
+
+  const tarjeta = (x) => {
+    const det = document.createElement('details'); det.className = 'tarjeta'; det.style.cssText = 'padding:.6rem .9rem;margin-bottom:.5rem';
+    det.innerHTML = `<summary style="cursor:pointer"><b>${h(x.nombre)}</b> <small class="tenue">${h(plaAplica(x))} · ${h(x.estado)}${x.imagen ? ' · lleva imagen en Odoo' : ''}</small></summary>`;
+    det.addEventListener('toggle', () => { if (det.open && det.children.length < 2) det.appendChild(tarjetaTexto(x, { filas: 4, max: 4000, precios: true, alGuardar: async (nuevo, ta) => {
+      let z = await Datos.operacion('opPlantillaGuarda', x.id, nuevo, x.texto);
+      if (z && z.conflicto) {
+        if (!(await confirmarLista({ titulo: 'Otra persona cambió esta plantilla', nota: 'La cambiaron mientras la editabas. ¿Guardar tu texto encima del suyo?', boton: 'Guardar encima', peligro: true }))) { x.texto = z.texto; ta.value = z.texto; ta.dispatchEvent(new Event('input')); return null; }
+        x.texto = z.texto; z = await Datos.operacion('opPlantillaGuarda', x.id, nuevo, x.texto);
+      }
+      x.texto = nuevo; if (z && z.editado) x.editado = z.editado;
+      toast(z && z.sinCambio ? 'Sin cambios' : 'Plantilla guardada');
+      return z;
+    } })); });
+    return det;
+  };
+
+  // Lo escrito filtra al momento por nombre o contenido; al elegir una sugerencia queda como etiqueta.
   const pinta = () => {
-    const q = consultaBusca(uiOp.plaQ), lista = todas.filter((x) => (!uiOp.plaF || x.estado === uiOp.plaF) && coincide(`${x.nombre} ${x.texto}`, q));
+    const q = consultaBusca(uiOp.plaQ), lista = todas.filter((x) => plaCumple(x, uiOp.plaFac) && coincide(`${x.nombre} ${x.texto}`, q));
     const el = $('#pla-l', cuerpo);
     el.innerHTML = `<p class="tenue chico">${lista.length} de ${todas.length} plantillas</p>`;
-    lista.forEach((x) => {
-      const det = document.createElement('details'); det.className = 'tarjeta'; det.style.cssText = 'padding:.6rem .9rem;margin-bottom:.5rem';
-      det.innerHTML = `<summary style="cursor:pointer"><b>${h(x.nombre)}</b> <small class="tenue">${h(x.estado)}${x.imagen ? ' · lleva imagen en Odoo' : ''}</small></summary>`;
-      det.addEventListener('toggle', () => { if (det.open && det.children.length < 2) det.appendChild(tarjetaTexto(x, { filas: 4, max: 4000, precios: true, alGuardar: async (nuevo, ta) => {
-        let z = await Datos.operacion('opPlantillaGuarda', x.id, nuevo, x.texto);
-        if (z && z.conflicto) {
-          if (!(await confirmarLista({ titulo: 'Otra persona cambió esta plantilla', nota: 'La cambiaron mientras la editabas. ¿Guardar tu texto encima del suyo?', boton: 'Guardar encima', peligro: true }))) { x.texto = z.texto; ta.value = z.texto; ta.dispatchEvent(new Event('input')); return null; }
-          x.texto = z.texto; z = await Datos.operacion('opPlantillaGuarda', x.id, nuevo, x.texto);
-        }
-        x.texto = nuevo; if (z && z.editado) x.editado = z.editado;
-        toast(z && z.sinCambio ? 'Sin cambios' : 'Plantilla guardada');
-        return z;
-      } })); });
-      el.appendChild(det);
+    if (!lista.length) { el.innerHTML += '<section class="tarjeta"><div class="vacio">Sin resultados.</div></section>'; return; }
+    if (!uiOp.plaGrupo) { lista.forEach((x) => el.appendChild(tarjeta(x))); return; }
+    const grupos = new Map();
+    lista.forEach((x) => { const k = PLA_CAMPOS[uiOp.plaGrupo][1](x) || 'Ninguno'; (grupos.get(k) || grupos.set(k, []).get(k)).push(x); });
+    [...grupos].sort((a, b) => a[0].localeCompare(b[0])).forEach(([k, l]) => {
+      const g = document.createElement('details'); g.className = 'pla-grupo';
+      g.innerHTML = `<summary><b>${h(k)}</b> <span class="tenue">(${l.length})</span></summary>`;
+      g.addEventListener('toggle', () => { if (g.open && g.children.length < 2) l.forEach((x) => g.appendChild(tarjeta(x))); });
+      el.appendChild(g);
     });
-    if (!lista.length) el.innerHTML = '<section class="tarjeta"><div class="vacio">Sin resultados.</div></section>';
   };
+
+  const etiquetas = () => {
+    const l = uiOp.plaFac.map(plaEtiqueta).concat(uiOp.plaGrupo ? [['Agrupado', PLA_GRUPOS[uiOp.plaGrupo]]] : []);
+    $('#pla-etq', cuerpo).innerHTML = l.map(([t, v], i) => `<span class="pla-etq"><b>${h(t)}</b> <span>${h(v)}</span><button type="button" data-quita="${i}" aria-label="Quitar ${h(t)}">×</button></span>`).join('');
+    input.placeholder = l.length ? '' : 'Buscar…';
+  };
+  const quita = (i) => { if (i < uiOp.plaFac.length) uiOp.plaFac.splice(i, 1); else uiOp.plaGrupo = ''; refresca(); };
+  const refresca = () => { etiquetas(); if (!menu.hidden) pintaMenu(); pinta(); };
+
+  const cierraSug = () => { sug.hidden = true; input.setAttribute('aria-expanded', 'false'); };
+  const cierraMenu = () => { menu.hidden = true; abre.setAttribute('aria-expanded', 'false'); };
+  const pintaSug = () => {
+    const q = input.value.trim();
+    if (!q) { cierraSug(); return; }
+    const dice = (campo, v) => `Búsqueda <b>${h(PLA_CAMPOS[campo][0])}</b> para: <i>${h(v)}</i>`;
+    const aplican = [...new Set(todas.map(plaAplica))].sort().filter((v) => normal(v).includes(normal(q)));
+    filas = [{ campo: 'nombre', valor: q, html: dice('nombre', q) }, { campo: 'texto', valor: q, html: dice('texto', q) }, { campo: 'aplica', valor: q, html: dice('aplica', q), hijos: true }]
+      .concat(abierto ? (aplican.length ? aplican.map((v) => ({ campo: 'aplica', valor: v, html: h(v), hijo: true })) : [{ nada: true, html: '(sin resultados)', hijo: true }]) : [])
+      .concat([{ personalizado: true, html: 'Filtro personalizado…' }]);
+    sel = Math.min(sel, filas.length - 1);
+    sug.innerHTML = filas.map((f, i) => `<li role="option" data-i="${i}" aria-selected="${i === sel}" class="${[i === sel ? 'sel' : '', f.hijo ? 'hijo' : '', f.personalizado ? 'aparte' : ''].join(' ')}">${f.hijos ? `<button type="button" data-abre aria-label="Ver opciones de Aplica a">${abierto ? '▾' : '▸'}</button>` : ''}<span>${f.html}</span></li>`).join('');
+    sug.hidden = false; input.setAttribute('aria-expanded', 'true'); cierraMenu();
+  };
+  const personalizado = async () => { cierraSug(); cierraMenu(); const f = await plaFiltroPersonalizado(todas); if (f) { uiOp.plaFac.push(f); refresca(); } };
+  const elige = (f) => {
+    if (!f || f.nada) return;
+    input.value = uiOp.plaQ = ''; cierraSug(); abierto = false;
+    if (f.personalizado) { pinta(); personalizado(); return; }
+    const ya = uiOp.plaFac.find((x) => x.tipo === 'campo' && x.campo === f.campo);
+    if (!ya) uiOp.plaFac.push({ tipo: 'campo', campo: f.campo, valores: [f.valor] }); else if (!ya.valores.includes(f.valor)) ya.valores.push(f.valor);
+    refresca();
+  };
+
+  const pintaMenu = () => {
+    const est = uiOp.plaFac.find((f) => f.tipo === 'estado'), favs = plaFavoritos.lee();
+    const boton = (attr, marcado, texto) => `<button type="button" ${attr} aria-pressed="${marcado}"><span class="pla-marca">${marcado ? '✓' : ''}</span>${h(texto)}</button>`;
+    menu.innerHTML = `
+      <section><h3>Filtros</h3>${PLA_ESTADOS.map((e) => boton(`data-estado="${e}"`, !!est?.valores.includes(e), e)).join('')}<hr><button type="button" data-pers><span class="pla-marca"></span>Filtro personalizado…</button></section>
+      <section><h3>Agrupar por</h3>${Object.entries(PLA_GRUPOS).map(([k, t]) => boton(`data-grupo="${k}"`, uiOp.plaGrupo === k, t)).join('')}</section>
+      <section><h3>Favoritos</h3>${favs.map((f, i) => `<div class="pla-fav">${boton(`data-fav="${i}"`, false, f.nombre + (f.defecto ? ' (predeterminado)' : ''))}<button type="button" data-borra="${i}" aria-label="Borrar ${h(f.nombre)}">×</button></div>`).join('')}
+        <div class="pla-nuevo-fav"><input id="pla-fav-n" placeholder="Nombre de la búsqueda" maxlength="60" aria-label="Nombre de la búsqueda"><label class="chico"><input type="checkbox" id="pla-fav-d"> Usar por defecto</label><button type="button" class="boton chico" data-guarda>Guardar búsqueda actual</button></div></section>`;
+  };
+
+  input.addEventListener('input', () => { uiOp.plaQ = input.value; sel = 0; pintaSug(); clearTimeout(espera); espera = setTimeout(pinta, 150); });
   let espera;
-  $('#pla-q', cuerpo).addEventListener('input', (e) => { uiOp.plaQ = e.target.value; clearTimeout(espera); espera = setTimeout(pinta, 150); });
-  $('#pla-f', cuerpo).addEventListener('change', (e) => { uiOp.plaF = e.target.value; pinta(); });
-  pinta();
+  input.addEventListener('focus', () => pintaSug());
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Backspace' && !input.value) { const n = uiOp.plaFac.length + (uiOp.plaGrupo ? 1 : 0); if (n) { e.preventDefault(); quita(n - 1); } return; }
+    if (e.key === 'Escape') { cierraSug(); cierraMenu(); e.preventDefault(); return; }
+    if (sug.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { sel = (sel + (e.key === 'ArrowDown' ? 1 : filas.length - 1)) % filas.length; pintaSug(); e.preventDefault(); }
+    else if (e.key === 'Enter') { elige(filas[sel]); e.preventDefault(); }
+    else if ((e.key === 'ArrowRight' && filas[sel]?.hijos && input.selectionStart === input.value.length) || (e.key === 'ArrowLeft' && abierto && (filas[sel]?.hijos || filas[sel]?.hijo))) { abierto = e.key === 'ArrowRight'; if (!abierto) sel = 2; pintaSug(); e.preventDefault(); }
+  });
+  sug.addEventListener('mousedown', (e) => e.preventDefault()); // que el cuadro no pierda el cursor
+  sug.addEventListener('click', (e) => {
+    const li = e.target.closest('li'); if (!li) return;
+    e.stopPropagation(); // la lista se repinta y lo tocado deja de estar dentro
+    if (e.target.closest('[data-abre]')) { abierto = !abierto; sel = 2; pintaSug(); return; }
+    elige(filas[li.dataset.i]);
+  });
+  $('#pla-etq', cuerpo).addEventListener('click', (e) => { const b = e.target.closest('[data-quita]'); if (b) quita(+b.dataset.quita); });
+  abre.addEventListener('click', () => { if (!menu.hidden) { cierraMenu(); return; } cierraSug(); menu.hidden = false; abre.setAttribute('aria-expanded', 'true'); pintaMenu(); });
+  menu.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    e.stopPropagation(); // el menú se repinta y el botón deja de estar dentro
+    const d = b.dataset;
+    if (d.estado) {
+      let f = uiOp.plaFac.find((x) => x.tipo === 'estado');
+      if (!f) uiOp.plaFac.push(f = { tipo: 'estado', valores: [] });
+      f.valores = f.valores.includes(d.estado) ? f.valores.filter((v) => v !== d.estado) : [...f.valores, d.estado];
+      if (!f.valores.length) uiOp.plaFac.splice(uiOp.plaFac.indexOf(f), 1);
+    } else if (d.grupo) uiOp.plaGrupo = uiOp.plaGrupo === d.grupo ? '' : d.grupo;
+    else if ('pers' in d) { personalizado(); return; }
+    else if (d.fav) { const f = plaFavoritos.lee()[d.fav]; uiOp.plaFac = plaCopia(f.facetas); uiOp.plaGrupo = f.grupo; input.value = uiOp.plaQ = ''; cierraMenu(); }
+    else if (d.borra) { const l = plaFavoritos.lee(); l.splice(d.borra, 1); plaFavoritos.guarda(l); }
+    else if ('guarda' in d) {
+      const nombre = $('#pla-fav-n', menu).value.trim(), defecto = $('#pla-fav-d', menu).checked;
+      if (!nombre) { toast('Ponle nombre a la búsqueda.', 'error'); return; }
+      const facetas = plaCopia(uiOp.plaFac);
+      if (uiOp.plaQ.trim()) facetas.push({ tipo: 'regla', todas: false, reglas: ['nombre', 'texto'].map((campo) => ({ campo, op: 'tiene', valor: uiOp.plaQ.trim() })) });
+      const l = plaFavoritos.lee().filter((f) => f.nombre !== nombre).map((f) => (defecto ? { ...f, defecto: false } : f));
+      plaFavoritos.guarda([...l, { nombre, defecto, facetas, grupo: uiOp.plaGrupo }]);
+      toast('Búsqueda guardada en este dispositivo');
+    }
+    refresca();
+  });
+  // Tocar fuera cierra las listas (el oyente se quita solo cuando la pantalla ya no está).
+  const fuera = (e) => { if (!caja.isConnected) { document.removeEventListener('click', fuera); return; } if (!caja.contains(e.target)) { cierraSug(); cierraMenu(); } };
+  document.addEventListener('click', fuera);
+  etiquetas(); pinta();
 }
 
 // ---------- Fase 4: Panel de China integral y fichas de clientes ----------
