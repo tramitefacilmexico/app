@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-112';
+const VERSION_APP = 'tfms-app-113';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1101,7 +1101,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
           ${editable || puedePrecios ? `<section class="tarjeta">
             <div class="tarjeta-cab"><h2>Plantillas de nota</h2>${puedePrecios ? `<button type="button" class="boton chico fantasma" id="pn-nueva">${ic('mas')} Nueva</button>` : ''}</div>
             <div class="tarjeta-cuerpo pila" style="gap:.4rem">
-              ${plantillas.map((p, i) => `<div style="display:flex;gap:.4rem;align-items:center"><button type="button" class="boton pn-usar" data-i="${i}" title="${h(p.texto)}" style="flex:1;min-width:0;justify-content:flex-start;text-align:left;white-space:normal" ${dis}>${h(p.nombre)}</button>${puedePrecios ? `<button type="button" class="boton chico fantasma pn-editar" data-i="${i}" aria-label="Editar la plantilla ${h(p.nombre)}">Editar</button>` : ''}</div>`).join('') || `<p class="tenue chico" style="margin:0">${puedePrecios ? 'Todavía no hay plantillas. Con «Nueva» guardas una.' : 'Todavía no hay plantillas.'}</p>`}
+              ${plantillas.map((p, i) => `<div style="display:flex;gap:.4rem;align-items:center"><button type="button" class="boton pn-usar" data-i="${i}" title="${h(p.texto)}" style="flex:1;min-width:0;justify-content:flex-start;text-align:left;white-space:normal" ${dis}>${h(p.nombre)}</button>${puedePrecios ? `<button type="button" class="boton chico fantasma pn-editar" data-i="${i}" aria-label="Editar la plantilla ${h(p.nombre)}">Editar</button><button type="button" class="boton icono chico fantasma peligro pn-borra" data-i="${i}" title="Borrar" aria-label="Borrar la plantilla ${h(p.nombre)}">${ic('basura')}</button>` : ''}</div>`).join('') || `<p class="tenue chico" style="margin:0">${puedePrecios ? 'Todavía no hay plantillas. Con «Nueva» guardas una.' : 'Todavía no hay plantillas.'}</p>`}
               ${plantillas.length && editable ? '<p class="tenue chico" style="margin:0">Toca una para ponerla en la nota para el cliente.</p>' : ''}
               <div id="pn-adm" class="pila" style="gap:.4rem" hidden>
                 <div style="display:flex;justify-content:space-between;gap:.5rem;align-items:baseline;margin-top:.4rem"><b class="chico">De Administración</b>${puedePrecios ? '<a class="chico" href="#administracion/plantillas">Editar allá</a>' : ''}</div>
@@ -1215,6 +1215,11 @@ async function vistaCotizacion(idCrudo, ajustes) {
 
   function conectar() {
     $('#pn-nueva')?.addEventListener('click', () => editarPlantilla(null));
+    document.querySelectorAll('.pn-borra').forEach((b) => b.addEventListener('click', async () => {
+      const p = plantillas[b.dataset.i];
+      if (!(await confirmar({ titulo: `¿Borrar «${p.nombre}»?`, texto: 'La plantilla deja de salir en las cotizaciones.', boton: 'Borrar', peligro: true }))) return;
+      try { leerCampos(); plantillas = await Datos.notaPlantilla(p.nombre, '', p.nombre); toast('Plantilla borrada'); pinta(); } catch (e) { toast(e.message, 'error'); }
+    }));
     document.querySelectorAll('.pn-editar').forEach((b) => b.addEventListener('click', () => editarPlantilla(plantillas[b.dataset.i])));
     $('#pn-q')?.addEventListener('input', (e) => { pnQ = e.target.value; pintaDeAdmin(); });
     pintaDeAdmin();

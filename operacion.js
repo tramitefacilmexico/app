@@ -1471,6 +1471,8 @@ function admMensajesPinta(cuerpo, r) {
   pinta();
 }
 
+const botonPapelera = (nombre) => `<button type="button" class="boton icono chico fantasma peligro pl-borra" style="float:right;margin:-.3rem 0 0 .5rem" title="Borrar" aria-label="Borrar la plantilla ${h(nombre)}">${ic('basura')}</button>`;
+
 // Plantillas de WhatsApp (copia de las de Odoo; guardar aquí no cambia Odoo): opPlantillas / opPlantillaGuarda.
 // La búsqueda imita la de Odoo (Plantillas de WhatsApp): sugerencias por campo, etiquetas, filtros, agrupar, favoritos y filtro personalizado.
 // «Aplica a» no viene en la copia: son los ids de las que en Odoo aplican a Contacto; las demás copiadas aplican a Lead/Oportunidad (leído el 23-dic).
@@ -1558,7 +1560,12 @@ function admPlantillasPinta(cuerpo, r) {
 
   const tarjeta = (x) => {
     const det = document.createElement('details'); det.className = 'tarjeta'; det.style.cssText = 'padding:.6rem .9rem;margin-bottom:.5rem';
-    det.innerHTML = `<summary style="cursor:pointer"><b>${h(x.nombre)}</b> <small class="tenue">${h(plaAplica(x))} · ${h(x.estado)}${x.imagen ? ' · lleva imagen en Odoo' : ''}</small></summary>`;
+    det.innerHTML = `<summary style="cursor:pointer"><b>${h(x.nombre)}</b> <small class="tenue">${h(plaAplica(x))} · ${h(x.estado)}${x.imagen ? ' · lleva imagen en Odoo' : ''}</small>${botonPapelera(x.nombre)}</summary>`;
+    $('.pl-borra', det).addEventListener('click', async (e) => {
+      e.preventDefault(); e.stopPropagation(); // que no abra ni cierre la plantilla
+      if (!(await confirmar({ titulo: `¿Borrar «${x.nombre}»?`, texto: 'Deja de salir en Plantillas y en las notas de cotización.', boton: 'Borrar', peligro: true }))) return;
+      try { await Datos.operacion('opPlantillaBorra', x.id); todas.splice(todas.indexOf(x), 1); toast('Plantilla borrada'); pinta(); } catch (err) { errorOp(err); }
+    });
     det.addEventListener('toggle', () => { if (det.open && det.children.length < 2) det.appendChild(tarjetaTexto(x, { filas: 4, max: 4000, precios: true, alGuardar: async (nuevo, ta) => {
       let z = await Datos.operacion('opPlantillaGuarda', x.id, nuevo, x.texto);
       if (z && z.conflicto) {
@@ -2313,10 +2320,11 @@ async function admCorreos(cuerpo) {
         <div id="pc-firma" class="correo-firma" contenteditable="true"></div>
         <button class="boton chico primario" id="pc-firma-ok" style="margin-top:.5rem">Guardar firma</button></section>
       <div style="margin-bottom:.7rem"><button class="boton primario" id="pc-nueva">${ic('mas')} Nueva plantilla</button></div>
-      ${lista.length ? lista.map((p, i) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem">
-        <div style="display:flex;justify-content:space-between;gap:.6rem;align-items:center;flex-wrap:wrap"><b>${h(p.nombre)}</b><span style="display:flex;gap:.4rem"><button class="boton chico" data-pc-editar="${i}">Editar</button><button class="boton chico fantasma peligro" data-pc-quitar="${i}">Quitar</button></span></div>
-        <p class="chico" style="margin:.4rem 0 .2rem"><b>Asunto:</b> ${h(p.asunto)}</p>
-        <p class="chico tenue" style="margin:0;white-space:pre-wrap">${h(p.texto)}</p></section>`).join('') : `<section class="tarjeta"><div class="vacio">${ic('correo')}<div>Todavía no hay plantillas.</div></div></section>`}`;
+      ${lista.length ? lista.map((p, i) => `<details class="tarjeta" style="padding:.6rem .9rem;margin-bottom:.5rem">
+        <summary style="cursor:pointer"><b>${h(p.nombre)}</b>${botonPapelera(p.nombre).replace('pl-borra"', `pl-borra" data-pc-quitar="${i}"`)}</summary>
+        <p class="chico" style="margin:.6rem 0 .2rem"><b>Asunto:</b> ${h(p.asunto)}</p>
+        <p class="chico tenue" style="margin:0 0 .6rem;white-space:pre-wrap">${h(p.texto)}</p>
+        <button class="boton chico" data-pc-editar="${i}">Editar</button></details>`).join('') : `<section class="tarjeta"><div class="vacio">${ic('correo')}<div>Todavía no hay plantillas.</div></div></section>`}`;
     const guarda = async (nombre, asunto, texto) => (await Datos.operacion('opCorreoPlantilla', nombre, asunto, texto)).plantillas;
     const edita = (previa) => abrirDialogo(`
       <form class="dialogo-forma" method="dialog">
@@ -2352,10 +2360,11 @@ async function admCorreos(cuerpo) {
     });
     $('#pc-nueva', cuerpo).addEventListener('click', () => edita(null));
     $$('[data-pc-editar]', cuerpo).forEach((b) => b.addEventListener('click', () => edita(lista[b.dataset.pcEditar])));
-    $$('[data-pc-quitar]', cuerpo).forEach((b) => b.addEventListener('click', async () => {
+    $$('[data-pc-quitar]', cuerpo).forEach((b) => b.addEventListener('click', async (e) => {
+      e.preventDefault(); e.stopPropagation();
       const p = lista[b.dataset.pcQuitar];
-      if (!(await confirmar({ titulo: `¿Quitar «${p.nombre}»?`, texto: 'La plantilla deja de salir en la ventana de correo.', boton: 'Quitar', peligro: true }))) return;
-      try { pinta(await guarda(p.nombre, '', '')); toast('Plantilla quitada'); } catch (err) { errorOp(err); }
+      if (!(await confirmar({ titulo: `¿Borrar «${p.nombre}»?`, texto: 'La plantilla deja de salir en la ventana de correo.', boton: 'Borrar', peligro: true }))) return;
+      try { pinta(await guarda(p.nombre, '', '')); toast('Plantilla borrada'); } catch (err) { errorOp(err); }
     }));
   };
   const r = await Datos.operacion('opCorreoDatos', ''); firma = r.firma || ''; pinta(r.plantillas || []);
