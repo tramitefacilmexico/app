@@ -384,6 +384,7 @@ async function vistaCaso(id, ajustes) {
           ${esAdmin(ajustes.rol) && Datos.operacionGuardada ? `<button type="button" class="boton" data-correo="${h(c.cliente)}" data-caso="${h(c.id)}">${ic('correo')} Correo</button>` : ''}
           ${telDeCaso(c) ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(telDeCaso(c))}">${ic('chat')} WhatsApp${contactoDe(c.cliente) ? ' del contacto' : ''}</a>` : ''}</div>
       </div>
+      ${esAdmin(ajustes.rol) && Datos.operacionGuardada ? tarjetaRecordatorios(c) : ''}
       <div id="caso-id"></div>
       <div class="columnas">
         <div class="pila">

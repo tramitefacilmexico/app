@@ -2249,8 +2249,47 @@ function correoHtml_(texto, firma) {
     + (firma ? '<tr><td style="padding:4px 32px 22px"><div style="border-top:1px solid #dde3ec;padding-top:14px">' + firma + '</div></td></tr>' : '')
     + '</table></td></tr></table></body></html>';
 }
+// Recordatorios de cita por correo: 3 días antes y 1 día antes. La app avisa; alguien lo revisa y toca Enviar.
+// Los textos se editan en Administración → Correos (mismo nombre).
+const PIE_CITA_ = '\n\nReciba un cordial saludo.\n\n--\nTrámite Fácil México';
+const DATOS_CITA_ = 'Fecha: {fecha}\nHora: {hora}\nLugar: {sede}';
+const PLANTILLAS_CITA_ = [
+  { nombre: 'Recordatorio de biométricos', asunto: 'Recordatorio: tu cita de biométricos es el {fecha}', texto: 'Hola {nombre},\n\nTe recordamos tu cita de biométricos.\n\n' + DATOS_CITA_ + '\n\nLleva impreso:\n1.- Formato DS-160\n2.- Cita impresa\n3.- Pasaporte\n4.- Visa anterior (si tienes)\n\nSi es menor de edad, además:\n1.- Acta de nacimiento del menor\n2.- Visa del padre o tutor' + PIE_CITA_ },
+  { nombre: 'Recordatorio de entrevista', asunto: 'Recordatorio: tu entrevista consular es el {fecha}', texto: 'Hola {nombre},\n\nTe recordamos tu entrevista consular.\n\n' + DATOS_CITA_ + '\n\nLleva impreso:\n1.- Formato DS-160\n2.- Correo de la cita\n3.- Pasaporte\n4.- Comprobantes de ingresos y estudios\n\nSi es menor de edad, además:\n1.- Acta de nacimiento del menor\n2.- Visa del padre o tutor' + PIE_CITA_ },
+  { nombre: 'Recordatorio de cita', asunto: 'Recordatorio: tu cita es el {fecha}', texto: 'Hola {nombre},\n\nTe recordamos tu cita.\n\n' + DATOS_CITA_ + '\n\nLleva tu pasaporte y tu cita impresa.' + PIE_CITA_ },
+];
+/** Los recordatorios que tocan hoy en un caso abierto: la cita es de hoy a 3 días y ese aviso aún no se manda. */
+function recordatoriosCita(c) {
+  if (!c || c.estado !== 'Abierto') return [];
+  const f = c.datos || {}, usa = /^visa-usa/.test(c.tramiteId || ''), ya = f.recordCorreo || {};
+  const citas = [['bio', f.biometricos, f.horaBio, f.sedeBio, usa ? 'Recordatorio de biométricos' : 'Recordatorio de cita', 'Biométricos']];
+  if (c.tramiteId !== 'visa-usa-r') citas.push(['cita', f.cita, f.horaCita, f.sedeCita, usa ? 'Recordatorio de entrevista' : 'Recordatorio de cita', usa ? 'Entrevista' : 'Cita']);
+  return citas.map(([tipo, fecha, hora, sede, plantilla, nombre]) => {
+    if (!fecha) return null;
+    const dias = difDias(fecha); if (!(dias >= 0 && dias <= 3)) return null;
+    const marca = tipo + '|' + fecha + '|' + (dias <= 1 ? 1 : 3); if (ya[marca]) return null;
+    const larga = new Date(fecha + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const llena = (t) => String(t || '').replace(/^(Hora|Lugar): \{(hora|sede)\}\n?/gm, (m, et, k) => ((k === 'hora' ? hora : sede) ? m : '')).replace(/\{fecha\}/g, larga).replace(/\{hora\}/g, hora || '').replace(/\{sede\}/g, sede || '');
+    return { marca, plantilla, nombre, dias, fecha, hora: hora || '', llena };
+  }).filter(Boolean);
+}
+const cuandoCita_ = (r) => (r.dias === 0 ? 'hoy' : r.dias === 1 ? 'mañana' : 'en ' + r.dias + ' días') + (r.hora ? ' a las ' + r.hora : '');
+/** Tarjeta del caso con el botón para revisar y enviar. */
+function tarjetaRecordatorios(c) {
+  const l = recordatoriosCita(c);
+  return l.length ? `<section class="tarjeta" style="padding:.7rem 1rem;margin-bottom:.7rem">${l.map((r) => `<div style="display:flex;gap:.6rem;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>${ic('correo')} <b>Recordatorio pendiente:</b> ${h(r.nombre.toLowerCase())} ${h(cuandoCita_(r))}</span><button type="button" class="boton chico primario" data-recordar="${h(c.id)}" data-marca="${h(r.marca)}">Revisar y enviar</button></div>`).join('')}</section>` : '';
+}
+// Al enviar se vuelve a leer el caso: con datos sin guardar se perderían.
+function casoSinGuardar_() { const si = !!document.querySelector('#guardar-datos:not([disabled])'); if (si) toast('Primero guarda los datos del caso', 'error'); return si; }
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-recordar]'); if (!b || casoSinGuardar_()) return;
+  const c = (await Datos.listar('casos')).find((x) => x.id === b.dataset.recordar);
+  const r = recordatoriosCita(c).find((x) => x.marca === b.dataset.marca);
+  if (r) abrirCorreo(c.cliente, c.id, r);
+});
+
 /** Ventana para escribir un correo a una persona, con plantillas. {nombre} en una plantilla se cambia por su primer nombre. */
-async function abrirCorreo(nombreCompleto, casoId) {
+async function abrirCorreo(nombreCompleto, casoId, previo) {
   const nombre = String(nombreCompleto || '').replace(/\s*\(persona.*\)$/, '').trim();
   let info;
   try { info = await Datos.operacion('opCorreoDatos', nombre); } catch (e) { errorOp(e); return; }
@@ -2261,7 +2300,7 @@ async function abrirCorreo(nombreCompleto, casoId) {
   const opciones = () => '<option value="">Sin plantilla</option>' + plantillas.map((p, i) => `<option value="${i}">${h(p.nombre)}</option>`).join('');
   await abrirDialogo(`
     <form class="dialogo-forma correo-forma" method="dialog">
-      <div class="dialogo-cab"><h2>Correo a ${h(nombre)}</h2><p>${info.de ? 'Sale de ' + h(info.de) : 'Falta conectar el correo de Proton: se pueden preparar plantillas, pero todavía no se envía.'}</p></div>
+      <div class="dialogo-cab"><h2>Correo a ${h(nombre)}</h2><p>${info.de ? 'Sale de ' + h(info.de) : 'Falta conectar el correo de Proton: se pueden preparar plantillas, pero todavía no se envía.'}${info.correos.length ? '' : '<br><b>Esta persona no tiene correo registrado: escríbelo en «Para».</b>'}</p></div>
       <div class="dialogo-cuerpo correo-cols">
       <div class="pila" style="gap:.5rem">
         <label class="campo"><span>Para</span><input id="co-para" type="email" required list="co-lista" autocomplete="off" value="${h(info.correos[0] || '')}"><datalist id="co-lista">${info.correos.map((c) => `<option value="${h(c)}">`).join('')}</datalist></label>
@@ -2277,6 +2316,10 @@ async function abrirCorreo(nombreCompleto, casoId) {
     </form>`,
   (d, cerrar) => {
     const sel = $('#co-pl', d), asunto = $('#co-asunto', d), texto = $('#co-texto', d);
+    if (previo) { // recordatorio de cita: llega ya escrito, para revisarlo
+      const p = plantillas.find((x) => x.nombre === previo.plantilla) || PLANTILLAS_CITA_.find((x) => x.nombre === previo.plantilla);
+      asunto.value = previo.llena(llena(p.asunto)); texto.value = previo.llena(llena(p.texto));
+    }
     d.onclick = null; // un toque fuera no debe perder lo escrito
     d.classList.add('correo'); d.addEventListener('close', () => d.classList.remove('correo'), { once: true });
     const vista = () => {
@@ -2302,12 +2345,14 @@ async function abrirCorreo(nombreCompleto, casoId) {
     $('form', d).addEventListener('submit', async (e) => {
       e.preventDefault();
       const b = $('#co-envia', d); if (b.disabled) return; b.disabled = true;
-      try { const r = await Datos.operacion('opCorreoEnvia', { para: $('#co-para', d).value.trim(), asunto: ponPrecios(asunto.value), texto: ponPrecios(texto.value), casoId: casoId || '' }); toast(r.msg); cerrar(true); }
+      try { const r = await Datos.operacion('opCorreoEnvia', { para: $('#co-para', d).value.trim(), asunto: ponPrecios(asunto.value), texto: ponPrecios(texto.value), casoId: casoId || '', marca: previo ? previo.marca : '' }); toast(r.msg); cerrar(true);
+        // El envío anota en la bitácora del caso: se vuelve a leer para no guardar encima de una versión vieja.
+        if (casoId) { await Datos.refrescar(); render(); } }
       catch (err) { errorOp(err); b.disabled = false; }
     });
   });
 }
-document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-correo]'); if (b) abrirCorreo(b.dataset.correo, b.dataset.caso); });
+document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-correo]'); if (b && !(b.dataset.caso && casoSinGuardar_())) abrirCorreo(b.dataset.correo, b.dataset.caso); });
 
 // Administración → Correos: las plantillas que salen en la ventana «Correo» (casos, fichas y prospectos).
 async function admCorreos(cuerpo) {
@@ -2367,5 +2412,7 @@ async function admCorreos(cuerpo) {
       try { pinta(await guarda(p.nombre, '', '')); toast('Plantilla borrada'); } catch (err) { errorOp(err); }
     }));
   };
-  const r = await Datos.operacion('opCorreoDatos', ''); firma = r.firma || ''; pinta(r.plantillas || []);
+  const r = await Datos.operacion('opCorreoDatos', ''); firma = r.firma || '';
+  const guardadas = r.plantillas || []; // los recordatorios de cita salen aunque nadie los haya editado
+  pinta(guardadas.concat(PLANTILLAS_CITA_.filter((d) => !guardadas.some((p) => p.nombre === d.nombre))));
 }
