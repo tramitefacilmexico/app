@@ -2357,7 +2357,8 @@ document.addEventListener('click', (e) => { const b = e.target.closest && e.targ
 // Administración → Correos: las plantillas que salen en la ventana «Correo» (casos, fichas y prospectos).
 async function admCorreos(cuerpo) {
   let firma = '';
-  const pinta = (lista) => {
+  const pinta = (guardadas) => { // los recordatorios de cita salen aunque nadie los haya editado
+    const lista = guardadas.concat(PLANTILLAS_CITA_.filter((d) => !guardadas.some((p) => p.nombre === d.nombre)));
     cuerpo.innerHTML = `
       <p class="tenue chico" style="margin:0 0 .7rem">Plantillas de correo. Escribe {nombre} donde vaya el primer nombre del cliente. Con «Insertar precio…» el monto sale siempre de Precios.</p>
       <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem"><b>Firma de todos los correos</b>
@@ -2413,6 +2414,5 @@ async function admCorreos(cuerpo) {
     }));
   };
   const r = await Datos.operacion('opCorreoDatos', ''); firma = r.firma || '';
-  const guardadas = r.plantillas || []; // los recordatorios de cita salen aunque nadie los haya editado
-  pinta(guardadas.concat(PLANTILLAS_CITA_.filter((d) => !guardadas.some((p) => p.nombre === d.nombre))));
+  pinta(r.plantillas || []);
 }
