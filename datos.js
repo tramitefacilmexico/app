@@ -162,7 +162,7 @@ const DatosGoogle = (() => {
   const esLecturaOp = (fn, args) => LECTURAS_OP.includes(fn) || (fn === 'opPaginaVieja' && typeof args[0] !== 'boolean') || (fn === 'opPanel' && PANEL_LECTURAS.includes(args[0]));
   const llaveOp = (fn, args) => fn + JSON.stringify(args);
   // Lecturas que solo cambian con ciertas funciones; todas las demás (casi todo lee la pestaña Trámites o Enlaces) se olvidan tras cualquier cambio.
-  const SOLO_CAMBIAN_CON = { opLogin: ['opCobertura'], opTarifas: [], opMensajes: ['opMensajeGuarda'], opPlantillas: ['opPlantillaGuarda', 'opPlantillaBorra'], opPlantillasNota: ['opPlantillaGuarda', 'opPlantillaBorra'],
+  const SOLO_CAMBIAN_CON = { opLogin: ['opCobertura'], opTarifas: [], opMensajes: ['opMensajeGuarda'], opPlantillas: ['opPlantillaGuarda', 'opPlantillaBorra', 'opPlantillaNombre'], opPlantillasNota: ['opPlantillaGuarda', 'opPlantillaBorra', 'opPlantillaNombre'],
     opAusencias: ['opCobertura', 'opCorreoAtrasados'], opPaginaVieja: ['opPaginaVieja'] };
   function olvidarAfectadas(fn) {
     const m = copiasOp();

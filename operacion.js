@@ -1475,6 +1475,17 @@ function admMensajesPinta(cuerpo, r) {
   pinta();
 }
 
+/** Ventana para cambiar el nombre de una plantilla. Devuelve el nombre nuevo, o null si se cancela. */
+function pideNombrePlantilla(actual) {
+  return abrirDialogo(`
+    <form class="dialogo-forma" method="dialog">
+      <div class="dialogo-cab"><h2>Cambiar nombre</h2><p>Para encontrarlas fácil: País - Tipo - detalle. Sin país: General o Pagos.</p></div>
+      <div class="dialogo-cuerpo"><label class="campo"><span>Nombre</span><input id="pn-n" maxlength="80" value="${h(actual)}"></label></div>
+      <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Guardar</button></div>
+    </form>`, (d, cerrar) => {
+    $('form', d).addEventListener('submit', (e) => { e.preventDefault(); const n = $('#pn-n', d).value.trim(); if (!n) { toast('Escribe el nombre.', 'error'); return; } cerrar(n); });
+  });
+}
 const botonPapelera = (nombre) => `<button type="button" class="boton icono chico fantasma peligro pl-borra" style="float:right;margin:-.3rem 0 0 .5rem" title="Borrar" aria-label="Borrar la plantilla ${h(nombre)}">${ic('basura')}</button>`;
 
 // Plantillas de WhatsApp (copia de las de Odoo; guardar aquí no cambia Odoo): opPlantillas / opPlantillaGuarda.
@@ -1564,7 +1575,13 @@ function admPlantillasPinta(cuerpo, r) {
 
   const tarjeta = (x) => {
     const det = document.createElement('details'); det.className = 'tarjeta'; det.style.cssText = 'padding:.6rem .9rem;margin-bottom:.5rem';
-    det.innerHTML = `<summary style="cursor:pointer"><b>${h(x.nombre)}</b> <small class="tenue">${h(plaAplica(x))} · ${h(x.estado)}${x.imagen ? ' · lleva imagen en Odoo' : ''}</small>${botonPapelera(x.nombre)}</summary>`;
+    det.innerHTML = `<summary style="cursor:pointer"><b>${h(x.nombre)}</b> <small class="tenue">${h(plaAplica(x))} · ${h(x.estado)}${x.imagen ? ' · lleva imagen en Odoo' : ''}</small>${botonPapelera(x.nombre)}<button type="button" class="boton icono chico fantasma pl-nombre" style="float:right;margin:-.3rem 0 0 .5rem" title="Cambiar nombre" aria-label="Cambiar el nombre de ${h(x.nombre)}">${ic('editar')}</button></summary>`;
+    $('.pl-nombre', det).addEventListener('click', async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const nuevo = await pideNombrePlantilla(x.nombre);
+      if (!nuevo || nuevo === x.nombre) return;
+      try { const z = await Datos.operacion('opPlantillaNombre', x.id, nuevo); x.nombre = (z && z.nombre) || nuevo; toast('Nombre guardado'); pinta(); } catch (err) { errorOp(err); }
+    });
     $('.pl-borra', det).addEventListener('click', async (e) => {
       e.preventDefault(); e.stopPropagation(); // que no abra ni cierre la plantilla
       if (!(await confirmar({ titulo: `¿Borrar «${x.nombre}»?`, texto: 'Deja de salir en Plantillas y en las notas de cotización.', boton: 'Borrar', peligro: true }))) return;
@@ -1585,7 +1602,7 @@ function admPlantillasPinta(cuerpo, r) {
 
   // Lo escrito filtra al momento por nombre o contenido; al elegir una sugerencia queda como etiqueta.
   const pinta = () => {
-    const q = consultaBusca(uiOp.plaQ), lista = todas.filter((x) => plaCumple(x, uiOp.plaFac) && coincide(`${x.nombre} ${x.texto}`, q));
+    const q = consultaBusca(uiOp.plaQ), lista = todas.filter((x) => plaCumple(x, uiOp.plaFac) && coincide(`${x.nombre} ${x.texto}`, q)).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     const el = $('#pla-l', cuerpo);
     el.innerHTML = `<p class="tenue chico">${lista.length} de ${todas.length} plantillas</p>`;
     if (!lista.length) { el.innerHTML += '<section class="tarjeta"><div class="vacio">Sin resultados.</div></section>'; return; }

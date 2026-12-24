@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-120';
+const VERSION_APP = 'tfms-app-121';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -50,6 +50,7 @@ const ICONOS = {
   calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   dinero: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>',
+  editar: '<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>',
   basura: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   atras: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
@@ -1305,7 +1306,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
   }
   pinta();
   // Las de Administración llegan después; si el servidor no responde, el resto de la pantalla sigue igual.
-  if (Datos.modo !== 'local' && (editable || puedePrecios)) leerOp('opPlantillasNota', [], (r) => { deAdmin = r.plantillas || []; pintaDeAdmin(); }).catch(() => { /* sin ellas */ });
+  if (Datos.modo !== 'local' && (editable || puedePrecios)) leerOp('opPlantillasNota', [], (r) => { deAdmin = (r.plantillas || []).slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')); pintaDeAdmin(); }).catch(() => { /* sin ellas */ });
 }
 
 // ---------- Precios dentro de plantillas y mensajes ----------
