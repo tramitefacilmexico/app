@@ -220,7 +220,8 @@
     const t = e.target;
     if (e.shiftKey || !t.closest || t.closest('input, textarea, select, dialog, [contenteditable]')) return;
     const archivo = t.closest('.av-archivo'), carpeta = t.closest('a.av-carpeta, button.av-carpeta'), fondo = t.closest('.av-caja, .av-acc, #ng-lista, #ar-lista');
-    const opciones = archivo ? deArchivo(archivo) : carpeta ? deCarpeta(carpeta) : fondo ? deFondo(fondo) : null;
+    const el = archivo || carpeta || fondo, extra = el && el._menu ? ['-', ...el._menu()] : [];   // _menu: acciones propias de la pantalla
+    const opciones = archivo ? [...deArchivo(archivo), ...extra] : carpeta ? [...deCarpeta(carpeta), ...extra] : fondo ? [...deFondo(fondo), ...extra] : null;
     if (opciones && abre(e.clientX, e.clientY, opciones)) e.preventDefault();
   });
   document.addEventListener('pointerdown', (e) => { if (menu && !menu.contains(e.target)) cierra(); }, true);

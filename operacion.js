@@ -2413,27 +2413,102 @@ async function vistaNegocio(ruta) {
   const migas = `<p class="chico"><a href="#archivos">Archivos</a> / <a href="${enlace('')}">Negocio</a>${partes.map((x, i) => ` / <a href="${enlace(partes.slice(0, i + 1).join('/'))}">${h(x)}</a>`).join('')}</p>`;
   const peso = (t) => !t ? '' : t >= 1048576 ? (t / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(t / 1024)) + ' KB';
   const fila = (a, conCarpeta) => {
+    const mas = resp.admin ? `<button type="button" class="boton chico fantasma ng-mas" title="Más acciones" aria-label="Más acciones">⋯</button>` : '';
     const u = urlSegura(a.url), baja = u + (u.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(a.n);
     const veEnLinea = /\.(pdf|png|jpe?g|gif|webp|mp4|webm|txt|md)$/i.test(a.n);
     const sub = [conCarpeta ? a.c : '', peso(a.t), a.url ? '' : 'todavía copiándose'].filter(Boolean).join(' · ');
-    return `<div class="av-archivo">${ic('lista')}<span class="av-nom">${a.url ? `<a href="${h(veEnLinea ? u : baja)}" target="_blank" rel="noopener">${h(a.n)}</a>` : h(a.n)}<small>${h(sub)}</small></span>${a.url ? `<a class="boton chico fantasma" href="${h(baja)}" rel="noopener">Descargar</a>` : ''}</div>`;
+    return `<div class="av-archivo" data-id="${a.id}">${ic('lista')}<span class="av-nom">${a.url ? `<a href="${h(veEnLinea ? u : baja)}" target="_blank" rel="noopener">${h(a.n)}</a>` : h(a.n)}<small>${h(sub)}</small></span>${a.url ? `<a class="boton chico fantasma" href="${h(baja)}" rel="noopener">Descargar</a>` : ''}${mas}</div>`;
   };
   if (!resp.admin && !lista.length) { main().innerHTML = `${cab}<section class="tarjeta"><div class="vacio">Solo Roxana e Iván pueden ver estas carpetas.</div></section>`; return; }
   const interruptor = !resp.admin ? '' : `<section class="tarjeta" style="padding:.7rem 1rem;margin-bottom:.7rem"><label style="display:flex;gap:.6rem;align-items:center;cursor:pointer"><input type="checkbox" id="ng-equipo" ${resp.equipo ? 'checked' : ''}><span><b>El resto del equipo puede verlas</b><br><small class="tenue">Apagado: solo Roxana e Iván. Encendido: todos los roles ven todo, también las hojas de pagos.</small></span></label></section>`;
+  // ---- Cambios (solo Roxana e Iván) ----
+  const otraVez = () => vistaNegocio(ruta);
+  const haz = async (accion, datos, aviso, despues = otraVez) => {
+    try { await Datos.operacion('opNegocioAccion', accion, datos); toast(aviso); despues(); } catch (e) { errorOp(e); }
+  };
+  const carpetas = () => { const t = new Set(); lista.forEach((a) => a.c.split('/').forEach((_, i, p) => t.add(p.slice(0, i + 1).join('/')))); t.delete(''); return [...t].sort((a, b) => a.localeCompare(b, 'es', { numeric: true })); };
+  const destino = async (titulo, excluye) => {
+    const v = await pedirValor({ titulo, etiqueta: 'Carpeta de destino', boton: 'Mover', opciones: [{ v: '/', t: 'Negocio (arriba de todo)' }, ...carpetas().filter((c) => !excluye || (c !== excluye && !c.startsWith(excluye + '/'))).map((c) => ({ v: c, t: c.replace(/\//g, ' › ') }))] });
+    return v == null || v === false || v === '' ? null : (v === '/' ? '' : v);
+  };
+  const deArchivo = (a) => [
+    ['Cambiar nombre…', async () => { const n = await pedirValor({ titulo: 'Cambiar nombre', etiqueta: 'Nombre', valor: a.n }); if (n && n !== a.n) haz('renombrar', { id: a.id, nombre: n }, 'Nombre cambiado'); }],
+    ['Mover a…', async () => { const c = await destino(`Mover «${a.n}»`); if (c !== null && c !== a.c) haz('mover', { id: a.id, carpeta: c }, 'Movido'); }],
+    ['Eliminar', async () => { if (await confirmar({ titulo: `¿Eliminar «${a.n}»?`, texto: 'Va a la papelera de las carpetas del negocio; desde ahí se puede restaurar.', boton: 'Eliminar', peligro: true })) haz('borrar', { id: a.id }, 'En la papelera'); }]];
+  const deCarpeta = (r) => {
+    const n = r.split('/').pop(), padre = r.split('/').slice(0, -1).join('/'), junta = (c, x) => (c ? c + '/' : '') + x;
+    const sigue = (nueva) => () => (ruta === r || ruta.startsWith(r + '/') ? (location.hash = enlace(nueva + ruta.slice(r.length))) : otraVez());
+    return [
+      ['Cambiar nombre…', async () => { const v = await pedirValor({ titulo: 'Cambiar nombre de la carpeta', etiqueta: 'Nombre', valor: n }); if (v && v !== n) haz('carpetaMover', { de: r, a: junta(padre, v.replace(/\//g, ' ')) }, 'Nombre cambiado', sigue(junta(padre, v.replace(/\//g, ' ')))); }],
+      ['Mover a…', async () => { const c = await destino(`Mover la carpeta «${n}»`, r); if (c !== null && c !== padre) haz('carpetaMover', { de: r, a: junta(c, n) }, 'Carpeta movida', sigue(junta(c, n))); }],
+      ['Eliminar', async () => { const k = lista.filter((a) => a.n && (a.c === r || a.c.startsWith(r + '/'))).length;
+        if (await confirmar({ titulo: `¿Eliminar la carpeta «${n}»?`, texto: `${k} archivo${k === 1 ? '' : 's'} van a la papelera; desde ahí se pueden restaurar.`, boton: 'Eliminar', peligro: true })) haz('carpetaBorrar', { ruta: r }, 'En la papelera', () => (ruta === r || ruta.startsWith(r + '/') ? (location.hash = enlace(padre)) : otraVez())); }]];
+  };
+  const nueva = async () => { const v = await pedirValor({ titulo: 'Nueva carpeta', etiqueta: 'Nombre', boton: 'Crear' }); if (v) haz('carpetaNueva', { ruta: (ruta ? ruta + '/' : '') + v.replace(/\//g, ' ') }, 'Carpeta creada'); };
+  let subiendo = false;
+  const sube = async (archivos, enCarpeta = ruta) => {
+    if (!archivos.length) return;
+    if (subiendo) { toast('Espera a que termine la subida anterior.', 'error'); return; }
+    subiendo = true;
+    let bien = 0;
+    for (const a of archivos) {
+      toast(`Subiendo ${a.name}…`);
+      try {
+        const p = await Datos.operacion('opNegocioAccion', 'subirUrl', { nombre: a.name });
+        const x = await fetch(p.url, { method: 'PUT', headers: { 'Content-Type': a.type || 'application/octet-stream' }, body: a });
+        if (!x.ok) throw new Error(x.status === 413 ? 'pesa demasiado (máximo 100 MB)' : 'no se pudo subir');
+        await Datos.operacion('opNegocioAccion', 'subido', { ruta: p.ruta, nombre: a.name, carpeta: enCarpeta });
+        bien++;
+      } catch (e) { toast(`${a.name}: ${e.message}`, 'error'); }
+    }
+    subiendo = false;
+    if (bien) { toast(bien === 1 ? 'Archivo subido' : `${bien} archivos subidos`); otraVez(); }
+  };
+  const elige = () => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.onchange = () => sube([...i.files]); i.click(); };
+  const rutaDe = (tarjeta) => decodeURIComponent((tarjeta.getAttribute('href') || '').replace('#archivos/neg:', ''));
+  const menus = () => {
+    $$('#ng-lista .av-carpeta').forEach((t) => { t._menu = () => deCarpeta(rutaDe(t)); });
+    $$('#ng-lista .av-archivo').forEach((f) => { const a = lista.find((x) => String(x.id) === f.dataset.id); if (a) f._menu = () => deArchivo(a); });
+  };
+  const papelera = () => {
+    const p = [...(resp.papelera || [])].sort((a, b) => String(b.en).localeCompare(String(a.en)));
+    $('#ng-lista').innerHTML = `<p class="chico" style="padding:.6rem 1rem"><b>Papelera</b> · <a href="#" id="ng-volver">volver</a></p>` + (p.map((a) => `<div class="av-archivo">${ic('lista')}<span class="av-nom">${h(a.n)}<small>${h(a.c || 'Negocio')}</small></span><button type="button" class="boton chico fantasma" data-rest="${a.id}">Restaurar</button></div>`).join('') || '<div class="vacio">La papelera está vacía.</div>');
+    $('#ng-volver').addEventListener('click', (e) => { e.preventDefault(); otraVez(); });
+    $$('#ng-lista [data-rest]').forEach((b) => b.addEventListener('click', () => { b.disabled = true; haz('restaurar', { id: Number(b.dataset.rest) }, 'Restaurado'); }));
+  };
+  const barra = !resp.admin ? '' : `<div class="acciones" style="flex-wrap:wrap;margin-bottom:.7rem"><button type="button" class="boton primario" id="ng-subir">${ic('subir')} Subir archivos</button><button type="button" class="boton" id="ng-nueva">${ic('mas')} Nueva carpeta</button>${ruta ? '<button type="button" class="boton fantasma" id="ng-ren">Cambiar nombre de esta carpeta</button><button type="button" class="boton fantasma" id="ng-del">Eliminar esta carpeta</button>' : ''}<button type="button" class="boton fantasma" id="ng-pap">${ic('basura')} Papelera (${(resp.papelera || []).length})</button></div>`;
+  function editable() {
+    const zona = $('#ng-lista');
+    $('#ng-subir').addEventListener('click', elige);
+    $('#ng-nueva').addEventListener('click', nueva);
+    $('#ng-pap').addEventListener('click', papelera);
+    $('#ng-ren')?.addEventListener('click', () => deCarpeta(ruta)[0][1]());
+    $('#ng-del')?.addEventListener('click', () => deCarpeta(ruta)[2][1]());
+    zona._menu = () => [['Subir archivos…', elige], ['Nueva carpeta…', nueva]];
+    zona.addEventListener('click', (e) => {
+      const b = e.target.closest('.ng-mas'); if (!b) return;
+      const c = b.getBoundingClientRect();
+      b.closest('.av-archivo').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: c.left, clientY: c.bottom }));
+    });
+    zona.addEventListener('dragover', (e) => e.preventDefault());
+    zona.addEventListener('drop', (e) => { e.preventDefault(); const t = e.target.closest('.av-carpeta'); sube([...e.dataTransfer.files], t ? rutaDe(t) : ruta); });
+    menus();
+  }
   const porNombre = (x, y) => x.n.localeCompare(y.n, 'es', { numeric: true });
   const carpeta = () => {
     const hijas = new Map();
     lista.forEach((a) => {
       if (ruta && !a.c.startsWith(ruta + '/')) return;
       const sig = a.c.slice(ruta ? ruta.length + 1 : 0).split('/')[0];
-      if (sig) hijas.set(sig, (hijas.get(sig) || 0) + 1);
+      if (sig) hijas.set(sig, (hijas.get(sig) || 0) + (a.n ? 1 : 0));
     });
     const tarjetas = [...hijas].sort((a, b) => a[0].localeCompare(b[0], 'es', { numeric: true }))
       .map(([n, k]) => `<a class="av-carpeta av-persona" href="${enlace((ruta ? ruta + '/' : '') + n)}">${CARPETA_AR}<span><b>${h(n)}</b><small>${k} archivo${k === 1 ? '' : 's'}</small></span></a>`).join('');
-    const aquiMismo = lista.filter((a) => a.c === ruta).sort(porNombre);
+    const aquiMismo = lista.filter((a) => a.n && a.c === ruta).sort(porNombre);
     return (tarjetas ? `<div class="av-cuadricula">${tarjetas}</div>` : '') + aquiMismo.map((a) => fila(a)).join('') || '<div class="vacio">Sin archivos.</div>';
   };
-  main().innerHTML = `${cab}${interruptor}${migas}<div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ng-q" type="search" placeholder="Buscar en el negocio" autocomplete="off"></div></div><section class="tarjeta" id="ng-lista">${carpeta()}</section>`;
+  main().innerHTML = `${cab}${interruptor}${migas}${barra}<div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ng-q" type="search" placeholder="Buscar en el negocio" autocomplete="off"></div></div><section class="tarjeta" id="ng-lista">${carpeta()}</section>`;
+  if (resp.admin) editable();
   const sw = $('#ng-equipo');
   if (sw) sw.addEventListener('change', async () => {
     sw.disabled = true;
@@ -2443,7 +2518,8 @@ async function vistaNegocio(ruta) {
   });
   $('#ng-q').addEventListener('input', (e) => {
     const q = normal(e.target.value).trim();
-    $('#ng-lista').innerHTML = !q ? carpeta() : lista.filter((a) => normal(a.n + ' ' + a.c).includes(q)).sort(porNombre).map((a) => fila(a, true)).join('') || '<div class="vacio">Nada con ese nombre.</div>';
+    $('#ng-lista').innerHTML = !q ? carpeta() : lista.filter((a) => a.n && normal(a.n + ' ' + a.c).includes(q)).sort(porNombre).map((a) => fila(a, true)).join('') || '<div class="vacio">Nada con ese nombre.</div>';
+    if (resp.admin) menus();
   });
 }
 
