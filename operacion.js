@@ -57,7 +57,7 @@ async function leerOp(fn, args, pintar) {
     cuandoLibre(() => { if (sigue()) pintar(d, false); });
   }).catch((e) => {
     if (n !== vistaN || e.codigo === 'sesion') return;   // ya cambió de pestaña: una respuesta vieja nunca dispara avisos
-    if (g.edad > AVISO_COPIA_VIEJA_OP) toast('Google sigue sin responder; ves la última copia guardada (de hace ' + Math.round(g.edad / 60000) + ' min). Se reintenta sola.', 'error');
+    if (g.edad > AVISO_COPIA_VIEJA_OP) toast('El servidor sigue sin responder; ves la última copia guardada (de hace ' + Math.round(g.edad / 60000) + ' min). Se reintenta sola.', 'error');
   });
   return g.data;
 }
@@ -271,16 +271,16 @@ async function vistaLinks(_, ajustes) {
       } else if (que === 'borrar') {
         const p = await Datos.operacion('opBorraPersona', l.token, false);
         const lineas = ['su link, sus respuestas del formulario y su borrador',
-          p.carpeta ? `su carpeta de Drive con ${p.archivos} archivo(s) (va a la papelera de Drive; se recupera durante 30 días)` : ''];
+          'Sus archivos guardados en la app NO se borran: siguen en Archivos (ahí se pueden eliminar, con papelera)'];
         if (p.filaTramites) lineas.push('su fila en Trámites' + (p.tramitesConDatos ? ', CON sus pagos y notas' : ''));
         if (p.avance) lineas.push(`un formulario A MEDIAS${p.avance.nombre ? ` (con datos de «${p.avance.nombre}»)` : ''}: se pierde lo que ya escribieron`);
         if (p.casoPanel) lineas.push(`su caso del panel de China integral (${p.pedido}), con su historial`);
         if (p.casosTableros && p.casosTableros.length) lineas.push(`sus casos: ${p.casosTableros.join(', ')}, con su historial`);
         const nota = (p.panelCompartido ? `El caso del panel ${p.pedido} se queda porque otras personas del mismo pedido siguen en el sistema.\n` : '')
-          + (p.esPrueba ? '' : '⚠ NO parece una prueba: el nombre no empieza con «Prueba». Verifica que sea la persona correcta.\n') + 'Lo de las hojas NO se puede deshacer; solo la carpeta de Drive se recupera.';
+          + (p.esPrueba ? '' : '⚠ NO parece una prueba: el nombre no empieza con «Prueba». Verifica que sea la persona correcta.\n') + 'Esto NO se puede deshacer.';
         if (!(await confirmarLista({ titulo: `Borrar definitivamente a ${p.nombre} (${p.pais}${p.pedido ? ', ' + p.pedido : ''})`, lineas, nota, boton: 'Borrar', peligro: true }))) return;
         r = await Datos.operacion('opBorraPersona', l.token, true);
-        r.msg = `Borrado: ${r.nombre}${r.drive ? ' · carpeta a la papelera' : ''}${r.tramites ? ' · Trámites' : ''}${r.casos ? ` · ${r.casos} caso(s)` : ''}` + (r.fallos && r.fallos.length ? `. No se pudo: ${r.fallos.join('; ')}` : '');
+        r.msg = `Borrado: ${r.nombre}${r.tramites ? ' · Trámites' : ''}${r.casos ? ` · ${r.casos} caso(s)` : ''}` + (r.fallos && r.fallos.length ? `. No se pudo: ${r.fallos.join('; ')}` : '');
       }
       if (!r) return;
       if (r.ok === false) throw new Error(r.error || 'No se pudo.');
@@ -398,9 +398,9 @@ async function vistaLinks(_, ajustes) {
       if (acc === 'borrar') {
         const previas = [], no = await porCadaUno(sel, async (l) => { const p = await Datos.operacion('opBorraPersona', l.token, false); previas.push({ l, p }); });
         if (!previas.length) return confirmarLista({ titulo: 'No se puede borrar', lineas: no, boton: 'Entendido' });
-        const lineas = previas.map(({ p }) => [`${p.nombre} (${p.pais})`, p.carpeta ? `carpeta con ${p.archivos} archivo(s)` : 'sin carpeta',
+        const lineas = previas.map(({ p }) => [`${p.nombre} (${p.pais})`,
           p.tramitesConDatos ? 'CON pagos y notas en Trámites' : '', p.avance ? 'formulario a medias' : '', p.casosTableros && p.casosTableros.length ? 'casos: ' + p.casosTableros.join(', ') : '', p.esPrueba ? '' : '⚠ no parece prueba'].filter(Boolean).join(' · '));
-        if (!(await confirmarLista({ titulo: `Borrar definitivamente a ${previas.length} persona(s)`, lineas, nota: 'Se borran su link, respuestas, fila de Trámites y casos. Las carpetas van a la papelera de Drive (30 días); lo demás NO se puede deshacer.' + (no.length ? '\n\nNo se borran:\n' + no.join('\n') : ''), boton: 'Borrar', peligro: true }))) return;
+        if (!(await confirmarLista({ titulo: `Borrar definitivamente a ${previas.length} persona(s)`, lineas, nota: 'Se borran su link, respuestas, fila de Trámites y casos. Sus archivos guardados en la app no se borran. Esto NO se puede deshacer.' + (no.length ? '\n\nNo se borran:\n' + no.join('\n') : ''), boton: 'Borrar', peligro: true }))) return;
         const fallos = await porCadaUno(previas.map((x) => x.l), async (l) => { const r = await Datos.operacion('opBorraPersona', l.token, true); if (r && r.fallos && r.fallos.length) throw new Error('no se pudo ' + r.fallos.join('; ')); return r; });
         return terminaEnGrupo(previas.length, fallos, 'Borradas');
       }
@@ -633,9 +633,9 @@ async function vistaTramites(buscar, ajustes) {
     $$('#tabla-tram [data-idc]').forEach((c) => c.addEventListener('blur', () => guardar(r.filas[c.dataset.idc], 'id', c.value.trim(), c)));
     $$('#tabla-tram [data-borra]').forEach((b) => b.addEventListener('click', async () => {
       const t = r.filas[b.dataset.borra];
-      if (!(await confirmarLista({ titulo: `¿Borrar a ${t.nombre} de Trámites?`, lineas: [`${t.pais}${t.estatus ? ' · ' + t.estatus : ''}`], nota: 'Se borra su fila de Trámites (queda en «Borrados» para recuperarla) y su carpeta de Drive va a la papelera si está vacía y no la usa nadie más.', boton: 'Borrar', peligro: true }))) return;
+      if (!(await confirmarLista({ titulo: `¿Borrar a ${t.nombre} de Trámites?`, lineas: [`${t.pais}${t.estatus ? ' · ' + t.estatus : ''}`], nota: 'Se borra su fila de Trámites (queda en «Borrados» para recuperarla). Sus archivos guardados en la app no se borran.', boton: 'Borrar', peligro: true }))) return;
       b.disabled = true;
-      try { const z = await Datos.operacion('opTramitesBorra', { idOp: 'b' + Date.now() + Math.random().toString(36).slice(2, 8), fila: t.fila, nombre: t.nombre, pais: t.pais }); toast('Persona borrada de Trámites' + (z && z.carpetas ? ' · su carpeta fue a la papelera' : '')); cargar(); }
+      try { const z = await Datos.operacion('opTramitesBorra', { idOp: 'b' + Date.now() + Math.random().toString(36).slice(2, 8), fila: t.fila, nombre: t.nombre, pais: t.pais }); toast('Persona borrada de Trámites'); cargar(); }
       catch (e) { errorOp(e); b.disabled = false; }
     }));
     $$('#tabla-tram [data-marca]').forEach((c) => c.addEventListener('change', () => { const t = r.filas[c.dataset.marca]; if (c.checked) marcadas.set(llaveT(t), t); else marcadas.delete(llaveT(t)); pintaLote(); }));
@@ -682,7 +682,7 @@ async function vistaTramites(buscar, ajustes) {
     let lista;
     try { lista = (await Datos.operacion('opBorrados')).lista || []; } catch (e) { return errorOp(e); }
     abrirDialogo(`
-      <div class="dialogo-cab"><h2>Borrados de Trámites</h2><p>Se puede recuperar la fila (y su carpeta, si sigue en la papelera).</p></div>
+      <div class="dialogo-cab"><h2>Borrados de Trámites</h2><p>Se puede recuperar la fila.</p></div>
       <div class="dialogo-cuerpo" style="padding:0 1.2rem;max-height:60vh;overflow:auto">${lista.length ? lista.map((x, i) => `<div style="display:flex;gap:.6rem;align-items:center;justify-content:space-between;padding:.45rem 0;border-bottom:1px solid var(--linea)">
         <div><b>${h(x.nombre)}</b><br><small class="tenue">${h(x.pais)}${x.estatus ? ' · ' + h(x.estatus) : ''} · borró ${h(x.quien)} el ${h(String(x.cuando).slice(0, 16))}</small></div>
         ${x.recuperado ? `<small class="tenue">Recuperado</small>` : `<button class="boton chico" data-rec="${i}">Recuperar</button>`}</div>`).join('') : '<p class="tenue">No hay borrados.</p>'}</div>
@@ -865,7 +865,6 @@ async function docRecibidoOtraVia(lista, x, despues) {
   });
 }
 
-/** «Agregar personas» sin formulario (opAgregar de Operación): solo fila en Trámites y carpeta en Drive. */
 /**
  * «¿Quién es el contacto del grupo?»: se elige entre los nombres escritos o entre las personas ya registradas.
  * Si esa persona ya tiene teléfono en su ficha se pone solo; si no, se pide. `nombres()` da la lista del momento.
@@ -1028,96 +1027,6 @@ function segPorRevisarPinta(cuerpo, todas) {
   pinta();
 }
 
-// Carpetas por vincular (pestaña de Operación del mismo nombre). Solo Roxana e Iván.
-async function segCarpetas(cuerpo) {
-  cuerpo.innerHTML = `
-    <p class="tenue chico" style="margin:0 0 .7rem">Personas de Trámites que aún no tienen su carpeta de Drive enlazada. «Pendientes» son las que ya tienen carpeta encontrada: revisa y pulsa «Vincular todas» (o una por una). «Sin carpeta» son las que no se encontraron: búscalas en Drive. Antes de vincular todas se hace una copia de la hoja y todo queda anotado para poder deshacerlo. Para quitar de una persona las carpetas que ya no existen, usa «Revisar carpetas» en Trámites.</p>
-    <div class="herramientas">
-      <div class="campo-busqueda">${ic('buscar')}<input id="car-q" type="search" placeholder="Nombre" value="${h(uiOp.carQ)}"></div>
-      <div class="segmentos" id="car-ver"></div>
-      <button class="boton" id="car-esc">${ic('renovar')} Actualizar lista (solo lo que cambió)</button> <button class="boton fantasma" id="car-esc-todo" title="Vuelve a leer todo Drive">Escaneo completo (~3 min)</button>
-    </div>
-    <div id="car-bulk" style="margin-bottom:.7rem"></div><p class="tenue chico" id="car-fecha" style="margin:0 0 .5rem"></p>
-    <div id="car-lista" class="pila" style="gap:.6rem"><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>`;
-  let r = null;
-  const cargar = async () => {
-    const cb = consultaBusca(uiOp.carQ);
-    try {
-      if (cb.pals.length > 1) { // palabras en desorden: se piden todas las páginas de la palabra más larga y aquí se afinan
-        const base = { q: _largaDe(cb), ver: uiOp.carVer }; let z = await Datos.operacion('opCarpetasPendientes', { ...base, pagina: 1 }); const filas = [...(z.filas || [])];
-        for (let pg = 2; pg <= Math.min(z.paginas || 1, 15); pg++) filas.push(...((await Datos.operacion('opCarpetasPendientes', { ...base, pagina: pg })).filas || []));
-        if (cb.n !== consultaBusca(uiOp.carQ).n) return; // se siguió escribiendo: esta respuesta ya no vale
-        r = recortaDesorden({ ...z, filas }, cb, uiOp.carPagina, 20, (p) => `${p.nombre} ${p.pais}`); pinta();
-      } else await leerOp('opCarpetasPendientes', [{ q: uiOp.carQ, ver: uiOp.carVer, pagina: uiOp.carPagina }], (d) => { r = d; pinta(); });
-    }
-    catch (e) { $('#car-lista').innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; }
-  };
-  const pinta = () => {
-    $('#car-ver').innerHTML = [['pendientes', 'Pendientes', r.pend], ['sin', 'Sin carpeta', r.sin], ['descartadas', 'Descartadas', r.desc]]
-      .map(([k, t, n]) => `<button data-v="${k}" class="${k === uiOp.carVer ? 'activo' : ''}">${h(t)} <small>${n || 0}</small></button>`).join('');
-    $$('#car-ver [data-v]').forEach((b) => b.addEventListener('click', () => { uiOp.carVer = b.dataset.v; uiOp.carPagina = 1; cargar(); }));
-    $('#car-fecha').textContent = r.escaneo ? 'Lista generada el ' + r.escaneo : '';
-    $('#car-bulk').innerHTML = uiOp.carVer === 'pendientes' && r.pend > 0 ? `<button class="boton primario" id="car-todas">${ic('check')} Vincular todas (${r.pend} personas)</button>` : '';
-    $('#car-todas')?.addEventListener('click', async (ev) => {
-      const b = ev.currentTarget;
-      if (!(await confirmarLista({ titulo: `¿Vincular ${r.pend} personas?`, nota: 'Se vinculan con las carpetas encontradas (si alguien tiene varias carpetas del mismo país, se enlazan todas; si solo tiene de otro país, el botón dirá de qué país es).\n\nAntes se hace una copia de la hoja y cada cambio queda anotado para poder deshacerlo. Puede tardar un par de minutos.', boton: 'Vincular todas' }))) return;
-      b.disabled = true; b.textContent = 'Vinculando… no cierres la página';
-      try { const z = await Datos.operacion('opCarpetasVinculaTodas'); toast(`Listo: ${z.personas} personas (${z.filas} filas)${z.copia ? '. Copia previa: ' + z.copia : ''}`); cargar(); }
-      catch (e) { errorOp(e); b.disabled = false; b.textContent = `Vincular todas (${r.pend} personas)`; }
-    });
-    const el = $('#car-lista');
-    if (r.sinEscaneo) { el.innerHTML = `<section class="tarjeta"><div class="vacio">Todavía no hay lista. Pulsa «Actualizar lista».</div></section>`; return; }
-    if (!r.filas.length) { el.innerHTML = `<section class="tarjeta"><div class="vacio">${ic('check')}<div>${uiOp.carVer === 'pendientes' ? 'No queda nadie por revisar.' : uiOp.carVer === 'sin' ? 'No hay personas sin carpeta.' : 'No hay personas descartadas.'}</div></div></section>`; return; }
-    el.innerHTML = r.filas.map((p, i) => `<section class="tarjeta" style="padding:.8rem 1rem">
-      <div><b>${h(p.nombre)}</b> <span class="pildora">${h(p.pais)}</span> <small class="tenue">${h(p.motivo)}</small></div>
-      ${(p.cands || []).map((x, j) => `<div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center;border:1px solid var(--linea);border-radius:10px;padding:.6rem .8rem;margin-top:.5rem">
-        <div><b>${h(x.nombre)}</b>${x.padre ? `<br><small class="tenue">dentro de: ${h(x.padre)}</small>` : ''}<br><small class="tenue">Carpeta de ${h(x.pais)}${x.creada ? ' · creada ' + h(x.creada) : ''}${x.archivos >= 0 ? ` · ${x.archivos} archivo${x.archivos === 1 ? '' : 's'}` : ''}</small></div>
-        <div class="acciones"><a class="boton chico fantasma" href="${h(urlSegura('https://drive.google.com/drive/folders/' + x.id))}" target="_blank" rel="noopener">Abrir</a><button class="boton chico primario" data-vin="${i}:${j}">Vincular esta</button></div></div>`).join('')}
-      <div class="acciones" style="margin-top:.5rem"><button class="boton chico fantasma" data-desc="${i}">${uiOp.carVer === 'pendientes' ? 'Ninguna de estas' : 'Devolver a pendientes'}</button></div></section>`).join('')
-      + (r.paginas > 1 ? `<div class="acciones" style="justify-content:center"><button class="boton chico" id="car-ant" ${r.pagina <= 1 ? 'disabled' : ''}>Anterior</button><span class="tenue chico">Página ${r.pagina} de ${r.paginas}</span><button class="boton chico" id="car-sig" ${r.pagina >= r.paginas ? 'disabled' : ''}>Siguiente</button></div>` : '');
-    $$('#car-lista [data-vin]').forEach((b) => b.addEventListener('click', async () => {
-      const [i, j] = b.dataset.vin.split(':').map(Number), p = r.filas[i], x = p.cands[j];
-      if (!(await confirmarLista({ titulo: `¿Vincular a ${p.nombre}?`, lineas: [`Con la carpeta «${x.nombre}»`], boton: 'Vincular' }))) return;
-      b.disabled = true;
-      try { const z = await Datos.operacion('opCarpetasVincula', { nombre: p.nombre, pais: p.pais }, x.id); toast('Vinculada' + (z.filas > 1 ? ` (${z.filas} filas)` : '')); cargar(); }
-      catch (e) { errorOp(e); b.disabled = false; }
-    }));
-    $$('#car-lista [data-desc]').forEach((b) => b.addEventListener('click', async () => {
-      const p = r.filas[b.dataset.desc]; b.disabled = true;
-      try { await Datos.operacion('opCarpetasDescarta', { nombre: p.nombre, pais: p.pais }, uiOp.carVer !== 'pendientes'); cargar(); }
-      catch (e) { errorOp(e); b.disabled = false; }
-    }));
-    $('#car-ant')?.addEventListener('click', () => { uiOp.carPagina--; cargar(); window.scrollTo(0, 0); });
-    $('#car-sig')?.addEventListener('click', () => { uiOp.carPagina++; cargar(); window.scrollTo(0, 0); });
-  };
-  let espera;
-  $('#car-q').addEventListener('input', (e) => { uiOp.carQ = e.target.value; uiOp.carPagina = 1; clearTimeout(espera); espera = setTimeout(cargar, 350); });
-  const escanea = (completo) => async (ev) => {
-    const b = ev.currentTarget, otro = completo ? $('#car-esc') : $('#car-esc-todo'), txt = b.innerHTML;
-    if (completo && !(await confirmarLista({ titulo: '¿Volver a leer todo Drive?', nota: 'Se vuelve a leer todo Drive para armar la lista. Tarda unos 3 minutos y no cambia nada en Drive ni en Trámites (se conservan las personas que ya descartaste).', boton: 'Leer todo' }))) return;
-    b.disabled = true; if (otro) otro.disabled = true; b.textContent = 'Leyendo Drive… no cierres la página';
-    try { const x = await Datos.operacion('opCarpetasEscanea', completo === true); toast(`Lista actualizada${x.incremental ? ' (solo lo que cambió)' : ''}: ${x.personas} con carpeta encontrada, ${x.sinCarpeta} sin carpeta (${x.segundos} s)`); cargar(); }
-    catch (e) { errorOp(e); }
-    finally { b.disabled = false; if (otro) otro.disabled = false; b.innerHTML = txt; }
-  };
-  $('#car-esc').addEventListener('click', escanea(false));
-  $('#car-esc-todo').addEventListener('click', escanea(true));
-  cargar();
-}
-
-/** Revisar carpetas de una persona (botón en Trámites): quita de la hoja las que ya no existen o están en la papelera. Nunca borra nada en Drive. */
-async function revisarCarpetasPersona(t, despues) {
-  let p;
-  try { p = await Datos.operacion('opCarpetasRevisa', { nombre: t.nombre, pais: t.pais }, false); } catch (e) { return errorOp(e); }
-  if (!p.items || !p.items.length) return toast('Esta persona no tiene carpetas anotadas.');
-  const et = { ok: 'sigue en Drive', papelera: 'está en la PAPELERA', falta: 'ya no se encuentra' };
-  const lineas = p.items.map((it, i) => `Carpeta ${i + 1}${it.nombre ? ` («${it.nombre}»)` : ''}: ${et[it.estado] || it.estado}`);
-  if (!p.muertas) return confirmarLista({ titulo: `Carpetas de ${t.nombre}`, lineas, nota: 'Todas siguen en Drive; no hay nada que quitar.', boton: 'Entendido' });
-  if (!(await confirmarLista({ titulo: `Carpetas de ${t.nombre}`, lineas, nota: `Se quitan los botones de las ${p.muertas} que ya no existen o están en la papelera. No se borra nada en Drive; solo se actualiza la hoja.`, boton: 'Quitar botones' }))) return;
-  try { const z = await Datos.operacion('opCarpetasRevisa', { nombre: t.nombre, pais: t.pais }, true); toast(`Listo: quité ${z.quitadas} carpeta${z.quitadas === 1 ? '' : 's'} de la lista.`); if (despues) despues(); }
-  catch (e) { errorOp(e); }
-}
-
 // Ausencias: quién cubre a quién, y los atrasados en el correo diario (en Operación están dentro de «Actividad del equipo»).
 async function segAusencias(cuerpo) { return leerOp('opAusencias', [], (r) => segAusenciasPinta(cuerpo, r)); }
 function segAusenciasPinta(cuerpo, r) {
@@ -1131,7 +1040,7 @@ function segAusenciasPinta(cuerpo, r) {
           <select data-aus="${h(a)}" style="width:auto"><option value="">No, sí está</option>${roles.filter((x) => x !== a).map((x) => `<option value="${h(x)}" ${m[a] === x ? 'selected' : ''}>Cubre ${h(nom(x))}</option>`).join('')}</select></label>`).join('')}
       </section>
       <section class="tarjeta" style="padding:1rem 1.1rem"><b>Casos atrasados en el correo diario</b>
-        <p class="tenue chico" style="margin:.3rem 0 .7rem">${c.resumen === false ? 'El resumen diario está apagado en la pestaña «Avisos» de la hoja.' : `El resumen diario se manda a las ${h(c.hora)}:00 a ${h(c.correos)} correo(s) de la pestaña «Avisos».`}${c.atrasados ? ' Ahora INCLUYE la lista de casos atrasados (y se manda aunque no haya otra novedad).' : ' Ahora NO incluye los casos atrasados.'}</p>
+        <p class="tenue chico" style="margin:.3rem 0 .7rem">${c.resumen === false ? 'El resumen diario está apagado.' : `El resumen diario se manda a las ${h(c.hora)}:00 a ${h(c.correos)} correo(s).`}${c.atrasados ? ' Ahora INCLUYE la lista de casos atrasados (y se manda aunque no haya otra novedad).' : ' Ahora NO incluye los casos atrasados.'}</p>
         <button class="boton" id="cor-a">${c.atrasados ? 'Quitar los atrasados del correo' : 'Incluir los atrasados en el correo'}</button>
       </section>`;
     $$('[data-aus]', cuerpo).forEach((s) => s.addEventListener('change', async () => {
@@ -1357,7 +1266,7 @@ function admResumenPinta(cuerpo, r) {
   (r.tiles || []).forEach((t) => { if (/^\d{4}$/.test(t.v)) anios.add(t.v); });
   const listaA = [...anios].sort();
   cuerpo.innerHTML = `
-    <p class="tenue chico" style="margin:0 0 .7rem">Trámites y pagos de Roxana. Se calcula solo con lo que se captura en la pestaña Trámites de la hoja.</p>
+    <p class="tenue chico" style="margin:0 0 .7rem">Trámites y pagos de Roxana. Se calcula solo con lo que se captura en Trámites.</p>
     ${(r.tiles || []).length ? `<div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:.8rem">${r.tiles.map((t) => /^año a revisar$/i.test(t.k)
       ? `<section class="tarjeta" style="padding:.8rem 1rem;flex:1;min-width:10rem"><small class="tenue">${h(t.k)}</small><select id="rs-anio" style="font-size:1.2rem;font-weight:700;width:auto;display:block">${listaA.map((a) => `<option ${a === t.v ? 'selected' : ''}>${a}</option>`).join('')}</select></section>`
       : kpiAdm(t.k, t.v)).join('')}</div>` : ''}
@@ -1373,7 +1282,7 @@ function admResumenPinta(cuerpo, r) {
 async function admTarifas(cuerpo) { return leerOp('opTarifas', [], (r) => admTarifasPinta(cuerpo, r)); }
 function admTarifasPinta(cuerpo, r) {
   cuerpo.innerHTML = `
-    <p class="tenue chico" style="margin:0 0 .7rem">Lo que se cobra por trámite. Solo lectura: para cambiar un precio, agrega un renglón nuevo con su fecha de inicio en la pestaña Tarifas de la hoja (no borres los anteriores).</p>
+    <p class="tenue chico" style="margin:0 0 .7rem">Lo que se cobra por trámite. Solo lectura: los cambios de tarifa se piden aparte, con su fecha de inicio.</p>
     <section class="tarjeta">${(r.filas || []).length ? tablaAdm(['País o trámite', 'Vigente desde', 'Tarifa (MXN)'], r.filas.map((f) => `<tr><td>${h(f.pais)}</td><td>${h(f.desde)}</td><td style="text-align:right;font-weight:600">${h(f.tarifa)}</td></tr>`), (i) => i === 2) : '<div class="vacio">No hay tarifas en la pestaña Tarifas.</div>'}</section>
     ${(r.notas || []).length ? `<p class="tenue chico">${r.notas.map(h).join('<br>')}</p>` : ''}`;
 }
@@ -2264,7 +2173,6 @@ async function vistaFicha(token, ajustes) {
       $$('[data-cl]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.cl, 'Link copiado')));
       $$('[data-nc]', c).forEach((b) => b.addEventListener('click', () => $('#fi-nuevo-caso').click()));
       $$('[data-cg]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.cg, 'Link del grupo copiado')));
-      $$('[data-rc]', c).forEach((b) => b.addEventListener('click', () => revisarCarpetasPersona({ nombre: f.nombre, pais: paises[b.dataset.rc] }, () => { perfil = null; abre('todo'); })));
     },
     arch: () => pintaArchivos(c, f.nombre, () => abre('arch')),
     hist: async () => {

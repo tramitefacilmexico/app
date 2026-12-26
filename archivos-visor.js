@@ -93,7 +93,7 @@
       const hay = {};
       lista.forEach((d) => { (hay[seccion(d)] = hay[seccion(d)] || []).push(d); });
       const orden = [];
-      if (hay.persona) orden.push({ k: 'persona', titulo: 'De la persona', nota: 'Sirven para todos sus trámites' });
+      if (hay.persona) orden.push({ k: 'persona', titulo: 'Documentos personales', nota: 'Sirven para todos sus trámites' });
       // Los trámites salen aunque no tengan archivos; del más reciente al más viejo.
       [...tramites].sort((a, b) => Number(b.fila) - Number(a.fila)).forEach((t) => orden.push({ k: 'f:' + t.fila, titulo: nombres[t.fila], nota: t.estatus }));
       Object.keys(hay).filter((k) => k.startsWith('p:')).forEach((k) => orden.push({ k, titulo: k.slice(2) + ' · sin trámite asignado', nota: '' }));

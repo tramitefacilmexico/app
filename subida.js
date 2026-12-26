@@ -1,5 +1,5 @@
 /* Subida de archivos a la función «subida» (la misma que usa el formulario del cliente), con el link de la persona.
-   La usan la pestaña Archivos de la ficha y la página subir.html del cliente. El archivo va a Storage y el servidor lo pasa a Drive. */
+   La usan la pestaña Archivos de la ficha y la página subir.html del cliente. El archivo va a Storage y el servidor lo acomoda en el archivo. */
 (function (g) {
   const MAX = 15 * 1024 * 1024;
   // campo = nombre que la tabla campo_tipo convierte en el tipo de documento (etapa 1 del visor).

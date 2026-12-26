@@ -294,7 +294,7 @@ async function eliminarCaso(id, casos) {
   try {
     const v = await Datos.casoElimina(id, false);
     const cosas = [v.link ? 'su link del formulario y las respuestas que haya enviado' : '', v.filaTramites ? 'su fila en Trámites' : '', v.ficha ? 'su ficha de cliente' : '', 'su bitácora y sus pasos'].filter(Boolean);
-    if (!(await confirmar({ titulo: `¿Eliminar el caso ${id}?`, texto: `Vas a borrar el caso de ${(k && k.cliente) || v.cliente} y TODO lo que se creó con él: ${cosas.join(', ')}. Esto no se puede deshacer en la app.`, boton: 'Eliminar todo', peligro: true }))) return false;
+    if (!(await confirmar({ titulo: `¿Eliminar el caso ${id}?`, texto: `Vas a borrar el caso de ${(k && k.cliente) || v.cliente} y TODO lo que se creó con él: ${cosas.join(', ')}. Esto no se puede deshacer en la app. Sus archivos guardados en la app no se borran.`, boton: 'Eliminar todo', peligro: true }))) return false;
     const r = await Datos.casoElimina(id, true);
     if (r.fallos && r.fallos.length) toast(`Caso eliminado, pero no pude borrar: ${r.fallos.join('; ')}`, 'error'); else toast('Caso eliminado por completo');
     return true;

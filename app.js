@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-146';
+const VERSION_APP = 'tfms-app-148';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -324,7 +324,7 @@ async function pintarMarco(seccion, ajustes) {
     $('#rol-select').addEventListener('change', async (e) => { await Datos.guardarAjustes({ rol: e.target.value }); toast(`Ahora pruebas como ${e.target.value}`); render(); });
   } else {
     const u = ajustes.usuario;
-    pie.innerHTML = `<div class="ficticio en-linea-ok"><span class="punto ok"></span> Conectado a Google</div>
+    pie.innerHTML = `<div class="ficticio en-linea-ok"><span class="punto ok"></span> Conectado</div>
       <div class="rol-selector">${avatar(u.nombre, 'chico')}<span><small>${h(u.rol)}</small><b>${h(u.nombre)}</b></span>
         <button class="salir" id="salir" title="Cerrar sesión">${ic('salir')}</button></div>`;
     $('#salir').addEventListener('click', async () => { await Datos.salir(); toast('Sesión cerrada'); render(); });
@@ -1445,14 +1445,15 @@ async function vistaAjustes(_, ajustes) {
   const hist = await Datos.historial();
 
   // En Google casi nunca se toca: va plegada al final
-  const conexion = `
+  // Ya conectada no hay nada que configurar: solo la versión.
+  const conexion = google ? `<p class="tenue chico">${ic('nube')} Conectado · versión ${h(VERSION_APP)}</p>` : `
     <details class="tarjeta plegable" ${google ? '' : 'open'}>
       <summary class="tarjeta-cab"><h2>Conexión</h2>${google ? `<span class="pildora">${ic('nube')} Google · versión ${h(VERSION_APP)}</span>` : '<span class="pildora ambar">Prototipo local</span>'}</summary>
       <div class="tarjeta-cuerpo pila" style="gap:.8rem">
-        <div class="segmentos" id="modo"><button data-m="local" class="${google ? '' : 'activo'}">Local (ficticio)</button><button data-m="google" class="${google ? 'activo' : ''}">${ic('nube')} Google</button></div>
-        <label class="campo"><span>Dirección del servidor (implementación web, termina en /exec)</span><input id="url" value="${h(Conexion.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>
+        <div class="segmentos" id="modo"><button data-m="local" class="${google ? '' : 'activo'}">Local (ficticio)</button><button data-m="google" class="${google ? 'activo' : ''}">${ic('nube')} En línea</button></div>
+        <label class="campo"><span>Dirección del servidor</span><input id="url" value="${h(Conexion.url)}"></label>
         <div class="acciones"><button id="conectar" class="boton primario">${ic('nube')} Probar y usar</button></div>
-        <p class="tenue chico" style="margin:0">Local guarda todo en este navegador con datos ficticios. Google usa la hoja nueva con cuentas, permisos y respaldo diario.</p>
+        <p class="tenue chico" style="margin:0">Local guarda todo en este navegador con datos ficticios. En línea usa la base de datos, con cuentas, permisos y respaldo diario.</p>
       </div>
     </details>`;
 
@@ -1515,7 +1516,7 @@ async function vistaAjustes(_, ajustes) {
   // Conexión
   let modoElegido = Datos.modo;
   $$('#modo button').forEach((b) => b.addEventListener('click', () => { modoElegido = b.dataset.m; $$('#modo button').forEach((x) => x.classList.toggle('activo', x === b)); }));
-  $('#conectar').addEventListener('click', async () => {
+  $('#conectar')?.addEventListener('click', async () => {
     const url = $('#url').value.trim();
     if (modoElegido === 'google') {
       if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(url)) { toast('La dirección debe ser la de la implementación web (termina en /exec).', 'error'); return; }
@@ -1633,9 +1634,8 @@ async function vistaAcceso(pestana) {
   try { estado = await Datos.estadoServidor(); }
   catch (e) {
     marco(`<h1>Sin conexión</h1><p class="tenue">${h(e.message)}</p>
-      <label class="campo"><span>Dirección del servidor</span><input id="url" value="${h(Conexion.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>
       <button id="reintentar" class="boton primario bloque">Reintentar</button>`);
-    $('#reintentar').addEventListener('click', () => { Conexion.fijar('google', $('#url').value.trim()); vistaAcceso(); });
+    $('#reintentar').addEventListener('click', () => { vistaAcceso(); });
     return;
   }
   const enviar = (form, fn) => form.addEventListener('submit', async (e) => {
@@ -1654,7 +1654,7 @@ async function vistaAcceso(pestana) {
   const iguales = (d) => { if (d.clave !== d.clave2) throw new Error('Las contraseñas no coinciden.'); };
 
   if (!estado.instalado) {
-    marco(`<h1>Primera instalación</h1><p class="tenue">Crea la cuenta de Iván (puede todo). Usa el correo de la cuenta de Google dueña del proyecto.</p>
+    marco(`<h1>Primera instalación</h1><p class="tenue">Crea la cuenta de Iván (puede todo). Usa el correo del dueño del proyecto.</p>
       <form id="f" class="pila" style="gap:.8rem">
         <label class="campo"><span>Nombre</span><input name="nombre" required autocomplete="name"></label>
         <label class="campo"><span>Correo</span><input name="correo" type="email" required autocomplete="email"></label>

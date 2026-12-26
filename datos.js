@@ -126,7 +126,7 @@ const DatosGoogle = (() => {
         try { j = await r.json(); break; } catch (e) {
           // Google a veces contesta una página de error (saturado o sin tiempo) en vez de datos: una lectura se repite una vez.
           if (reintentar && intento < 1) { await new Promise((ok) => setTimeout(ok, 1500)); continue; }
-          throw new ErrorServidor('Google tardó demasiado o estaba saturado y no respondió datos. Vuelve a intentarlo en unos segundos.', 'red');
+          throw new ErrorServidor('El servidor tardó demasiado o estaba saturado y no respondió datos. Vuelve a intentarlo en unos segundos.', 'red');
         }
       }
       if (!j.ok) {
