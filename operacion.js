@@ -2269,41 +2269,7 @@ async function vistaFicha(token, ajustes) {
       $$('[data-cg]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.cg, 'Link del grupo copiado')));
       $$('[data-rc]', c).forEach((b) => b.addEventListener('click', () => revisarCarpetasPersona({ nombre: f.nombre, pais: paises[b.dataset.rc] }, () => { perfil = null; abre('todo'); })));
     },
-    arch: async () => {
-      c.innerHTML = '<section class="tarjeta"><div class="vacio">Leyendo los archivos…</div></section>';
-      const demo = Datos.modo === 'local';
-      const docs = demo ? DEMO_DOCS_VISOR(f.nombre) : (await Datos.operacion('opArchivosVisor', f.nombre)).docs || [];
-      /* Lo anterior a la migración sigue en Drive: se lista aparte, debajo, y no frena el visor. */
-      const drive = async (el) => {
-        if (demo) return;
-        el.innerHTML = '<section class="tarjeta"><div class="vacio">Leyendo las carpetas en Drive…</div></section>';
-        try {
-          const r = await Datos.operacion('opArchivos', f.nombre);
-          el.innerHTML = '<h3 style="margin:.4rem 0">En Drive (anteriores)</h3>' + (r.carpetas || []).map((k) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem"><div style="display:flex;justify-content:space-between;gap:.6rem"><b>${h(k.etiqueta)}${k.nombre ? ` <small class="tenue">${h(k.nombre)}</small>` : ''}</b><a href="${h(urlSegura(k.url))}" target="_blank" rel="noopener">Abrir en Drive</a></div>
-            ${k.error ? `<p class="tenue chico">${h(k.error)}</p>` : k.archivos.length ? `<ul class="chico" style="margin:.4rem 0 0;padding-left:1.1rem">${k.archivos.map((a) => `<li><a href="${h(urlSegura(a.url))}" target="_blank" rel="noopener">${h(a.n)}</a> <small class="tenue">${h(a.f)}</small></li>`).join('')}</ul>${k.mas ? '<p class="tenue chico">Hay más archivos; ábrela en Drive.</p>' : ''}` : '<p class="tenue chico">Carpeta vacía.</p>'}</section>`).join('') || '';
-        } catch (e) { el.innerHTML = `<p class="tenue chico">${h(e.message)}</p>`; }
-      };
-      /* Lo que piden sus casos abiertos y no está: ni marcado Recibido / No aplica en el caso, ni hay un archivo de ese tipo. */
-      const mios = (await Datos.listar('casos')).filter((k) => k.estado === 'Abierto' && normal(k.cliente).trim() === normal(f.nombre).trim());
-      const faltan = [], hay = new Set(docs.map((d) => d.tipo));
-      mios.forEach((k) => {
-        const est = (k.datos && k.datos.docs) || {};
-        documentosDelCaso(k).forEach((d) => {
-          const marcado = est[d.doc];
-          if (marcado === 'Recibido' || marcado === 'No aplica') return;
-          if (marcado !== 'Falta' && (!d.obligatorio || d.depende || hay.has(tipoDeDoc(d.doc)))) return;
-          faltan.push({ id: k.id, tramite: k.tramite, doc: d.doc });
-        });
-      });
-      c.innerHTML = '<div id="av-acc"></div><div id="av-visor"></div>';
-      accionesArchivos($('#av-acc', c), c, f.nombre, docs, () => abre('arch'));
-      window.VisorArchivos.pinta($('#av-visor', c), f.nombre, docs, drive, { faltan, noAplica: async (x) => {
-        const k = (await Datos.listar('casos')).find((y) => y.id === x.id);
-        if (!k) return;
-        await Datos.guardar('casos', { ...k, datos: { ...k.datos, docs: { ...((k.datos && k.datos.docs) || {}), [x.doc]: 'No aplica' } } }, `${k.id}: ${x.doc} no aplica`);
-        toast('Marcado como «No aplica»'); perfil = null; abre('arch');
-      } });
-    },
+    arch: () => pintaArchivos(c, f.nombre, () => abre('arch')),
     hist: async () => {
       const p = await lPerfil();
       const r = await Datos.operacion('opHistorial', { nombre: f.nombre, pais: f.pais, ids: p.casos.map((k) => k.id) });
@@ -2316,32 +2282,88 @@ async function vistaFicha(token, ajustes) {
     try { await tabs[t](); } catch (e) { c.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; }
   };
   $$('#fi-tabs [data-t]').forEach((b) => b.addEventListener('click', () => abre(b.dataset.t)));
-  abre(abrirEnArchivos ? 'arch' : porNombre ? 'todo' : 'resp');
-  abrirEnArchivos = false;
+  abre(porNombre ? 'todo' : 'resp');
 }
 
-/** Subir (botón o arrastrando), descargar todo en ZIP y copiar el link de subida del cliente, en la pestaña Archivos. */
-async function accionesArchivos(el, zona, nombre, docs, recarga) {
+const TIPOS_DE_LA_PERSONA = ['Pasaporte', 'INE', 'Acta de nacimiento', 'Acta de matrimonio', 'Licencia de conducir', 'Visa USA', 'Visa anterior'];
+const idDrive_ = (url) => (String(url || '').match(/\/d\/([A-Za-z0-9_-]{10,})/) || [])[1] || '';
+
+/** Los archivos de una persona: los ya ligados en la app más los que están en sus carpetas de Drive, todos en carpetas por tipo. */
+async function pintaArchivos(c, nombre, recarga) {
+  c.innerHTML = '<section class="tarjeta"><div class="vacio">Leyendo los archivos…</div></section>';
+  const demo = Datos.modo === 'local';
+  const ligados = demo ? DEMO_DOCS_VISOR(nombre) : (await Datos.operacion('opArchivosVisor', nombre)).docs || [];
+  const casos = await Datos.listar('casos');
+  c.innerHTML = '<div id="av-acc"></div><div id="av-visor"></div><p id="av-estado" class="tenue chico"></p><div id="av-drive"></div>';
+  const acc = $('#av-acc', c), visor = $('#av-visor', c), estado = $('#av-estado', c), pie = $('#av-drive', c);
+  const noAplica = async (x) => {
+    const k = (await Datos.listar('casos')).find((y) => y.id === x.id);
+    if (!k) return;
+    await Datos.guardar('casos', { ...k, datos: { ...k.datos, docs: { ...((k.datos && k.datos.docs) || {}), [x.doc]: 'No aplica' } } }, `${k.id}: ${x.doc} no aplica`);
+    toast('Marcado como «No aplica»'); recarga();
+  };
+  /* Lo que piden sus casos abiertos y no está: ni marcado Recibido / No aplica en el caso, ni hay un archivo de ese tipo. */
+  const faltantes = (docs) => {
+    const mios = casos.filter((k) => k.estado === 'Abierto' && normal(k.cliente).trim() === normal(nombre).trim());
+    const faltan = [], hay = new Set(docs.map((d) => d.tipo));
+    mios.forEach((k) => {
+      const est = (k.datos && k.datos.docs) || {};
+      documentosDelCaso(k).forEach((d) => {
+        const marcado = est[d.doc], tipo = tipoDeDoc(d.doc);
+        if (marcado === 'Recibido' || marcado === 'No aplica') return;
+        if (marcado !== 'Falta' && (!d.obligatorio || d.depende || hay.has(tipo))) return;
+        faltan.push({ id: k.id, tramite: k.tramite, doc: d.doc, tipo });
+      });
+    });
+    return faltan;
+  };
+  // Los faltantes esperan a Drive: si no, saldría como «falta» algo que ya está allá.
+  const pinta = (docs, conFaltantes) => window.VisorArchivos.pinta(visor, nombre, docs, null, { faltan: conFaltantes ? faltantes(docs) : [], noAplica });
+  pinta(ligados, demo);
+  accionesArchivos(acc, c, visor, nombre, ligados, recarga);
+  if (demo) return;
+  estado.textContent = 'Leyendo las carpetas de Drive…';
+  try {
+    const r = await Datos.operacion('opArchivos', nombre);
+    if (!visor.isConnected) return;   // ya se fue a otra pestaña
+    const ya = new Set(ligados.map((d) => idDrive_(d.url)).filter(Boolean)), sueltos = [];
+    (r.carpetas || []).forEach((k) => (k.archivos || []).forEach((a) => {
+      const id = idDrive_(a.url);
+      if (id && ya.has(id)) return;
+      if (id) ya.add(id);
+      const tipo = SubidaTFM.tipoDeNombre(a.n.split(' / ').pop());
+      sueltos.push({ id: '', n: a.n, tipo, alcance: TIPOS_DE_LA_PERSONA.includes(tipo) ? 'persona' : 'tramite', pais: k.etiqueta || '', tramite: '', estado: 'En Drive', motivo: '', f: a.f, mime: '', tam: 0, url: a.url, enCamino: false });
+    }));
+    pinta(ligados.concat(sueltos), true);
+    estado.textContent = sueltos.length ? `${sueltos.length} archivo${sueltos.length === 1 ? '' : 's'} de Drive acomodado${sueltos.length === 1 ? '' : 's'} por su nombre.${ligados.length ? ' El ZIP todavía no los incluye.' : ''}` : '';
+    pie.innerHTML = (r.carpetas || []).map((k) => `<p class="chico" style="margin:.2rem 0"><a href="${h(urlSegura(k.url))}" target="_blank" rel="noopener">Abrir en Drive: ${h(k.etiqueta)}${k.nombre ? ' · ' + h(k.nombre) : ''}</a>${k.error ? ` <span class="tenue">${h(k.error)}</span>` : k.mas ? ' <span class="tenue">(hay más archivos allá)</span>' : ''}</p>`).join('');
+  } catch (e) { if (visor.isConnected) { pinta(ligados, true); estado.textContent = e.message; } }
+}
+
+/** Subir (botón o arrastrando; el tipo sale del nombre o de la carpeta donde se suelta), ZIP y link de subida del cliente. */
+async function accionesArchivos(el, zona, visor, nombre, docs, recarga) {
+  zona.ondragover = zona.ondrop = null;
   if (Datos.modo === 'local') { el.innerHTML = '<p class="tenue chico">En el prototipo no se suben ni descargan archivos.</p>'; return; }
   let links = [];
   try { links = (await Datos.operacion('opEnlaces')).filter((x) => x.token && x.estado !== 'Cancelado' && normal(x.nombre).trim() === normal(nombre).trim()); }
   catch (e) { el.innerHTML = `<p class="tenue chico">${h(e.message)}</p>`; return; }
+  if (!el.isConnected) return;
   el.innerHTML = `<section class="tarjeta av-acc">
-    ${links.length ? `<div class="av-acc-fila">${links.length > 1 ? `<select id="av-link" aria-label="Para qué trámite">${links.map((l, i) => `<option value="${i}">${h(l.pais || 'Link ' + (i + 1))}${l.tipo ? ' · ' + h(l.tipo) : ''}</option>`).join('')}</select>` : ''}
-      <select id="av-tipo" aria-label="Qué documento es"><option value="">¿Qué documento es?</option>${SubidaTFM.TIPOS.map((t) => `<option value="${t.campo}">${h(t.nombre)}</option>`).join('')}</select>
-      <label class="boton primario">Subir archivo<input type="file" id="av-arch" multiple hidden></label></div>` : '<p class="tenue chico">Para subir archivos, esta persona necesita un link (menú Links).</p>'}
-    <div class="av-acc-fila">${docs.length ? '<button class="boton" id="av-zip">Descargar todo (ZIP)</button>' : ''}${links.length ? '<button class="boton" id="av-copia">Link de subida para el cliente (formato PDF)</button>' : ''}</div>
-    ${links.length ? '<p class="av-suelta">Arrastra aquí tus archivos, después de elegir qué documento es.</p>' : ''}</section>`;
+    <div class="av-acc-fila">${links.length ? '<label class="boton primario">Subir archivo<input type="file" id="av-arch" multiple hidden></label>' : ''}
+      ${docs.length ? '<button class="boton" id="av-zip">Descargar todo (ZIP)</button>' : ''}${links.length ? '<button class="boton" id="av-copia">Link de subida para el cliente (formato PDF)</button>' : ''}
+      ${links.length > 1 ? `<select id="av-link" aria-label="Para qué trámite">${links.map((l, i) => `<option value="${i}">${h(l.pais || 'Link ' + (i + 1))}${l.tipo ? ' · ' + h(l.tipo) : ''}</option>`).join('')}</select>` : ''}</div>
+    ${links.length ? '<p class="av-suelta">Arrastra aquí tus archivos. Se acomodan solos por su nombre; si los sueltas sobre una carpeta, van a esa.</p>' : '<p class="tenue chico">Para subir archivos, esta persona necesita un link (menú Links).</p>'}</section>`;
   const link = () => links[+(($('#av-link', el) || {}).value || 0)];
   let subiendo = false;
-  const sube = async (archivos) => {
-    if (!archivos.length || subiendo) return;
-    const campo = $('#av-tipo', el).value;
-    if (!campo) { toast('Elige primero qué documento es.', 'error'); return; }
+  const sube = async (archivos, carpeta) => {
+    if (!archivos.length) return;
+    if (subiendo) { toast('Espera a que termine la subida anterior.', 'error'); return; }
     subiendo = true;
     let bien = 0;
     for (const a of archivos) {
-      toast(`Subiendo ${a.name}…`);
+      const campo = SubidaTFM.campoDe(carpeta || SubidaTFM.tipoDeNombre(a.name));
+      const tipo = (SubidaTFM.TIPOS.find((t) => t.campo === campo) || { nombre: 'Pasaporte del acompañante' }).nombre;
+      toast(`Subiendo ${a.name} a «${tipo}»…`);
       try { await SubidaTFM.sube(window.TFM_CONFIG, link().token, campo, a); bien++; } catch (e) { toast(`${a.name}: ${e.message}`, 'error'); }
     }
     subiendo = false;
@@ -2351,7 +2373,12 @@ async function accionesArchivos(el, zona, nombre, docs, recarga) {
   // La zona es el contenedor de la pestaña: se asigna (no se suma) para no duplicar al repintar ni afectar otras pestañas.
   const activa = () => links.length && el.isConnected;
   zona.ondragover = (e) => { if (activa()) e.preventDefault(); };
-  zona.ondrop = (e) => { if (!activa()) return; e.preventDefault(); sube([...e.dataTransfer.files]); };
+  zona.ondrop = (e) => {
+    if (!activa()) return;
+    e.preventDefault();
+    const sobre = e.target.closest && e.target.closest('[data-tipo]');
+    sube([...e.dataTransfer.files], (sobre && sobre !== visor && sobre.dataset.tipo) || visor.dataset.tipo || '');
+  };
   $('#av-copia', el)?.addEventListener('click', () => copiarTexto(new URL('subir.html?t=' + encodeURIComponent(link().token), location.href.split('#')[0]).href, 'Link copiado'));
   $('#av-zip', el)?.addEventListener('click', async (e) => {
     const b = e.currentTarget, usados = new Set(), lista = [], fallan = [];
@@ -2384,28 +2411,41 @@ function tipoDeDoc(doc) {
   return t ? t[1] : '';
 }
 
-/** Menú «Archivos»: las personas con casos abiertos, por país; cada una abre su ficha en la pestaña Archivos. */
-let abrirEnArchivos = false;
-async function vistaArchivos() {
+/** Menú «Archivos»: todas las personas en carpetas por país; al abrir una se ven sus archivos sin salir de Archivos. */
+const uiAr = { pais: '', q: '' };
+const CARPETA_AR = '<svg viewBox="0 0 24 24" aria-hidden="true" class="av-fold"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+async function vistaArchivos(token) {
+  if (String(token || '').startsWith('n:')) {
+    const nombre = token.slice(2);
+    titulo(['Archivos', '#archivos'], [nombre]);
+    main().innerHTML = `<div class="pagina-cab"><div><h1>${h(nombre)}</h1><p><a href="#archivos">← Todas las carpetas</a></p></div><div class="acciones"><a class="boton" href="${h(hrefPersona(nombre))}">${ic('info')} Ver ficha</a></div></div><div id="ar-persona"></div>`;
+    const c = $('#ar-persona'), recarga = () => pintaArchivos(c, nombre, recarga);
+    await recarga();
+    return;
+  }
   titulo(['Archivos']);
-  const casos = (await Datos.listar('casos')).filter((c) => c.estado === 'Abierto' && c.cliente);
+  main().innerHTML = '<section class="tarjeta"><div class="vacio">Cargando…</div></section>';
+  const [personas, casos] = await Promise.all([Datos.listar('personas'), Datos.listar('casos'), cargaContactos()]);
+  const todas = fichasIndice(personas, casos, [...CONTACTOS.values()]).fichas.filter((f) => String(f.p.nombre || '').trim());
   const paises = {};
-  casos.forEach((c) => {
-    const f = FORMULARIO_DE_TRAMITE[c.tramiteId] || 'Otros', p = { Canada: 'Canadá', 'eTA Canada': 'eTA Canadá' }[f] || f;
-    (paises[p] = paises[p] || new Map()).set(c.cliente, c.tramite);
-  });
-  main().innerHTML = `<div class="pagina-cab"><div><h1>Archivos</h1><p>Personas con casos abiertos, por país. Para cualquier otra persona, búscala en <a href="#fichas">Fichas</a>.</p></div></div>
-    <div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ar-q" type="search" placeholder="Buscar persona o país" autocomplete="off"></div></div><div id="ar-lista"></div>`;
-  const pinta = () => {
-    const q = normal($('#ar-q').value).trim();
-    const html = Object.keys(paises).sort((a, b) => a.localeCompare(b, 'es')).map((p) => {
-      const ps = [...paises[p]].filter(([n]) => !q || normal(n + ' ' + p).includes(q)).sort((a, b) => a[0].localeCompare(b[0], 'es'));
-      return ps.length ? `<h3 style="margin:1rem 0 .5rem">${h(p)} <small class="tenue">${ps.length} persona${ps.length === 1 ? '' : 's'}</small></h3><div class="av-cuadricula">${ps.map(([n, t]) => `<a class="av-carpeta av-persona" href="${h(hrefPersona(n))}"><svg viewBox="0 0 24 24" aria-hidden="true" class="av-fold"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span><b>${h(n)}</b><small>${h(t)}</small></span></a>`).join('')}</div>` : '';
-    }).join('');
-    $('#ar-lista').innerHTML = html || '<section class="tarjeta"><div class="vacio">Nadie coincide.</div></section>';
+  todas.forEach((f) => (f.paises.length ? f.paises : ['Sin trámite']).forEach((p) => { (paises[p] = paises[p] || []).push(f); }));
+  main().innerHTML = `<div class="pagina-cab"><div><h1>Archivos</h1><p>${todas.length} personas, por país.</p></div></div>
+    <div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ar-q" type="search" placeholder="Buscar persona" autocomplete="off" value="${h(uiAr.q)}"></div></div><div id="ar-lista"></div>`;
+  const persona = (f) => `<a class="av-carpeta av-persona" href="#archivos/n:${encodeURIComponent(String(f.p.nombre).trim())}">${CARPETA_AR}<span><b>${h(f.p.nombre)}</b><small>${h(f.paises.join(', ') || 'Sin trámite')}</small></span></a>`;
+  const rejilla = (lista) => {
+    const orden = lista.slice().sort((a, b) => a.clave.localeCompare(b.clave, 'es'));
+    return `<div class="av-cuadricula">${orden.slice(0, 300).map(persona).join('')}</div>${orden.length > 300 ? `<p class="tenue chico">Se muestran 300 de ${orden.length}; busca por nombre.</p>` : ''}`;
   };
-  $('#ar-q').addEventListener('input', pinta);
-  $('#ar-lista').addEventListener('click', (e) => { if (e.target.closest('.av-persona')) abrirEnArchivos = true; });
+  const pinta = () => {
+    const q = normal(uiAr.q).trim();
+    let html;
+    if (q) { const hits = todas.filter((f) => f.texto.includes(q)); html = hits.length ? rejilla(hits) : '<section class="tarjeta"><div class="vacio">Nadie coincide.</div></section>'; }
+    else if (uiAr.pais && paises[uiAr.pais]) html = `<p><button class="boton chico fantasma" data-pais="">← Países</button> <b>${h(uiAr.pais)}</b></p>${rejilla(paises[uiAr.pais])}`;
+    else html = `<div class="av-cuadricula">${Object.keys(paises).sort((a, b) => a.localeCompare(b, 'es')).map((p) => `<button class="av-carpeta" data-pais="${h(p)}">${CARPETA_AR}<span><b>${h(p)}</b><small>${paises[p].length} persona${paises[p].length === 1 ? '' : 's'}</small></span></button>`).join('')}</div>`;
+    $('#ar-lista').innerHTML = html;
+  };
+  $('#ar-q').addEventListener('input', (e) => { uiAr.q = e.target.value; pinta(); });
+  $('#ar-lista').addEventListener('click', (e) => { const b = e.target.closest('[data-pais]'); if (b) { uiAr.pais = b.dataset.pais; pinta(); } });
   pinta();
 }
 MENU.splice(MENU.findIndex((m) => m[0] === 'fichas') + 1, 0, ['archivos', 'Archivos', 'carpeta']);

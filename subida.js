@@ -9,6 +9,22 @@
     ['f_actaMatrimonio', 'Acta de matrimonio'], ['f_otros', 'Otro']
   ].map(([campo, nombre]) => ({ campo, nombre }));
 
+  // El tipo de documento según el nombre del archivo (el orden importa: «visa anterior» antes que «visa», «carta» antes que «formulario»).
+  const POR_NOMBRE = [
+    [/acompa/, 'Pasaporte del acompanante'], [/pasaporte|passport/, 'Pasaporte'], [/\bine\b|\bife\b|credencial/, 'INE'],
+    [/visa (anterior|previa|vieja|pasada)|previous .*visa|old .*visa/, 'Visa anterior'], [/visa .*(usa|eeuu|ee uu|american|estados unidos)|(usa|american) visa/, 'Visa USA'],
+    [/\bfoto\b|\bfotografia\b|photo|selfie/, 'Foto'], [/estados? (de )?cuenta|edo\.? ?(de )?(cta|cuenta)|bank statement/, 'Estado de cuenta'],
+    [/nomina|comprobantes? (de )?ingreso|recibo de (sueldo|nomina)/, 'Comprobantes de ingresos'], [/vuelo|boleto|itinerario|flight|boarding/, 'Vuelos'],
+    [/hotel|hospedaje|reserva|booking|airbnb/, 'Hotel'], [/acta .*nac/, 'Acta de nacimiento'], [/acta .*matr/, 'Acta de matrimonio'],
+    [/\bcarta\b|invitation|invitacion|letter/, 'Carta'], [/formulario|solicitud|confirmacion|\bforma\b|application/, 'Formulario'], [/licencia/, 'Licencia de conducir']
+  ];
+  function tipoDeNombre(nombre) {
+    const n = String(nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[_\-]+/g, ' ');
+    const t = POR_NOMBRE.find(([re]) => re.test(n));
+    return t ? t[1].replace('acompanante', 'acompañante') : 'Otro';
+  }
+  const campoDe = (tipo) => (tipo === 'Pasaporte del acompañante' ? 'f_pasaporteTercero' : (TIPOS.find((t) => t.nombre === tipo) || { campo: 'f_otros' }).campo);
+
   async function pide(cfg, fn, args) {
     const cab = { 'Content-Type': 'text/plain;charset=utf-8' };
     if (cfg.apikey) { cab.Authorization = 'Bearer ' + cfg.apikey; cab.apikey = cfg.apikey; }
@@ -22,7 +38,7 @@
 
   /** Sube un archivo (File o Blob con .name) al link `token` como el documento `campo`. */
   async function sube(cfg, token, campo, archivo) {
-    const tipo = TIPOS.find((t) => t.campo === campo);
+    const tipo = TIPOS.find((t) => t.campo === campo) || (campo === 'f_pasaporteTercero' ? { nombre: 'Pasaporte del acompañante' } : null);
     if (!tipo) throw new Error('Elige qué documento es.');
     if (!archivo.size) throw new Error('El archivo está vacío.');
     if (archivo.size > MAX) throw new Error('El archivo pesa más de 15 MB.');
@@ -36,5 +52,5 @@
     await pide(cfg, 'subido', [token, campo, tipo.nombre, archivo.name, mime, id]);
   }
 
-  g.SubidaTFM = { TIPOS, sube };
+  g.SubidaTFM = { TIPOS, sube, tipoDeNombre, campoDe };
 })(typeof window !== 'undefined' ? window : globalThis);

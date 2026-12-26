@@ -19,15 +19,15 @@
   /** Pinta el visor en `c` para la persona `nombre`. `docs` ya viene del servidor; `legacy` pinta lo de Drive (función opcional). */
   function pinta(c, nombre, docs, legacy, casos) {
     const faltan = (casos && casos.faltan) || [];
-    const S = { ruta: [], vista: 'carpetas', q: '' };
+    const S = c._av || (c._av = { ruta: [], vista: 'carpetas', q: '' }); // si se repinta (llega lo de Drive) se queda donde estaba
     const personales = docs.filter((d) => d.alcance === 'persona');
     const grupos = {};
     docs.filter((d) => d.alcance !== 'persona').forEach((d) => { (grupos[llaveTr(d)] = grupos[llaveTr(d)] || []).push(d); });
     const tipos = [...new Set(docs.map((d) => d.tipo))].sort((a, b) => a.localeCompare(b, 'es'));
     const listaDe = (ruta) => docs.filter((d) => d.tipo === ruta[0]);
     const deDonde = (lista) => [...new Set(lista.map((d) => (d.alcance === 'persona' ? 'de la persona' : tituloTr(llaveTr(d)))))].join(', ');
-    const carpeta = (tipo) => { const l = listaDe([tipo]); return `<button class="av-carpeta" data-ruta="${esc(JSON.stringify([tipo]))}">${IC.carpeta}<span><b>${esc(tipo)}</b><small>${l.length} archivo${l.length === 1 ? '' : 's'} · ${esc(deDonde(l))}</small></span></button>`; };
-    const falta = (f, i) => `<div class="av-falta"><div class="av-carpeta">${IC.carpeta}<span><b>${esc(f.doc)}</b><small>Vacía · ${esc(f.tramite)}</small><small class="av-aviso">Falta: pídeselo al cliente</small></span></div><button class="boton chico fantasma" data-noaplica="${i}">No aplica en este caso</button></div>`;
+    const carpeta = (tipo) => { const l = listaDe([tipo]); return `<button class="av-carpeta" data-ruta="${esc(JSON.stringify([tipo]))}" data-tipo="${esc(tipo)}">${IC.carpeta}<span><b>${esc(tipo)}</b><small>${l.length} archivo${l.length === 1 ? '' : 's'} · ${esc(deDonde(l))}</small></span></button>`; };
+    const falta = (f, i) => `<div class="av-falta" data-tipo="${esc(f.tipo || '')}"><div class="av-carpeta">${IC.carpeta}<span><b>${esc(f.doc)}</b><small>Vacía · ${esc(f.tramite)}</small><small class="av-aviso">Falta: pídeselo al cliente</small></span></div><button class="boton chico fantasma" data-noaplica="${i}">No aplica en este caso</button></div>`;
     const archivo = (d) => {
       const u = segura(d.url), aviso = d.enCamino ? 'Subiendo a Drive…' : '';
       const nombreHtml = u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.n)}</a>` : `<span>${esc(d.n)}</span>`;
@@ -54,6 +54,7 @@
       return p.join(' <span class="tenue">›</span> ');
     }
     function dibuja() {
+      c.dataset.tipo = S.ruta[0] || '';
       c.innerHTML = `<section class="tarjeta av-caja"><p class="av-resumen"><b>${docs.length} archivo${docs.length === 1 ? '' : 's'}</b> · ${Object.keys(grupos).length} trámite${Object.keys(grupos).length === 1 ? '' : 's'} · ${personales.length} compartido${personales.length === 1 ? '' : 's'} de la persona</p>${faltan.length ? `<p class="av-faltan">Faltan documentos: ${esc([...new Set(faltan.map((f) => f.doc))].join(', '))}</p>` : ''}<div class="av-barra"><div class="av-migas">${migas()}</div>
         <label class="av-busca">${IC.lupa}<input type="search" placeholder="Buscar archivos" value="${esc(S.q)}" aria-label="Buscar archivos" autocomplete="off"></label>
         <span class="av-vistas"><button class="boton chico ${S.vista === 'carpetas' ? '' : 'fantasma'}" data-v="carpetas">Carpetas</button><button class="boton chico ${S.vista === 'lista' ? '' : 'fantasma'}" data-v="lista">Lista</button><button class="boton chico ${S.vista === 'cuad' ? '' : 'fantasma'}" data-v="cuad">Cuadrícula</button></span></div>
