@@ -553,7 +553,7 @@ async function vistaTramites(buscar, ajustes) {
   const casos = await Datos.listar('casos');
   const casoDe = (idOp) => casos.find((k) => k.operacionId === idOp);
   main().innerHTML = `
-    <div class="pagina-cab"><div><h1>Trámites</h1><p>Cada persona con su estatus, notas y carpeta.</p></div>
+    <div class="pagina-cab"><div><h1>Trámites</h1><p>Cada persona con su estatus y notas.</p></div>
       ${esAdmin(ajustes.rol) ? `<div class="acciones"><button class="boton" id="t-exporta">${ic('bajar')} Exportar</button><button class="boton" id="ver-borrados">${ic('renovar')} Borrados</button></div>` : ''}</div>
     <div class="herramientas">
       <div class="campo-busqueda">${ic('buscar')}<input id="t-buscar" type="search" placeholder="Nombre, contacto, país, grupo o ID" value="${h(uiOp.tramQ)}"></div>
