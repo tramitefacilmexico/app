@@ -2407,8 +2407,8 @@ async function vistaNegocio(ruta) {
   const cab = `<div class="pagina-cab"><div><h1>Carpetas del negocio</h1><p>Lo que no es de un cliente.</p></div></div>`;
   main().innerHTML = `${cab}<section class="tarjeta"><div class="vacio">Leyendo…</div></section>`;
   const aqui = location.hash;
-  let lista;
-  try { lista = (await Datos.operacion('opNegocio')).archivos || []; }
+  let lista, resp;
+  try { resp = await Datos.operacion('opNegocio'); lista = resp.archivos || []; }
   catch (e) { if (location.hash === aqui) main().innerHTML = `${cab}<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; return; }
   if (location.hash !== aqui) return;
   const enlace = (r) => `#archivos/neg${r ? ':' + encodeURIComponent(r) : ''}`;
@@ -2421,6 +2421,8 @@ async function vistaNegocio(ruta) {
     const sub = [conCarpeta ? a.c : '', peso(a.t), a.url ? '' : 'todavía copiándose'].filter(Boolean).join(' · ');
     return `<div class="av-archivo">${ic('lista')}<span class="av-nom">${a.url ? `<a href="${h(veEnLinea ? u : baja)}" target="_blank" rel="noopener">${h(a.n)}</a>` : h(a.n)}<small>${h(sub)}</small></span>${a.url ? `<a class="boton chico fantasma" href="${h(baja)}" rel="noopener">Descargar</a>` : ''}</div>`;
   };
+  if (!resp.admin && !lista.length) { main().innerHTML = `${cab}<section class="tarjeta"><div class="vacio">Solo Roxana e Iván pueden ver estas carpetas.</div></section>`; return; }
+  const interruptor = !resp.admin ? '' : `<section class="tarjeta" style="padding:.7rem 1rem;margin-bottom:.7rem"><label style="display:flex;gap:.6rem;align-items:center;cursor:pointer"><input type="checkbox" id="ng-equipo" ${resp.equipo ? 'checked' : ''}><span><b>El resto del equipo puede verlas</b><br><small class="tenue">Apagado: solo Roxana e Iván. Encendido: todos los roles ven todo, también las hojas de pagos.</small></span></label></section>`;
   const porNombre = (x, y) => x.n.localeCompare(y.n, 'es', { numeric: true });
   const carpeta = () => {
     const hijas = new Map();
@@ -2434,7 +2436,14 @@ async function vistaNegocio(ruta) {
     const aquiMismo = lista.filter((a) => a.c === ruta).sort(porNombre);
     return (tarjetas ? `<div class="av-cuadricula">${tarjetas}</div>` : '') + aquiMismo.map((a) => fila(a)).join('') || '<div class="vacio">Sin archivos.</div>';
   };
-  main().innerHTML = `${cab}${migas}<div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ng-q" type="search" placeholder="Buscar en el negocio" autocomplete="off"></div></div><section class="tarjeta" id="ng-lista">${carpeta()}</section>`;
+  main().innerHTML = `${cab}${interruptor}${migas}<div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ng-q" type="search" placeholder="Buscar en el negocio" autocomplete="off"></div></div><section class="tarjeta" id="ng-lista">${carpeta()}</section>`;
+  const sw = $('#ng-equipo');
+  if (sw) sw.addEventListener('change', async () => {
+    sw.disabled = true;
+    try { await Datos.operacion('opNegocioEquipo', sw.checked); toast(sw.checked ? 'El equipo ya puede verlas' : 'Solo Roxana e Iván las ven'); }
+    catch (e) { sw.checked = !sw.checked; errorOp(e); }
+    finally { sw.disabled = false; }
+  });
   $('#ng-q').addEventListener('input', (e) => {
     const q = normal(e.target.value).trim();
     $('#ng-lista').innerHTML = !q ? carpeta() : lista.filter((a) => normal(a.n + ' ' + a.c).includes(q)).sort(porNombre).map((a) => fila(a, true)).join('') || '<div class="vacio">Nada con ese nombre.</div>';
@@ -2488,7 +2497,7 @@ async function vistaArchivos(token) {
     (paises[pais] = paises[pais] || []).push(g); todas.push(g);
   });
   main().innerHTML = `<div class="pagina-cab"><div><h1>Archivos</h1><p>${todas.filter((f) => !f.grupo).length} personas, y aparte las carpetas de grupos, por trámite.</p></div></div>
-    <div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ar-q" type="search" placeholder="Buscar persona" autocomplete="off" value="${h(uiAr.q)}"></div></div><p><a class="boton" href="#archivos/neg">${ic('carpeta')} Carpetas del negocio</a></p><div id="ar-lista"></div>`;
+    <div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ar-q" type="search" placeholder="Buscar persona" autocomplete="off" value="${h(uiAr.q)}"></div></div>${indice.negocio ? `<p><a class="boton" href="#archivos/neg">${ic('carpeta')} Carpetas del negocio</a></p>` : ''}<div id="ar-lista"></div>`;
   const persona = (f) => `<a class="av-carpeta av-persona" href="#archivos/${f.grupo ? 'g' : 'n'}:${encodeURIComponent(String(f.p.nombre).trim())}">${CARPETA_AR}<span><b>${h(f.p.nombre)}</b><small>${h(f.grupo ? `Grupo · ${f.grupo} archivo${f.grupo === 1 ? '' : 's'}` : f.paises.join(', ') || 'Sin trámite')}</small></span></a>`;
   const rejilla = (lista) => {
     const orden = lista.slice().sort((a, b) => a.clave.localeCompare(b.clave, 'es'));
