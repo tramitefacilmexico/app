@@ -155,7 +155,7 @@
       if (S.ruta[0] && !listaDe(S.ruta).length) S.ruta = [];
       const barraFiltros = filtros();
       c.dataset.tipo = S.ruta[1] || '';
-      c.innerHTML = `<section class="tarjeta av-caja"><p class="av-resumen"><b>${docs.length} archivo${docs.length === 1 ? '' : 's'}</b> · ${grupos} trámite${grupos === 1 ? '' : 's'} · ${personales} compartido${personales === 1 ? '' : 's'} de la persona</p>${faltan.length ? `<p class="av-faltan">Faltan documentos: ${esc([...new Set(faltan.map((f) => f.doc))].join(', '))}</p>` : ''}<div class="av-barra"><div class="av-migas">${migas()}</div>
+      c.innerHTML = `<section class="tarjeta av-caja"><p class="av-resumen"><b>${docs.length} archivo${docs.length === 1 ? '' : 's'}</b> · ${grupos} trámite${grupos === 1 ? '' : 's'} · ${personales} documento${personales === 1 ? '' : 's'} personal${personales === 1 ? '' : 'es'}</p>${faltan.length ? `<p class="av-faltan">Faltan documentos: ${esc([...new Set(faltan.map((f) => f.doc))].join(', '))}</p>` : ''}<div class="av-barra"><div class="av-migas">${migas()}</div>
         <label class="av-busca">${IC.lupa}<input type="search" placeholder="Buscar archivos" value="${esc(S.q)}" aria-label="Buscar archivos" autocomplete="off"></label>
         <span class="av-vistas"><button class="boton chico ${S.vista === 'carpetas' ? '' : 'fantasma'}" data-v="carpetas">Carpetas</button><button class="boton chico ${S.vista === 'lista' ? '' : 'fantasma'}" data-v="lista">Lista</button><button class="boton chico ${S.vista === 'cuad' ? '' : 'fantasma'}" data-v="cuad">Cuadrícula</button></span></div>
         ${barraFiltros}<div class="av-cuerpo">${cuerpo()}</div></section><div id="av-drive"></div>`;
