@@ -2283,10 +2283,30 @@ async function vistaFicha(token, ajustes) {
 
 const TIPOS_DE_LA_PERSONA = ['Pasaporte', 'INE', 'Acta de nacimiento', 'Acta de matrimonio', 'Licencia de conducir', 'Visa USA', 'Visa anterior'];
 
+/** Copiar, cortar y pegar archivos (y carpetas del negocio), como en Windows. Solo Roxana e Iván. */
+const porta = {
+  lee() { try { return JSON.parse(sessionStorage.getItem('tfm-porta') || 'null'); } catch (e) { return null; } },
+  pon(modo, item) { sessionStorage.setItem('tfm-porta', JSON.stringify({ modo, item })); toast(`${modo === 'cortar' ? 'Cortado' : 'Copiado'}: ${item.n}. Ahora da clic derecho donde lo quieras y elige Pegar.`); },
+  opciones: (item) => [['Cortar', () => porta.pon('cortar', item)], ['Copiar', () => porta.pon('copiar', item)]],
+  /* destino: { persona } o { carpeta }. Sin nada copiado no sale la opción. */
+  pegar(destino, despues) {
+    const p = porta.lee();
+    if (!p || (p.item.tipo === 'carpeta' && destino.persona)) return [];
+    return [[`Pegar «${p.item.n}»`, async () => {
+      try {
+        await Datos.operacion('opArchivoPega', p.modo, p.item, destino);
+        if (p.modo === 'cortar') sessionStorage.removeItem('tfm-porta');
+        toast('Pegado'); despues();
+      } catch (e) { errorOp(e); }
+    }]];
+  },
+};
+
 /** Mover a otra persona y eliminar (a la papelera): solo Roxana e Iván. Sale en el clic derecho y en el botón ⋯. */
 function accionesDeCliente(nombre, d, recarga) {
   const haz = async (accion, datos, aviso) => { try { await Datos.operacion('opArchivoAccion', accion, datos); toast(aviso); recarga(); } catch (e) { errorOp(e); } };
   return [
+    ...porta.opciones({ tipo: 'doc', id: d.id, n: d.n }),
     ['Mover a otra persona…', async () => {
       let nombres;
       try {
@@ -2354,6 +2374,7 @@ async function pintaArchivos(c, nombre, recarga) {
     return faltan;
   };
   const acciones = visorDatos.admin ? (d) => accionesDeCliente(nombre, d, recarga) : null;
+  c._menu = visorDatos.admin ? () => porta.pegar({ persona: nombre }, recarga) : null;
   const pinta = (docs) => window.VisorArchivos.pinta(visor, nombre, docs, null, { faltan: faltantes(docs), noAplica, cambia, recarga, acciones, tipos: visorDatos.tipos, tramites: visorDatos.tramites });
   pinta(ligados);
   accionesArchivos(acc, c, visor, nombre, ligados, recarga);
@@ -2476,6 +2497,7 @@ async function vistaNegocio(ruta) {
     return v == null || v === false || v === '' ? null : (v === '/' ? '' : v);
   };
   const deArchivo = (a) => [
+    ...porta.opciones({ tipo: 'neg', id: a.id, n: a.n }),
     ['Cambiar nombre…', async () => { const n = await pedirValor({ titulo: 'Cambiar nombre', etiqueta: 'Nombre', valor: a.n }); if (n && n !== a.n) haz('renombrar', { id: a.id, nombre: n }, 'Nombre cambiado'); }],
     ['Mover a…', async () => { const c = await destino(`Mover «${a.n}»`); if (c !== null && c !== a.c) haz('mover', { id: a.id, carpeta: c }, 'Movido'); }],
     ['Eliminar', async () => { if (await confirmar({ titulo: `¿Eliminar «${a.n}»?`, texto: 'Va a la papelera de las carpetas del negocio; desde ahí se puede restaurar.', boton: 'Eliminar', peligro: true })) haz('borrar', { id: a.id }, 'En la papelera'); }]];
@@ -2483,6 +2505,7 @@ async function vistaNegocio(ruta) {
     const n = r.split('/').pop(), padre = r.split('/').slice(0, -1).join('/'), junta = (c, x) => (c ? c + '/' : '') + x;
     const sigue = (nueva) => () => (ruta === r || ruta.startsWith(r + '/') ? (location.hash = enlace(nueva + ruta.slice(r.length))) : otraVez());
     return [
+      ...porta.opciones({ tipo: 'carpeta', ruta: r, n }), ...porta.pegar({ carpeta: r }, otraVez),
       ['Cambiar nombre…', async () => { const v = await pedirValor({ titulo: 'Cambiar nombre de la carpeta', etiqueta: 'Nombre', valor: n }); if (v && v !== n) haz('carpetaMover', { de: r, a: junta(padre, v.replace(/\//g, ' ')) }, 'Nombre cambiado', sigue(junta(padre, v.replace(/\//g, ' ')))); }],
       ['Mover a…', async () => { const c = await destino(`Mover la carpeta «${n}»`, r); if (c !== null && c !== padre) haz('carpetaMover', { de: r, a: junta(c, n) }, 'Carpeta movida', sigue(junta(c, n))); }],
       ['Eliminar', async () => { const k = lista.filter((a) => a.n && (a.c === r || a.c.startsWith(r + '/'))).length;
@@ -2526,9 +2549,10 @@ async function vistaNegocio(ruta) {
     $('#ng-subir').addEventListener('click', elige);
     $('#ng-nueva').addEventListener('click', nueva);
     $('#ng-pap').addEventListener('click', papelera);
-    $('#ng-ren')?.addEventListener('click', () => deCarpeta(ruta)[0][1]());
-    $('#ng-del')?.addEventListener('click', () => deCarpeta(ruta)[2][1]());
-    zona._menu = () => [['Subir archivos…', elige], ['Nueva carpeta…', nueva]];
+    const delMenu = (texto) => deCarpeta(ruta).find((o) => o[0] === texto)[1]();
+    $('#ng-ren')?.addEventListener('click', () => delMenu('Cambiar nombre…'));
+    $('#ng-del')?.addEventListener('click', () => delMenu('Eliminar'));
+    zona._menu = () => [...porta.pegar({ carpeta: ruta }, otraVez), ['Subir archivos…', elige], ['Nueva carpeta…', nueva]];
     zona.addEventListener('click', (e) => {
       const b = e.target.closest('.ng-mas'); if (!b) return;
       const c = b.getBoundingClientRect();
@@ -2628,6 +2652,7 @@ async function vistaArchivos(token) {
     haz('carpetaNueva', { ruta: v, raiz: true }, 'Carpeta creada');
   };
   const acciones = (c) => [
+    ...porta.opciones({ tipo: 'carpeta', ruta: c.n, n: c.n }), ...porta.pegar({ carpeta: c.n }, otraVez),
     ['Cambiar nombre…', async () => { const v = sinBarra((await pedirValor({ titulo: 'Cambiar nombre de la carpeta', etiqueta: 'Nombre', valor: c.n })) || ''); if (v && v !== c.n) haz('carpetaMover', { de: c.n, a: v }, 'Nombre cambiado'); }],
     ['Eliminar', async () => { if (await confirmar({ titulo: `¿Eliminar la carpeta «${c.n}»?`, texto: c.k ? `${c.k} archivo${c.k === 1 ? '' : 's'} van a la papelera (en Carpetas del negocio) y se pueden restaurar.` : 'La carpeta está vacía.', boton: 'Eliminar', peligro: true })) haz('carpetaBorrar', { ruta: c.n }, 'Carpeta eliminada'); }]];
   const propia = (c, i) => `<a class="av-carpeta" data-propia="${i}" href="#archivos/neg:${encodeURIComponent(c.n)}">${CARPETA_AR}<span><b>${h(c.n)}</b><small>${c.k} archivo${c.k === 1 ? '' : 's'}</small></span></a>`;
@@ -2649,6 +2674,7 @@ async function vistaArchivos(token) {
     else if (uiAr.pais && paises[uiAr.pais]) html = `<p><button class="boton chico fantasma" data-pais="">← Trámites</button> <b>${h(uiAr.pais)}</b></p>${rejilla(paises[uiAr.pais])}`;
     else html = `<div class="av-cuadricula">${Object.keys(paises).sort((a, b) => ['Otros', 'Sin trámite'].indexOf(a) - ['Otros', 'Sin trámite'].indexOf(b) || a.localeCompare(b, 'es')).map((p) => `<button class="av-carpeta" data-pais="${h(p)}">${CARPETA_AR}<span><b>${h(p)}</b><small>${paises[p].length} carpeta${paises[p].length === 1 ? '' : 's'}</small></span></button>`).join('')}${propias.map(propia).join('')}</div>`;
     $('#ar-lista').innerHTML = html;
+    if (indice.admin) $$('#ar-lista a.av-persona').forEach((t) => { t._menu = () => porta.pegar({ persona: t.querySelector('b').textContent }, otraVez); });
     if (indice.admin) $$('#ar-lista [data-propia]').forEach((t) => { t._menu = () => acciones(propias[Number(t.dataset.propia)]); });
   };
   $('#ar-q').addEventListener('input', (e) => { uiAr.q = e.target.value; pinta(); });
