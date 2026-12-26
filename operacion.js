@@ -2446,7 +2446,12 @@ async function vistaArchivos(token) {
     f.paises = [...(t.size ? t : enDrive[k] || [])];
   });
   const paises = Object.fromEntries(AR_TRAMITES.map((x) => [x[0], []]));   // todos los trámites, aunque aún no tengan a nadie
-  todas.forEach((f) => (f.paises.length ? f.paises : ['Sin trámite']).forEach((p) => { (paises[p] = paises[p] || []).push(f); }));
+  // Una ficha sin trámite y sin ningún archivo no sale como carpeta (estaría vacía); buscando su nombre sí aparece.
+  const conArchivos = new Set((indice.lista || []).map((x) => clave(x.persona)));
+  todas.forEach((f) => {
+    if (!f.paises.length && Datos.modo === 'google' && indice.lista.length && !conArchivos.has(clave(f.p.nombre))) return;
+    (f.paises.length ? f.paises : ['Sin trámite']).forEach((p) => { (paises[p] = paises[p] || []).push(f); });
+  });
   // Carpetas del Drive cuyo nombre no es el de una persona (grupos y familias): salen en su país.
   const conocidos = new Set(todas.map((f) => normal(f.p.nombre).trim()));
   (indice.lista || []).forEach((x) => {
