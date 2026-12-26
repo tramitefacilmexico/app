@@ -166,3 +166,72 @@
 
   window.VisorArchivos = { pinta };
 })();
+
+/* Clic derecho en Archivos: un menú como el de Windows, con las acciones que ya existen en la pantalla.
+   Solo sobre carpetas, archivos y la zona de archivos; en lo demás (y con Mayús) sigue el menú del navegador. */
+(function () {
+  let menu = null;
+  const cierra = () => { if (menu) { menu.remove(); menu = null; } };
+  const nombreDe = (el) => (el ? el.textContent.trim() : '');
+  const copia = async (t) => { try { await navigator.clipboard.writeText(t); toast('Nombre copiado'); } catch (e) { toast('No se pudo copiar', 'error'); } };
+  const pulsa = (el) => () => el.click();
+  function baja(url, nombre) {
+    const a = document.createElement('a');
+    a.href = url.includes('/object/sign/') && !/[?&]download=/.test(url) ? url + '&download=' + encodeURIComponent(nombre) : url;
+    a.rel = 'noopener'; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove();
+  }
+  function deArchivo(fila) {
+    const nom = fila.querySelector('.av-nom > a, .av-nom > span'), liga = fila.querySelector('.av-nom > a'), boton = fila.querySelector(':scope > a.boton');
+    const ok = fila.querySelector('[data-ok]'), editar = fila.querySelector('[data-editar]'), n = nombreDe(nom);
+    return [liga && ['Abrir', pulsa(liga)], liga && ['Descargar', boton ? pulsa(boton) : () => baja(liga.href, n)], ['Copiar nombre', () => copia(n)],
+      (ok || editar) && '-', ok && ['Marcar como revisado', pulsa(ok)], editar && ['Editar: nombre, tipo y revisión…', pulsa(editar)]];
+  }
+  function deCarpeta(el) {
+    const n = nombreDe(el.querySelector('b')), href = el.getAttribute('href') || '', persona = href.startsWith('#archivos/n:');
+    return [['Abrir', pulsa(el)], href && ['Abrir en pestaña nueva', () => window.open(el.href, '_blank', 'noopener')],
+      persona && typeof hrefPersona === 'function' && ['Ver ficha', () => { location.hash = hrefPersona(n); }], '-', ['Copiar nombre', () => copia(n)]];
+  }
+  function deFondo(zona) {
+    const raiz = zona.closest('main') || document, subir = raiz.querySelector('#av-arch'), zip = raiz.querySelector('#av-zip');
+    const vistas = [...raiz.querySelectorAll('.av-vistas [data-v]')];
+    return [subir && ['Subir archivo…', pulsa(subir)], zip && !zip.disabled && ['Descargar todo (ZIP)', pulsa(zip)], (subir || zip) && vistas.length && '-',
+      ...vistas.map((b) => ['Ver como ' + b.textContent.trim().toLowerCase(), pulsa(b)])];
+  }
+  function abre(x, y, opciones) {
+    cierra();
+    const lista = opciones.filter(Boolean).filter((o, i, t) => o !== '-' || (i > 0 && i < t.length - 1 && t[i - 1] !== '-'));
+    if (!lista.length) return false;
+    menu = document.createElement('div'); menu.className = 'menu-ctx'; menu.setAttribute('role', 'menu');
+    lista.forEach((o) => {
+      if (o === '-') { menu.appendChild(document.createElement('hr')); return; }
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.textContent = o[0];
+      b.addEventListener('click', () => { cierra(); o[1](); });
+      menu.appendChild(b);
+    });
+    document.body.appendChild(menu);
+    menu.style.left = Math.max(4, Math.min(x, window.innerWidth - menu.offsetWidth - 4)) + 'px';
+    menu.style.top = Math.max(4, Math.min(y, window.innerHeight - menu.offsetHeight - 4)) + 'px';
+    menu.querySelector('button').focus({ preventScroll: true });
+    return true;
+  }
+  document.addEventListener('contextmenu', (e) => {
+    if (menu && menu.contains(e.target)) { e.preventDefault(); return; }
+    cierra();
+    const t = e.target;
+    if (e.shiftKey || !t.closest || t.closest('input, textarea, select, dialog, [contenteditable]')) return;
+    const archivo = t.closest('.av-archivo'), carpeta = t.closest('a.av-carpeta, button.av-carpeta'), fondo = t.closest('.av-caja, .av-acc, #ng-lista, #ar-lista');
+    const opciones = archivo ? deArchivo(archivo) : carpeta ? deCarpeta(carpeta) : fondo ? deFondo(fondo) : null;
+    if (opciones && abre(e.clientX, e.clientY, opciones)) e.preventDefault();
+  });
+  document.addEventListener('pointerdown', (e) => { if (menu && !menu.contains(e.target)) cierra(); }, true);
+  document.addEventListener('keydown', (e) => {
+    if (!menu) return;
+    if (e.key === 'Escape' || e.key === 'Tab') { cierra(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const b = [...menu.querySelectorAll('button')], i = b.indexOf(document.activeElement);
+    b[(i + (e.key === 'ArrowDown' ? 1 : b.length - 1)) % b.length].focus();
+  });
+  ['hashchange', 'resize', 'blur'].forEach((n) => window.addEventListener(n, cierra));
+  window.addEventListener('scroll', cierra, true);
+})();

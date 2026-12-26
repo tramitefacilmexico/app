@@ -1002,3 +1002,9 @@ a.av-persona { text-decoration: none; }
 .av-sec small { font-weight: 400; color: var(--tenue); margin-left: .4rem; }
 .av-bloque .av-carpeta { min-height: 6.5rem; }
 @media (max-width: 560px) { .av-archivo { flex-wrap: wrap; } .av-archivo .av-nom { flex: 1 1 calc(100% - 2rem); } .av-archivo .av-estado { margin-left: auto; } }
+
+/* Menú de clic derecho (Archivos) */
+.menu-ctx { position: fixed; z-index: 1000; min-width: 13rem; padding: .3rem; background: var(--superficie); color: var(--texto); border: 1px solid var(--linea-2); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / .28); display: flex; flex-direction: column; }
+.menu-ctx button { all: unset; box-sizing: border-box; cursor: pointer; padding: .45rem .7rem; border-radius: 6px; font-size: .92rem; white-space: nowrap; }
+.menu-ctx button:hover, .menu-ctx button:focus-visible { background: var(--hover); }
+.menu-ctx hr { border: 0; border-top: 1px solid var(--linea); margin: .25rem 0; width: 100%; }
