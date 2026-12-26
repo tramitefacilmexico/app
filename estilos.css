@@ -1015,3 +1015,4 @@ a.av-persona { text-decoration: none; }
 .av-cuad .av-mini { width: 100%; height: 9.5rem; background: var(--superficie); }
 .av-cuad .av-mini img { object-fit: contain; }
 .av-cuad .av-mini svg { width: 3rem; height: 3rem; }
+.av-cuad .av-nom { flex: 1 1 100%; }
