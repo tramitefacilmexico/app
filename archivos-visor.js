@@ -201,7 +201,7 @@
   }
   // Espacio vacío: las acciones de la pantalla (subir, nueva carpeta, vistas) y las de navegar.
   function deVacio() {
-    const raiz = document.querySelector('main'), negocio = raiz && raiz.querySelector('#ng-lista');
+    const raiz = document.querySelector('main'), negocio = raiz && raiz.querySelector('#ng-lista, #ar-lista');
     const propias = [...(raiz ? deFondo(raiz) : []), ...(negocio && negocio._menu ? negocio._menu() : [])];
     const ir = (h) => () => { location.hash = h; };
     return [...propias, '-', ['Atrás', () => history.back()], ['Adelante', () => history.forward()], ['Actualizar', () => location.reload()],
