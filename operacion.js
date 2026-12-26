@@ -2320,7 +2320,7 @@ async function pintaArchivos(c, nombre, recarga) {
     return faltan;
   };
   // Los faltantes esperan a Drive: si no, saldría como «falta» algo que ya está allá.
-  const pinta = (docs, conFaltantes) => window.VisorArchivos.pinta(visor, nombre, docs, null, { faltan: conFaltantes ? faltantes(docs) : [], noAplica, cambia, tipos: visorDatos.tipos });
+  const pinta = (docs, conFaltantes) => window.VisorArchivos.pinta(visor, nombre, docs, null, { faltan: conFaltantes ? faltantes(docs) : [], noAplica, cambia, recarga, tipos: visorDatos.tipos, tramites: visorDatos.tramites });
   pinta(ligados, demo);
   accionesArchivos(acc, c, visor, nombre, ligados, recarga);
   if (demo) return;

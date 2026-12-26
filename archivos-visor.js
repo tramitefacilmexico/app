@@ -18,8 +18,21 @@
   const llaveTr = (d) => (d.pais || 'Sin país') + '|' + (d.tramite || '');
   const tituloTr = (k) => { const [p, t] = k.split('|'); return p + (t ? ' · trámite ' + t : ''); };
 
+  const plano = (t) => norm(t).replace(/[^a-z0-9]+/g, ' ').trim();
+  /** Título de cada trámite: país y fecha; si dos quedan iguales, se numeran. */
+  function titulos(tramites) {
+    const vistos = {}, t = {};
+    [...tramites].sort((a, b) => Number(a.fila) - Number(b.fila)).forEach((x) => {
+      const base = `${x.pais || 'Sin país'}${x.fecha ? ' · ' + x.fecha : ''}`;
+      vistos[base] = (vistos[base] || 0) + 1;
+      t[x.fila] = vistos[base] > 1 ? `${base} (${vistos[base]})` : base;
+    });
+    return t;
+  }
+
   /** Ventana para revisar y editar un archivo; devuelve los cambios o null. */
-  function editar(d, tipos) {
+  function editar(d, tipos, tramites) {
+    const nombres = titulos(tramites);
     const est = d.estado === 'Copiado' ? 'Pendiente' : d.estado;
     const opcion = (v, t, sel) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`;
     return abrirDialogo(`
@@ -28,6 +41,7 @@
         <div class="dialogo-cuerpo rejilla">
           <label class="campo"><span>Nombre</span><input id="av-e-nombre" maxlength="150" value="${esc(d.n)}" autocomplete="off"></label>
           <label class="campo"><span>Tipo de documento</span><select id="av-e-tipo">${(tipos.includes(d.tipo) ? tipos : [d.tipo, ...tipos]).map((t) => opcion(t, t, d.tipo)).join('')}</select></label>
+          ${d.alcance !== 'persona' && tramites.length ? `<label class="campo"><span>Trámite</span><select id="av-e-tramite">${opcion('', 'Automático (por país y fecha)', d.fija || '')}${tramites.map((t) => opcion(t.fila, nombres[t.fila] + (t.estatus ? ' · ' + t.estatus : ''), d.fija || '')).join('')}</select></label>` : ''}
           <label class="campo"><span>Revisión</span><select id="av-e-estado">${['Pendiente', 'Aprobado', 'Rechazado'].map((v) => opcion(v, CHIP[v], est)).join('')}</select></label>
           <label class="campo" id="av-e-porque"><span>¿Qué problema tiene?</span><input id="av-e-motivo" maxlength="300" value="${esc(d.motivo)}" autocomplete="off"></label>
           <label class="campo"><span>Etiquetas (separadas por coma)</span><input id="av-e-etiquetas" value="${esc((d.etiquetas || []).join(', '))}" autocomplete="off"></label>
@@ -39,7 +53,8 @@
       v('#av-e-estado').addEventListener('change', porque); porque();
       v('form').addEventListener('submit', (e) => {
         e.preventDefault();
-        cerrar({ nombre: v('#av-e-nombre').value, tipo: v('#av-e-tipo').value, estado: v('#av-e-estado').value, motivo: v('#av-e-motivo').value, etiquetas: v('#av-e-etiquetas').value.split(',') });
+        const tr = v('#av-e-tramite');
+        cerrar({ ...(tr && tr.value !== (d.fija || '') ? { tramite: tr.value } : {}), nombre: v('#av-e-nombre').value, tipo: v('#av-e-tipo').value, estado: v('#av-e-estado').value, motivo: v('#av-e-motivo').value, etiquetas: v('#av-e-etiquetas').value.split(',') });
       });
     });
   }
@@ -51,12 +66,33 @@
     const puede = casos && casos.cambia;
     const tiposDocs = () => [...new Set(docs.map((d) => d.tipo))].sort((a, b) => a.localeCompare(b, 'es'));
     const marca = (d) => [...(d.etiquetas || []), ...(d.id && puede ? [CHIP[d.estado] || d.estado] : [])];
-    const listaDe = (ruta) => docs.filter((d) => d.tipo === ruta[0]);
-    const deDonde = (lista) => [...new Set(lista.map((d) => (d.alcance === 'persona' ? 'de la persona' : tituloTr(llaveTr(d)))))].join(', ');
-    const carpeta = (tipo) => { const l = listaDe([tipo]); return `<button class="av-carpeta" data-ruta="${esc(JSON.stringify([tipo]))}" data-tipo="${esc(tipo)}">${IC.carpeta}<span><b>${esc(tipo)}</b><small>${l.length} archivo${l.length === 1 ? '' : 's'} · ${esc(deDonde(l))}</small></span></button>`; };
+    const tramites = (casos && casos.tramites) || [], nombres = titulos(tramites);
+    /* En qué sección va un archivo: lo de la persona, su trámite, o el país cuando no se sabe de cuál es. */
+    function seccion(d) {
+      if (d.alcance === 'persona') return 'persona';
+      if (!tramites.length) return 't:' + llaveTr(d);
+      if (d.tramite && nombres[d.tramite]) return 'f:' + d.tramite;
+      const mios = tramites.filter((t) => plano(t.pais) === plano(d.pais));
+      return mios.length === 1 ? 'f:' + mios[0].fila : 'p:' + (d.pais || 'Sin país');
+    }
+    function secciones(lista) {
+      const hay = {};
+      lista.forEach((d) => { (hay[seccion(d)] = hay[seccion(d)] || []).push(d); });
+      const orden = [];
+      if (hay.persona) orden.push({ k: 'persona', titulo: 'De la persona', nota: 'Sirven para todos sus trámites' });
+      // Los trámites salen aunque no tengan archivos; del más reciente al más viejo.
+      [...tramites].sort((a, b) => Number(b.fila) - Number(a.fila)).forEach((t) => orden.push({ k: 'f:' + t.fila, titulo: nombres[t.fila], nota: t.estatus }));
+      Object.keys(hay).filter((k) => k.startsWith('p:')).forEach((k) => orden.push({ k, titulo: k.slice(2) + ' · sin trámite asignado', nota: '' }));
+      Object.keys(hay).filter((k) => k.startsWith('t:')).forEach((k) => orden.push({ k, titulo: tituloTr(k.slice(2)), nota: '' }));
+      return orden.map((x) => ({ ...x, docs: hay[x.k] || [] }));
+    }
+    const tituloSec = (k) => (secciones(docs).find((x) => x.k === k) || { titulo: k }).titulo;
+    const listaDe = (ruta) => docs.filter((d) => seccion(d) === ruta[0] && d.tipo === ruta[1]);
+    const carpeta = (sec, tipo) => { const l = listaDe([sec, tipo]); return `<button class="av-carpeta" data-ruta="${esc(JSON.stringify([sec, tipo]))}" data-tipo="${esc(tipo)}">${IC.carpeta}<span><b>${esc(tipo)}</b><small>${l.length} archivo${l.length === 1 ? '' : 's'}</small></span></button>`; };
+    const cabecera = (x) => `<h4 class="av-sec">${esc(x.titulo)}${x.nota ? ` <small>${esc(x.nota)}</small>` : ''}</h4>`;
     const falta = (f, i) => `<div class="av-falta" data-tipo="${esc(f.tipo || '')}"><div class="av-carpeta">${IC.carpeta}<span><b>${esc(f.doc)}</b><small>Vacía · ${esc(f.tramite)}</small><small class="av-aviso">Falta: pídeselo al cliente</small></span></div><button class="boton chico fantasma" data-noaplica="${i}">No aplica en este caso</button></div>`;
     const archivo = (d) => {
-      const u = segura(d.url), aviso = d.enCamino ? 'Subiendo a Drive…' : '';
+      const u = segura(d.url), aviso = d.enCamino ? 'Subiendo a Drive…' : d.porFecha ? 'acomodado por fecha' : '';
       const nombreHtml = u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.n)}</a>` : `<span>${esc(d.n)}</span>`;
       const i = docs.indexOf(d), edita = puede && d.id;
       const etiquetas = (d.etiquetas || []).map((t) => `<span class="av-etq">${esc(t)}</span>`).join('');
@@ -68,19 +104,19 @@
         const q = norm(S.q), hits = docs.filter((d) => (!S.f || marca(d).includes(S.f)) && norm([d.n, d.orig, d.tipo, d.pais, d.motivo, ...marca(d)].join(' ')).includes(q));
         return `<div class="av-${S.vista}">${hits.map(archivo).join('') || '<p class="tenue chico">Ningún archivo coincide.</p>'}</div>`;
       }
-      if (S.vista !== 'carpetas') {
-        const alcance = !S.ruta.length ? docs : listaDe(S.ruta);
-        return `<div class="av-${S.vista}">${alcance.map(archivo).join('') || '<p class="tenue chico">No hay archivos aquí.</p>'}</div>`;
-      }
-      if (!S.ruta.length) {
-        const cs = tiposDocs().map(carpeta).concat(faltan.map(falta));
-        return cs.length ? `<div class="av-cuadricula">${cs.join('')}</div>` : '<p class="tenue chico">Esta persona aún no tiene archivos en la app.</p>';
-      }
-      return `<div class="av-lista">${listaDe(S.ruta).map(archivo).join('')}</div>`;
+      if (S.ruta.length) return `<div class="av-${S.vista === 'cuad' ? 'cuad' : 'lista'}">${listaDe(S.ruta).map(archivo).join('')}</div>`;
+      const partes = secciones(docs).map((x) => {
+        const tipos = [...new Set(x.docs.map((d) => d.tipo))].sort((a, b) => a.localeCompare(b, 'es'));
+        const dentro = !x.docs.length ? '<p class="tenue chico">Sin archivos en este trámite.</p>'
+          : S.vista === 'carpetas' ? `<div class="av-cuadricula">${tipos.map((t) => carpeta(x.k, t)).join('')}</div>` : `<div class="av-${S.vista}">${x.docs.map(archivo).join('')}</div>`;
+        return `<section class="av-bloque">${cabecera(x)}${dentro}</section>`;
+      });
+      if (S.vista === 'carpetas' && faltan.length) partes.push(`<section class="av-bloque">${cabecera({ titulo: 'Falta pedir' })}<div class="av-cuadricula">${faltan.map(falta).join('')}</div></section>`);
+      return partes.join('') || '<p class="tenue chico">Esta persona aún no tiene archivos en la app.</p>';
     }
     function migas() {
       const p = [`<button class="av-miga" data-ruta="[]">${esc(nombre)}</button>`];
-      if (S.ruta[0]) p.push(`<span class="av-miga">${esc(S.ruta[0])}</span>`);
+      if (S.ruta[1]) p.push(`<span class="av-miga">${esc(tituloSec(S.ruta[0]))}</span>`, `<span class="av-miga">${esc(S.ruta[1])}</span>`);
       return p.join(' <span class="tenue">›</span> ');
     }
     function filtros() {
@@ -94,15 +130,16 @@
       if (boton) boton.disabled = true;
       try {
         Object.assign(d, await puede(d.id, cambios));
+        if (cambios.tramite !== undefined) { d.fija = cambios.tramite; d.tramite = cambios.tramite; d.porFecha = false; if (!cambios.tramite && casos.recarga) { casos.recarga(); return; } }
         toast('Guardado');
         dibuja();
       } catch (err) { if (boton) boton.disabled = false; toast(err.message, 'error'); }
     }
     function dibuja() {
-      const grupos = new Set(docs.filter((d) => d.alcance !== 'persona').map(llaveTr)).size, personales = docs.filter((d) => d.alcance === 'persona').length;
+      const grupos = tramites.length || new Set(docs.filter((d) => d.alcance !== 'persona').map(llaveTr)).size, personales = docs.filter((d) => d.alcance === 'persona').length;
       if (S.ruta[0] && !listaDe(S.ruta).length) S.ruta = [];
       const barraFiltros = filtros();
-      c.dataset.tipo = S.ruta[0] || '';
+      c.dataset.tipo = S.ruta[1] || '';
       c.innerHTML = `<section class="tarjeta av-caja"><p class="av-resumen"><b>${docs.length} archivo${docs.length === 1 ? '' : 's'}</b> · ${grupos} trámite${grupos === 1 ? '' : 's'} · ${personales} compartido${personales === 1 ? '' : 's'} de la persona</p>${faltan.length ? `<p class="av-faltan">Faltan documentos: ${esc([...new Set(faltan.map((f) => f.doc))].join(', '))}</p>` : ''}<div class="av-barra"><div class="av-migas">${migas()}</div>
         <label class="av-busca">${IC.lupa}<input type="search" placeholder="Buscar archivos" value="${esc(S.q)}" aria-label="Buscar archivos" autocomplete="off"></label>
         <span class="av-vistas"><button class="boton chico ${S.vista === 'carpetas' ? '' : 'fantasma'}" data-v="carpetas">Carpetas</button><button class="boton chico ${S.vista === 'lista' ? '' : 'fantasma'}" data-v="lista">Lista</button><button class="boton chico ${S.vista === 'cuad' ? '' : 'fantasma'}" data-v="cuad">Cuadrícula</button></span></div>
@@ -117,7 +154,7 @@
         const ok = e.target.closest('[data-ok]');
         if (ok) { guarda(docs[+ok.dataset.ok], { estado: 'Aprobado' }, ok); return; }
         const ed = e.target.closest('[data-editar]');
-        if (ed) { const d = docs[+ed.dataset.editar], cambios = await editar(d, casos.tipos || tiposDocs()); if (cambios) guarda(d, cambios); return; }
+        if (ed) { const d = docs[+ed.dataset.editar], cambios = await editar(d, casos.tipos || tiposDocs(), tramites); if (cambios) guarda(d, cambios); return; }
         const b = e.target.closest('[data-noaplica]');
         if (b) { b.disabled = true; try { await casos.noAplica(faltan[+b.dataset.noaplica]); } catch (err) { b.disabled = false; toast(err.message, 'error'); } }
       });

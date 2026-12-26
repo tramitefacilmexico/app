@@ -996,4 +996,9 @@ a.av-persona { text-decoration: none; }
 .av-falta .av-carpeta, button.av-carpeta { width: 100%; }
 
 #av-e-porque[hidden] { display: none; }
+.av-bloque { margin-bottom: 1.1rem; }
+.av-bloque:last-child { margin-bottom: 0; }
+.av-sec { margin: 0 0 .5rem; padding-bottom: .35rem; border-bottom: 2px solid var(--linea-2); font-size: .98rem; }
+.av-sec small { font-weight: 400; color: var(--tenue); margin-left: .4rem; }
+.av-bloque .av-carpeta { min-height: 6.5rem; }
 @media (max-width: 560px) { .av-archivo { flex-wrap: wrap; } .av-archivo .av-nom { flex: 1 1 calc(100% - 2rem); } .av-archivo .av-estado { margin-left: auto; } }
