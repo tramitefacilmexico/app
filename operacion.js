@@ -2436,7 +2436,8 @@ async function vistaArchivos(token) {
       const conocidos = new Set(todas.map((f) => normal(f.p.nombre).trim()));
       ((await Datos.operacion('opArchivosCopias')).lista || []).forEach((x) => {
         if (!x.persona || conocidos.has(normal(x.persona).trim())) return;
-        const pais = Object.keys(paises).find((p) => normal(p) === normal(x.pais)) || x.pais || 'Sin trámite';
+        const clavePais = (p) => normal(p).replace(/^(ee\.? ?uu\.?|estados unidos)$/, 'usa');   // la carpeta del Drive dice USA
+        const pais = Object.keys(paises).find((p) => clavePais(p) === clavePais(x.pais)) || x.pais || 'Sin trámite';
         const g = { p: { nombre: x.persona }, paises: [pais], clave: normal(x.persona), texto: normal(x.persona), grupo: x.n };
         (paises[pais] = paises[pais] || []).push(g); todas.push(g);
       });
