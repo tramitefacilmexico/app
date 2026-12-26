@@ -957,7 +957,7 @@ button.av-miga:hover { background: var(--hover); }
 .av-busca svg, .av-carpeta svg, .av-archivo svg { width: 1.2rem; height: 1.2rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .av-vistas { display: flex; gap: .3rem; }
 .av-cuadricula, .av-cuad { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .6rem; }
-.av-carpeta { display: flex; align-items: center; gap: .6rem; text-align: left; border: 1px solid var(--linea); background: var(--superficie-2); color: var(--texto); border-radius: 12px; padding: .7rem .8rem; font: inherit; cursor: pointer; }
+.av-carpeta { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; min-height: 8rem; text-align: left; border: 1px solid var(--linea); background: var(--superficie-2); color: var(--texto); border-radius: 12px; padding: .7rem .8rem; font: inherit; cursor: pointer; }
 .av-carpeta:hover { background: var(--hover); border-color: var(--linea-2); }
 .av-carpeta svg { width: 1.6rem; height: 1.6rem; color: var(--tenue); }
 .av-carpeta small, .av-nom small { display: block; color: var(--tenue); font-weight: 400; }
@@ -968,3 +968,8 @@ button.av-miga:hover { background: var(--hover); }
 .av-estado { font-size: .75rem; font-weight: 600; padding: .1rem .5rem; border-radius: 999px; background: var(--hover); color: var(--texto-2); white-space: nowrap; }
 .av-Aprobado { background: #dcf3e2; color: #1d6b36; }
 .av-Rechazado { background: #fbe1e1; color: #a02525; }
+.av-fold { fill: #f6c35b; stroke: #d9a022 !important; }
+.av-carpeta svg.av-fold { width: 2.6rem; height: 2.6rem; color: inherit; }
+.av-carpeta > span { margin-top: auto; }
+.av-carpeta b { display: block; font-size: 1rem; }
+.av-resumen { margin: 0 0 .7rem; color: var(--texto-2); }

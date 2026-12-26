@@ -6,7 +6,7 @@
   const norm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const segura = (u) => (/^https:\/\/[^\s"'<>]+$/i.test(String(u || '').trim()) ? String(u).trim() : '');
   const IC = {
-    carpeta: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+    carpeta: '<svg viewBox="0 0 24 24" aria-hidden="true" class="av-fold"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
     archivo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></svg>',
     lupa: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'
   };
@@ -17,7 +17,7 @@
 
   /** Pinta el visor en `c` para la persona `nombre`. `docs` ya viene del servidor; `legacy` pinta lo de Drive (función opcional). */
   function pinta(c, nombre, docs, legacy) {
-    const S = { ruta: [], vista: 'lista', q: '' };
+    const S = { ruta: [], vista: 'carpetas', q: '' };
     const personales = docs.filter((d) => d.alcance === 'persona');
     const grupos = {};
     docs.filter((d) => d.alcance !== 'persona').forEach((d) => { (grupos[llaveTr(d)] = grupos[llaveTr(d)] || []).push(d); });
@@ -38,6 +38,10 @@
         const q = norm(S.q), hits = docs.filter((d) => norm([d.n, d.tipo, d.pais].join(' ')).includes(q));
         return `<div class="av-${S.vista}">${hits.map(archivo).join('') || '<p class="tenue chico">Ningún archivo coincide.</p>'}</div>`;
       }
+      if (S.vista !== 'carpetas') {
+        const alcance = !S.ruta.length ? docs : listaDe(S.ruta);
+        return `<div class="av-${S.vista}">${alcance.map(archivo).join('') || '<p class="tenue chico">No hay archivos aquí.</p>'}</div>`;
+      }
       if (!S.ruta.length) {
         const cs = [];
         if (personales.length) cs.push(carpeta(['persona'], 'Documentos de la persona', personales.length, 'compartidos entre sus trámites'));
@@ -55,9 +59,9 @@
       return p.join(' <span class="tenue">›</span> ');
     }
     function dibuja() {
-      c.innerHTML = `<section class="tarjeta av-caja"><div class="av-barra"><div class="av-migas">${migas()}</div>
+      c.innerHTML = `<section class="tarjeta av-caja"><p class="av-resumen"><b>${docs.length} archivo${docs.length === 1 ? '' : 's'}</b> · ${Object.keys(grupos).length} trámite${Object.keys(grupos).length === 1 ? '' : 's'} · ${personales.length} compartido${personales.length === 1 ? '' : 's'} de la persona</p><div class="av-barra"><div class="av-migas">${migas()}</div>
         <label class="av-busca">${IC.lupa}<input type="search" placeholder="Buscar archivos" value="${esc(S.q)}" aria-label="Buscar archivos" autocomplete="off"></label>
-        <span class="av-vistas"><button class="boton chico ${S.vista === 'lista' ? '' : 'fantasma'}" data-v="lista">Lista</button><button class="boton chico ${S.vista === 'cuad' ? '' : 'fantasma'}" data-v="cuad">Cuadrícula</button></span></div>
+        <span class="av-vistas"><button class="boton chico ${S.vista === 'carpetas' ? '' : 'fantasma'}" data-v="carpetas">Carpetas</button><button class="boton chico ${S.vista === 'lista' ? '' : 'fantasma'}" data-v="lista">Lista</button><button class="boton chico ${S.vista === 'cuad' ? '' : 'fantasma'}" data-v="cuad">Cuadrícula</button></span></div>
         <div class="av-cuerpo">${cuerpo()}</div></section><div id="av-drive"></div>`;
       c.querySelectorAll('[data-ruta]').forEach((b) => b.addEventListener('click', () => { S.ruta = JSON.parse(b.dataset.ruta); S.q = ''; dibuja(); }));
       c.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => { S.vista = b.dataset.v; dibuja(); }));
