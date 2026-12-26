@@ -2295,7 +2295,9 @@ async function vistaFicha(token, ajustes) {
           faltan.push({ id: k.id, tramite: k.tramite, doc: d.doc });
         });
       });
-      window.VisorArchivos.pinta(c, f.nombre, docs, drive, { faltan, noAplica: async (x) => {
+      c.innerHTML = '<div id="av-acc"></div><div id="av-visor"></div>';
+      accionesArchivos($('#av-acc', c), c, f.nombre, docs, () => abre('arch'));
+      window.VisorArchivos.pinta($('#av-visor', c), f.nombre, docs, drive, { faltan, noAplica: async (x) => {
         const k = (await Datos.listar('casos')).find((y) => y.id === x.id);
         if (!k) return;
         await Datos.guardar('casos', { ...k, datos: { ...k.datos, docs: { ...((k.datos && k.datos.docs) || {}), [x.doc]: 'No aplica' } } }, `${k.id}: ${x.doc} no aplica`);
@@ -2316,6 +2318,63 @@ async function vistaFicha(token, ajustes) {
   $$('#fi-tabs [data-t]').forEach((b) => b.addEventListener('click', () => abre(b.dataset.t)));
   abre(abrirEnArchivos ? 'arch' : porNombre ? 'todo' : 'resp');
   abrirEnArchivos = false;
+}
+
+/** Subir (botón o arrastrando), descargar todo en ZIP y copiar el link de subida del cliente, en la pestaña Archivos. */
+async function accionesArchivos(el, zona, nombre, docs, recarga) {
+  if (Datos.modo === 'local') { el.innerHTML = '<p class="tenue chico">En el prototipo no se suben ni descargan archivos.</p>'; return; }
+  let links = [];
+  try { links = (await Datos.operacion('opEnlaces')).filter((x) => x.token && x.estado !== 'Cancelado' && normal(x.nombre).trim() === normal(nombre).trim()); }
+  catch (e) { el.innerHTML = `<p class="tenue chico">${h(e.message)}</p>`; return; }
+  el.innerHTML = `<section class="tarjeta av-acc">
+    ${links.length ? `<div class="av-acc-fila">${links.length > 1 ? `<select id="av-link" aria-label="Para qué trámite">${links.map((l, i) => `<option value="${i}">${h(l.pais || 'Link ' + (i + 1))}${l.tipo ? ' · ' + h(l.tipo) : ''}</option>`).join('')}</select>` : ''}
+      <select id="av-tipo" aria-label="Qué documento es"><option value="">¿Qué documento es?</option>${SubidaTFM.TIPOS.map((t) => `<option value="${t.campo}">${h(t.nombre)}</option>`).join('')}</select>
+      <label class="boton primario">Subir archivo<input type="file" id="av-arch" multiple hidden></label></div>` : '<p class="tenue chico">Para subir archivos, esta persona necesita un link (menú Links).</p>'}
+    <div class="av-acc-fila">${docs.length ? '<button class="boton" id="av-zip">Descargar todo (ZIP)</button>' : ''}${links.length ? '<button class="boton" id="av-copia">Link de subida para el cliente (formato PDF)</button>' : ''}</div>
+    ${links.length ? '<p class="av-suelta">Arrastra aquí tus archivos, después de elegir qué documento es.</p>' : ''}</section>`;
+  const link = () => links[+(($('#av-link', el) || {}).value || 0)];
+  let subiendo = false;
+  const sube = async (archivos) => {
+    if (!archivos.length || subiendo) return;
+    const campo = $('#av-tipo', el).value;
+    if (!campo) { toast('Elige primero qué documento es.', 'error'); return; }
+    subiendo = true;
+    let bien = 0;
+    for (const a of archivos) {
+      toast(`Subiendo ${a.name}…`);
+      try { await SubidaTFM.sube(window.TFM_CONFIG, link().token, campo, a); bien++; } catch (e) { toast(`${a.name}: ${e.message}`, 'error'); }
+    }
+    subiendo = false;
+    if (bien) { toast(bien === 1 ? 'Archivo subido' : `${bien} archivos subidos`); recarga(); }
+  };
+  $('#av-arch', el)?.addEventListener('change', (e) => sube([...e.target.files]));
+  // La zona es el contenedor de la pestaña: se asigna (no se suma) para no duplicar al repintar ni afectar otras pestañas.
+  const activa = () => links.length && el.isConnected;
+  zona.ondragover = (e) => { if (activa()) e.preventDefault(); };
+  zona.ondrop = (e) => { if (!activa()) return; e.preventDefault(); sube([...e.dataTransfer.files]); };
+  $('#av-copia', el)?.addEventListener('click', () => copiarTexto(new URL('subir.html?t=' + encodeURIComponent(link().token), location.href.split('#')[0]).href, 'Link copiado'));
+  $('#av-zip', el)?.addEventListener('click', async (e) => {
+    const b = e.currentTarget, usados = new Set(), lista = [], fallan = [];
+    b.disabled = true;
+    for (const [i, d] of docs.entries()) {
+      b.textContent = `Preparando ${i + 1} de ${docs.length}…`;
+      try {
+        const r = await Datos.operacion('opArchivoBaja', d.id);
+        const limpio = `${d.tipo} - ${r.nombre}`.replace(/[\\/:*?"<>|]+/g, '_');
+        let n = limpio;
+        for (let k = 2; usados.has(n.toLowerCase()); k++) n = limpio.replace(/(\.[^.]*)?$/, (ext) => ` (${k})${ext}`);
+        usados.add(n.toLowerCase());
+        lista.push({ nombre: n, bytes: Uint8Array.from(atob(r.b64), (x) => x.charCodeAt(0)) });
+      } catch (err) { fallan.push(d.n); }
+    }
+    if (lista.length) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(ZipTFM.arma(lista)); a.download = `${nombre}.zip`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
+    if (fallan.length) toast(`No se pudieron incluir: ${fallan.join(', ')}`, 'error');
+    b.disabled = false; b.textContent = 'Descargar todo (ZIP)';
+  });
 }
 
 /** Tipo de archivo (tabla tipos_documento) que cubre un documento pedido por el formulario; '' si no hay equivalente. */

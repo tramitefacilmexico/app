@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Sube tus documentos · Trámite Fácil México</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #eef1f6; color: #1d2b4a; }
+  main { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  .caja { background: #fff; border-radius: 14px; padding: 1.2rem; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+  h1 { font-size: 1.35rem; margin: 0 0 .5rem; }
+  label { display: block; font-weight: 600; margin: 1rem 0 .3rem; }
+  select, input, button { font: inherit; width: 100%; box-sizing: border-box; }
+  select, input { padding: .6rem; border: 1px solid #c9d0dd; border-radius: 10px; background: #fff; color: inherit; }
+  button { margin-top: 1.2rem; padding: .8rem; border: 0; border-radius: 10px; background: #5a9e32; color: #fff; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  ul { padding-left: 1.1rem; }
+  .mal { color: #a02525; } .bien { color: #1d6b36; }
+</style>
+</head>
+<body>
+<main>
+  <div class="caja">
+    <img src="logo.png" alt="" width="64" height="64">
+    <h1>Sube tus documentos</h1>
+    <p>Elige qué documento es, selecciona el archivo en <b>PDF</b> (la foto puede ser JPG o PNG) y toca «Subir». Máximo 15 MB por archivo.</p>
+    <form id="f">
+      <label for="tipo">Documento</label>
+      <select id="tipo" required></select>
+      <label for="arch">Archivo</label>
+      <input id="arch" type="file" accept="application/pdf" multiple required>
+      <button id="ir">Subir</button>
+    </form>
+    <p id="aviso" role="status"></p>
+    <ul id="hechos"></ul>
+  </div>
+</main>
+<script src="llave.js"></script>
+<script src="config.js"></script>
+<script src="subida.js"></script>
+<script>
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const token = new URLSearchParams(location.search).get('t') || '';
+  const aviso = (t, mal) => { $('#aviso').textContent = t; $('#aviso').className = mal ? 'mal' : 'bien'; };
+  $('#tipo').innerHTML = '<option value="">Elige…</option>' + SubidaTFM.TIPOS.map((t) => `<option value="${t.campo}">${t.nombre}</option>`).join('');
+  const acepta = () => ($('#tipo').value === 'f_foto' ? 'application/pdf,image/jpeg,image/png' : 'application/pdf');
+  $('#tipo').addEventListener('change', () => { $('#arch').accept = acepta(); });
+  if (!token) { $('#ir').disabled = true; aviso('Este link no está completo. Pide uno nuevo por WhatsApp.', true); }
+  $('#f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const archivos = [...$('#arch').files], ok = acepta().split(',');
+    if (archivos.some((a) => !ok.includes(a.type))) return aviso('Ese archivo no tiene el formato pedido. Súbelo en PDF.', true);
+    $('#ir').disabled = true;
+    try {
+      for (const a of archivos) {
+        aviso('Subiendo ' + a.name + '…');
+        await SubidaTFM.sube(window.TFM_CONFIG, token, $('#tipo').value, a);
+        const li = document.createElement('li'); li.textContent = $('#tipo').selectedOptions[0].textContent + ': ' + a.name; $('#hechos').appendChild(li);
+      }
+      aviso('Listo, recibimos tu archivo. Puedes subir otro.'); $('#f').reset();
+    } catch (err) { aviso(err.message, true); }
+    $('#ir').disabled = false;
+  });
+})();
+</script>
+</body>
+</html>

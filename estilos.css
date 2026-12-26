@@ -979,3 +979,7 @@ button.av-miga:hover { background: var(--hover); }
 .av-aviso { color: #b07a10 !important; font-weight: 600 !important; }
 .av-faltan { display: inline-block; margin: 0 0 .7rem; padding: .2rem .7rem; border-radius: 999px; background: rgba(246, 195, 91, .18); color: #b07a10; font-size: .82rem; font-weight: 600; }
 a.av-persona { text-decoration: none; }
+.av-acc { padding: .8rem 1rem; margin-bottom: .8rem; }
+.av-acc-fila { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
+.av-acc select { width: auto; max-width: 100%; font: inherit; color: var(--texto); background: var(--superficie); border: 1px solid var(--linea); border-radius: 10px; padding: .35rem .6rem; }
+.av-suelta { margin: 0; border: 2px dashed var(--linea-2); border-radius: 12px; padding: .8rem; text-align: center; color: var(--tenue); font-size: .9rem; }
