@@ -1,7 +1,6 @@
 /* Visor de archivos de la ficha (etapa 3: revisar, renombrar, etiquetar y corregir el tipo).
    Muestra los documentos ya ligados a la persona (tabla documentos): lo compartido de la persona (pasaporte, INE…) y, por trámite, lo propio de cada uno.
-   Las carpetas son por tipo de documento; lo que un caso abierto pide y aún no está sale en amarillo punteado.
-   Debajo sigue la lista en vivo de las carpetas de Drive, para lo anterior a la migración. */
+   Las carpetas son por tipo de documento; lo que un caso abierto pide y aún no está sale en amarillo punteado. */
 (function () {
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -37,7 +36,7 @@
     const opcion = (v, t, sel) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`;
     return abrirDialogo(`
       <form class="dialogo-forma" method="dialog">
-        <div class="dialogo-cab"><h2>Editar archivo</h2><p>El archivo original y el Drive no cambian.${d.revisado ? ' Revisado por ' + esc(d.revisado) + '.' : ''}</p></div>
+        <div class="dialogo-cab"><h2>Editar archivo</h2><p>El archivo original no cambia.${d.revisado ? ' Revisado por ' + esc(d.revisado) + '.' : ''}</p></div>
         <div class="dialogo-cuerpo rejilla">
           <label class="campo"><span>Nombre</span><input id="av-e-nombre" maxlength="150" value="${esc(d.n)}" autocomplete="off"></label>
           <label class="campo"><span>Tipo de documento</span><select id="av-e-tipo">${(tipos.includes(d.tipo) ? tipos : [d.tipo, ...tipos]).map((t) => opcion(t, t, d.tipo)).join('')}</select></label>
@@ -92,7 +91,7 @@
     const cabecera = (x) => `<h4 class="av-sec">${esc(x.titulo)}${x.nota ? ` <small>${esc(x.nota)}</small>` : ''}</h4>`;
     const falta = (f, i) => `<div class="av-falta" data-tipo="${esc(f.tipo || '')}"><div class="av-carpeta">${IC.carpeta}<span><b>${esc(f.doc)}</b><small>Vacía · ${esc(f.tramite)}</small><small class="av-aviso">Falta: pídeselo al cliente</small></span></div><button class="boton chico fantasma" data-noaplica="${i}">No aplica en este caso</button></div>`;
     const archivo = (d) => {
-      const u = segura(d.url), aviso = d.enCamino ? 'Subiendo a Drive…' : d.porFecha ? 'acomodado por fecha' : '';
+      const u = segura(d.url), aviso = d.enCamino ? 'Subiendo…' : d.porFecha ? 'acomodado por fecha' : '';
       const nombreHtml = u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.n)}</a>` : `<span>${esc(d.n)}</span>`;
       const i = docs.indexOf(d), edita = puede && d.id;
       const etiquetas = (d.etiquetas || []).map((t) => `<span class="av-etq">${esc(t)}</span>`).join('');

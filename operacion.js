@@ -2251,8 +2251,7 @@ async function vistaFicha(token, ajustes) {
         + bloque('WhatsApp / teléfono', tels.length ? `<div class="acciones" style="flex-wrap:wrap;margin-top:.4rem">${tels.map((t, i) => `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(t)}">${ic('chat')} ${h(t)}${ctF && ctF.whatsapp && i === 0 ? ' · ' + h(ctF.contacto) : ''}</a>`).join('')}</div>` : '<p class="tenue chico">Sin teléfono en sus casos.</p>')
         + bloque('Casos', (p.casos.length ? p.casos.map((k) => `<div style="padding:.4rem 0;border-bottom:1px solid var(--linea)"><b>${h(k.tablero)}</b> <small class="tenue">${k.app ? `<a href="#caso/${h(k.id)}">${h(k.id)}</a>` : h(k.id)}${k.tipo ? ' · ' + h(k.tipo) : ''}${k.creado ? ' · creado ' + h(k.creado) : ''}</small><div class="chico">${h(k.paso)}${k.resultado ? ' · ' + h(k.resultado) : ''}</div>${(k.citas || []).length ? `<div class="chico tenue">${k.citas.map(h).join(' · ')}</div>` : ''}${k.notas ? `<div class="chico tenue">${h(k.notas)}</div>` : ''}</div>`).join('') : '<p class="tenue chico">Sin casos.</p>') + '<div class="acciones" style="margin-top:.5rem"><button type="button" class="boton chico" data-nc>Iniciar caso nuevo</button></div>')
         + bloque('Links', p.links.length ? tablaAdm(['Trámite', 'Creado', 'Estado', 'Formulario'], p.links.map((l) => { const e = enlaceDe(l.token); return `<tr><td>${h(l.pais)}${l.tipo ? ' · ' + h(l.tipo) : ''}${admin && e.aut ? `<br><small class="tenue">${h(e.aut)}</small>` : ''}</td><td>${h(l.creado)}</td><td>${pildoraEstadoLink(l.estado || '—')}</td><td><div class="acciones" style="flex-wrap:wrap">${l.formulario ? (l.token === token ? 'Esta ficha' : `<a class="boton chico fantasma" href="#ficha/${h(l.token)}">Ver respuestas</a>`) : '<small class="tenue">Sin enviar</small>'}${e.link ? `<button class="boton chico" data-cl="${h(e.link)}">${ic('copiar')} Link</button>` : ''}${e.gl ? `<button class="boton chico" data-cg="${h(e.gl)}">${ic('personas')} Link del grupo</button>` : ''}</div></td></tr>`; })) : '<p class="tenue chico">Sin links.</p>')
-        + bloque('Carpetas de Drive', ((p.carpetas.length || p.posibles.length) ? `<div class="acciones" style="flex-wrap:wrap;margin-top:.4rem">${p.carpetas.map((k) => `<a class="boton chico" href="${h(urlSegura(k.url))}" target="_blank" rel="noopener">${h(k.etiqueta || 'Carpeta')}${k.detalle ? ` <small class="tenue">· ${h(k.detalle)}</small>` : ''}</a>`).join('')}${p.posibles.map((k) => `<a class="boton chico fantasma" href="${h(urlSegura(k.url))}" target="_blank" rel="noopener" title="Encontrada por nombre, sin vincular">Sin vincular · ${h(k.etiqueta)}</a>`).join('')}</div>` : '<p class="tenue chico">Sin carpetas.</p>')
-          + (admin && p.carpetas.length && paises.length ? `<div class="acciones" style="flex-wrap:wrap;margin-top:.5rem">${paises.map((x, i) => `<button class="boton chico fantasma" data-rc="${i}" title="Quita las carpetas que ya no existen">Revisar carpetas${paises.length > 1 ? ' · ' + h(x) : ''}</button>`).join('')}</div>` : ''));
+        ;
       const guarda = async (t, campo, el) => {
         const valor = el.value.trim(); const antes = t[campo] || '';
         if (valor === antes) return;
@@ -2286,9 +2285,8 @@ async function vistaFicha(token, ajustes) {
 }
 
 const TIPOS_DE_LA_PERSONA = ['Pasaporte', 'INE', 'Acta de nacimiento', 'Acta de matrimonio', 'Licencia de conducir', 'Visa USA', 'Visa anterior'];
-const idDrive_ = (url) => (String(url || '').match(/\/d\/([A-Za-z0-9_-]{10,})/) || [])[1] || '';
 
-/** Los archivos de una persona: los ya ligados en la app más los que están en sus carpetas de Drive, todos en carpetas por tipo. */
+/** Los archivos de una persona, en carpetas por tipo y por trámite. */
 async function pintaArchivos(c, nombre, recarga) {
   c.innerHTML = '<section class="tarjeta"><div class="vacio">Leyendo los archivos…</div></section>';
   const demo = Datos.modo === 'local';
@@ -2296,8 +2294,8 @@ async function pintaArchivos(c, nombre, recarga) {
   const ligados = visorDatos.docs || [];
   const cambia = demo ? null : async (id, cambios) => (await Datos.operacion('opArchivoCambia', id, cambios)).doc;
   const casos = await Datos.listar('casos');
-  c.innerHTML = '<div id="av-acc"></div><div id="av-visor"></div><p id="av-estado" class="tenue chico"></p><div id="av-drive"></div>';
-  const acc = $('#av-acc', c), visor = $('#av-visor', c), estado = $('#av-estado', c), pie = $('#av-drive', c);
+  c.innerHTML = '<div id="av-acc"></div><div id="av-visor"></div>';
+  const acc = $('#av-acc', c), visor = $('#av-visor', c);
   const noAplica = async (x) => {
     const k = (await Datos.listar('casos')).find((y) => y.id === x.id);
     if (!k) return;
@@ -2319,28 +2317,9 @@ async function pintaArchivos(c, nombre, recarga) {
     });
     return faltan;
   };
-  // Los faltantes esperan a Drive: si no, saldría como «falta» algo que ya está allá.
-  const pinta = (docs, conFaltantes) => window.VisorArchivos.pinta(visor, nombre, docs, null, { faltan: conFaltantes ? faltantes(docs) : [], noAplica, cambia, recarga, tipos: visorDatos.tipos, tramites: visorDatos.tramites });
-  pinta(ligados, demo);
+  const pinta = (docs) => window.VisorArchivos.pinta(visor, nombre, docs, null, { faltan: faltantes(docs), noAplica, cambia, recarga, tipos: visorDatos.tipos, tramites: visorDatos.tramites });
+  pinta(ligados);
   accionesArchivos(acc, c, visor, nombre, ligados, recarga);
-  if (demo) return;
-  estado.textContent = 'Leyendo las carpetas de Drive…';
-  try {
-    const r = await Datos.operacion('opArchivos', nombre);
-    if (!visor.isConnected) return;   // ya se fue a otra pestaña
-    const ya = new Set(ligados.map((d) => idDrive_(d.url)).filter(Boolean)), sueltos = [];
-    const copiados = new Set(ligados.filter((d) => d.copia).map((d) => (d.orig || d.n).toLowerCase()));   // lo ya copiado a la app no se repite
-    (r.carpetas || []).forEach((k) => (k.archivos || []).forEach((a) => {
-      const id = idDrive_(a.url);
-      if ((id && ya.has(id)) || copiados.has(a.n.split(' / ').pop().toLowerCase())) return;
-      if (id) ya.add(id);
-      const tipo = SubidaTFM.tipoDeNombre(a.n.split(' / ').pop());
-      sueltos.push({ id: '', n: a.n, tipo, alcance: TIPOS_DE_LA_PERSONA.includes(tipo) ? 'persona' : 'tramite', pais: k.etiqueta || '', tramite: '', estado: 'En Drive', motivo: '', f: a.f, mime: '', tam: 0, url: a.url, enCamino: false });
-    }));
-    pinta(ligados.concat(sueltos), true);
-    estado.textContent = sueltos.length ? `${sueltos.length} archivo${sueltos.length === 1 ? '' : 's'} de Drive acomodado${sueltos.length === 1 ? '' : 's'} por su nombre.${ligados.length ? ' El ZIP todavía no los incluye.' : ''}` : '';
-    pie.innerHTML = (r.carpetas || []).map((k) => `<p class="chico" style="margin:.2rem 0"><a href="${h(urlSegura(k.url))}" target="_blank" rel="noopener">Abrir en Drive: ${h(k.etiqueta)}${k.nombre ? ' · ' + h(k.nombre) : ''}</a>${k.error ? ` <span class="tenue">${h(k.error)}</span>` : k.mas ? ' <span class="tenue">(hay más archivos allá)</span>' : ''}</p>`).join('');
-  } catch (e) { if (visor.isConnected) { pinta(ligados, true); estado.textContent = e.message; } }
 }
 
 /** Subir (botón o arrastrando; el tipo sale del nombre o de la carpeta donde se suelta), ZIP y link de subida del cliente. */
@@ -2462,7 +2441,7 @@ async function vistaArchivos(token) {
     const g = { p: { nombre: x.persona }, paises: [pais], clave: normal(x.persona), texto: normal(x.persona), grupo: x.n };
     (paises[pais] = paises[pais] || []).push(g); todas.push(g);
   });
-  main().innerHTML = `<div class="pagina-cab"><div><h1>Archivos</h1><p>${todas.filter((f) => !f.grupo).length} personas, y aparte las carpetas de grupos del Drive, por trámite.</p></div></div>
+  main().innerHTML = `<div class="pagina-cab"><div><h1>Archivos</h1><p>${todas.filter((f) => !f.grupo).length} personas, y aparte las carpetas de grupos, por trámite.</p></div></div>
     <div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ar-q" type="search" placeholder="Buscar persona" autocomplete="off" value="${h(uiAr.q)}"></div></div><div id="ar-lista"></div>`;
   const persona = (f) => `<a class="av-carpeta av-persona" href="#archivos/${f.grupo ? 'g' : 'n'}:${encodeURIComponent(String(f.p.nombre).trim())}">${CARPETA_AR}<span><b>${h(f.p.nombre)}</b><small>${h(f.grupo ? `Grupo · ${f.grupo} archivo${f.grupo === 1 ? '' : 's'}` : f.paises.join(', ') || 'Sin trámite')}</small></span></a>`;
   const rejilla = (lista) => {
