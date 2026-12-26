@@ -96,14 +96,15 @@
       const i = docs.indexOf(d), edita = puede && d.id;
       const etiquetas = (d.etiquetas || []).map((t) => `<span class="av-etq">${esc(t)}</span>`).join('');
       const botones = edita ? `${d.estado === 'Aprobado' ? '' : `<button class="av-bt" data-ok="${i}" title="Marcar como revisado" aria-label="Marcar como revisado">${IC.palomita}</button>`}<button class="av-bt" data-editar="${i}" title="Editar: nombre, tipo, revisión y etiquetas" aria-label="Editar archivo">${IC.lapiz}</button>` : '';
-      return `<div class="av-archivo">${IC.archivo}<span class="av-nom">${nombreHtml}<small>${esc([d.tipo, d.pais, d.f, tam(d.tam), aviso].filter(Boolean).join(' · '))}</small>${d.estado === 'Rechazado' && d.motivo ? `<small class="av-aviso">${esc(d.motivo)}</small>` : ''}${etiquetas ? `<span class="av-etqs">${etiquetas}</span>` : ''}</span><span class="av-estado av-${esc(d.estado)}" title="${esc(d.revisado || '')}">${esc(CHIP[d.estado] || d.estado)}</span>${botones}</div>`;
+      const mini = `<span class="av-mini" data-de="doc" data-id="${esc(d.id || '')}" data-n="${esc(d.n)}" data-tam="${esc(d.tam || 0)}" data-mini="${esc(segura(d.mini))}" data-url="${d.copia ? esc(u) : ''}">${IC.archivo}</span>`;
+      return `<div class="av-archivo">${mini}<span class="av-nom">${nombreHtml}<small>${esc([d.tipo, d.pais, d.f, tam(d.tam), aviso].filter(Boolean).join(' · '))}</small>${d.estado === 'Rechazado' && d.motivo ? `<small class="av-aviso">${esc(d.motivo)}</small>` : ''}${etiquetas ? `<span class="av-etqs">${etiquetas}</span>` : ''}</span><span class="av-estado av-${esc(d.estado)}" title="${esc(d.revisado || '')}">${esc(CHIP[d.estado] || d.estado)}</span>${botones}</div>`;
     };
     function cuerpo() {
       if (S.q || S.f) {
         const q = norm(S.q), hits = docs.filter((d) => (!S.f || marca(d).includes(S.f)) && norm([d.n, d.orig, d.tipo, d.pais, d.motivo, ...marca(d)].join(' ')).includes(q));
         return `<div class="av-${S.vista}">${hits.map(archivo).join('') || '<p class="tenue chico">Ningún archivo coincide.</p>'}</div>`;
       }
-      if (S.ruta.length) return `<div class="av-${S.vista === 'cuad' ? 'cuad' : 'lista'}">${listaDe(S.ruta).map(archivo).join('')}</div>`;
+      if (S.ruta.length) return `<div class="av-${S.vista === 'lista' ? 'lista' : 'cuad'}">${listaDe(S.ruta).map(archivo).join('')}</div>`;
       const partes = secciones(docs).map((x) => {
         const tipos = [...new Set(x.docs.map((d) => d.tipo))].sort((a, b) => a.localeCompare(b, 'es'));
         const dentro = !x.docs.length ? '<p class="tenue chico">Sin archivos en este trámite.</p>'
@@ -167,13 +168,14 @@
   window.VisorArchivos = { pinta };
 })();
 
-/* Clic derecho en Archivos: un menú como el de Windows, con las acciones que ya existen en la pantalla.
-   Solo sobre carpetas, archivos y la zona de archivos; en lo demás (y con Mayús) sigue el menú del navegador. */
+/* Clic derecho: un menú como el de Windows, con las acciones que ya existen en la pantalla.
+   Sobre carpetas y archivos, las suyas; en espacio vacío de cualquier pantalla, las generales.
+   En campos de texto, texto seleccionado, enlaces y con Mayús sigue el menú del navegador. */
 (function () {
   let menu = null;
   const cierra = () => { if (menu) { menu.remove(); menu = null; } };
   const nombreDe = (el) => (el ? el.textContent.trim() : '');
-  const copia = async (t) => { try { await navigator.clipboard.writeText(t); toast('Nombre copiado'); } catch (e) { toast('No se pudo copiar', 'error'); } };
+  const copia = async (t, aviso = 'Nombre copiado') => { try { await navigator.clipboard.writeText(t); toast(aviso); } catch (e) { toast('No se pudo copiar', 'error'); } };
   const pulsa = (el) => () => el.click();
   function baja(url, nombre) {
     const a = document.createElement('a');
@@ -197,9 +199,18 @@
     return [subir && ['Subir archivo…', pulsa(subir)], zip && !zip.disabled && ['Descargar todo (ZIP)', pulsa(zip)], (subir || zip) && vistas.length && '-',
       ...vistas.map((b) => ['Ver como ' + b.textContent.trim().toLowerCase(), pulsa(b)])];
   }
+  // Espacio vacío: las acciones de la pantalla (subir, nueva carpeta, vistas) y las de navegar.
+  function deVacio() {
+    const raiz = document.querySelector('main'), negocio = raiz && raiz.querySelector('#ng-lista');
+    const propias = [...(raiz ? deFondo(raiz) : []), ...(negocio && negocio._menu ? negocio._menu() : [])];
+    const ir = (h) => () => { location.hash = h; };
+    return [...propias, '-', ['Atrás', () => history.back()], ['Adelante', () => history.forward()], ['Actualizar', () => location.reload()],
+      '-', ['Ir a Inicio', ir('#inicio')], ['Ir a Archivos', ir('#archivos')], '-', ['Copiar enlace de esta pantalla', () => copia(location.href, 'Enlace copiado')]];
+  }
   function abre(x, y, opciones) {
     cierra();
     const lista = opciones.filter(Boolean).filter((o, i, t) => o !== '-' || (i > 0 && i < t.length - 1 && t[i - 1] !== '-'));
+    if (lista[0] === '-') lista.shift();
     if (!lista.length) return false;
     menu = document.createElement('div'); menu.className = 'menu-ctx'; menu.setAttribute('role', 'menu');
     lista.forEach((o) => {
@@ -219,9 +230,12 @@
     cierra();
     const t = e.target;
     if (e.shiftKey || !t.closest || t.closest('input, textarea, select, dialog, [contenteditable]')) return;
-    const archivo = t.closest('.av-archivo'), carpeta = t.closest('a.av-carpeta, button.av-carpeta'), fondo = t.closest('.av-caja, .av-acc, #ng-lista, #ar-lista');
-    const el = archivo || carpeta || fondo, extra = el && el._menu ? ['-', ...el._menu()] : [];   // _menu: acciones propias de la pantalla
-    const opciones = archivo ? [...deArchivo(archivo), ...extra] : carpeta ? [...deCarpeta(carpeta), ...extra] : fondo ? [...deFondo(fondo), ...extra] : null;
+    const archivo = t.closest('.av-archivo'), carpeta = t.closest('a.av-carpeta, button.av-carpeta');
+    const sel = window.getSelection();
+    if (!archivo && !carpeta && (t.closest('a[href]') || (sel && !sel.isCollapsed && sel.containsNode(t, true)))) return;
+    if (document.getElementById('acceso')?.hidden === false) return;   // pantalla de entrar: menú normal
+    const el = archivo || carpeta, extra = el && el._menu ? ['-', ...el._menu()] : [];   // _menu: acciones propias de la pantalla
+    const opciones = archivo ? [...deArchivo(archivo), ...extra] : carpeta ? [...deCarpeta(carpeta), ...extra] : deVacio();
     if (opciones && abre(e.clientX, e.clientY, opciones)) e.preventDefault();
   });
   document.addEventListener('pointerdown', (e) => { if (menu && !menu.contains(e.target)) cierra(); }, true);

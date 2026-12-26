@@ -2417,7 +2417,8 @@ async function vistaNegocio(ruta) {
     const u = urlSegura(a.url), baja = u + (u.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(a.n);
     const veEnLinea = /\.(pdf|png|jpe?g|gif|webp|mp4|webm|txt|md)$/i.test(a.n);
     const sub = [conCarpeta ? a.c : '', peso(a.t), a.url ? '' : 'todavía copiándose'].filter(Boolean).join(' · ');
-    return `<div class="av-archivo" data-id="${a.id}">${ic('lista')}<span class="av-nom">${a.url ? `<a href="${h(veEnLinea ? u : baja)}" target="_blank" rel="noopener">${h(a.n)}</a>` : h(a.n)}<small>${h(sub)}</small></span>${a.url ? `<a class="boton chico fantasma" href="${h(baja)}" rel="noopener">Descargar</a>` : ''}${mas}</div>`;
+    const mini = `<span class="av-mini" data-de="neg" data-id="${a.id}" data-n="${h(a.n)}" data-tam="${a.t || 0}" data-mini="${h(urlSegura(a.mini))}" data-url="${h(u)}">${ic('lista')}</span>`;
+    return `<div class="av-archivo" data-id="${a.id}">${mini}<span class="av-nom">${a.url ? `<a href="${h(veEnLinea ? u : baja)}" target="_blank" rel="noopener">${h(a.n)}</a>` : h(a.n)}<small>${h(sub)}</small></span>${a.url ? `<a class="boton chico fantasma" href="${h(baja)}" rel="noopener">Descargar</a>` : ''}${mas}</div>`;
   };
   if (!resp.admin && !lista.length) { main().innerHTML = `${cab}<section class="tarjeta"><div class="vacio">Solo Roxana e Iván pueden ver estas carpetas.</div></section>`; return; }
   const interruptor = !resp.admin ? '' : `<section class="tarjeta" style="padding:.7rem 1rem;margin-bottom:.7rem"><label style="display:flex;gap:.6rem;align-items:center;cursor:pointer"><input type="checkbox" id="ng-equipo" ${resp.equipo ? 'checked' : ''}><span><b>El resto del equipo puede verlas</b><br><small class="tenue">Apagado: solo Roxana e Iván. Encendido: todos los roles ven todo, también las hojas de pagos.</small></span></label></section>`;
@@ -2505,7 +2506,7 @@ async function vistaNegocio(ruta) {
     const tarjetas = [...hijas].sort((a, b) => a[0].localeCompare(b[0], 'es', { numeric: true }))
       .map(([n, k]) => `<a class="av-carpeta av-persona" href="${enlace((ruta ? ruta + '/' : '') + n)}">${CARPETA_AR}<span><b>${h(n)}</b><small>${k} archivo${k === 1 ? '' : 's'}</small></span></a>`).join('');
     const aquiMismo = lista.filter((a) => a.n && a.c === ruta).sort(porNombre);
-    return (tarjetas ? `<div class="av-cuadricula">${tarjetas}</div>` : '') + aquiMismo.map((a) => fila(a)).join('') || '<div class="vacio">Sin archivos.</div>';
+    return (tarjetas ? `<div class="av-cuadricula">${tarjetas}</div>` : '') + (aquiMismo.length ? `<div class="av-cuad" style="margin-top:.6rem">${aquiMismo.map((a) => fila(a)).join('')}</div>` : '') || '<div class="vacio">Sin archivos.</div>';
   };
   main().innerHTML = `${cab}${interruptor}${migas}${barra}<div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ng-q" type="search" placeholder="Buscar en el negocio" autocomplete="off"></div></div><section class="tarjeta" id="ng-lista">${carpeta()}</section>`;
   if (resp.admin) editable();
