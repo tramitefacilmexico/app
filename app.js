@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-148';
+const VERSION_APP = 'tfms-app-149';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1495,7 +1495,7 @@ async function vistaAjustes(_, ajustes) {
     <section class="tarjeta">
       <div class="tarjeta-cab"><h2>Respaldos</h2><span class="pildora">${ic('escudo')} Diario, 3 a. m.</span></div>
       <div class="tarjeta-cuerpo pila" style="gap:.6rem">
-        <p style="margin:0">Último respaldo: <b>${ajustes.ultimoRespaldo ? new Date(ajustes.ultimoRespaldo).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }) : 'todavía ninguno'}</b></p>
+        <p style="margin:0">Último respaldo: <b>${ajustes.ultimoRespaldo ? new Date(ajustes.ultimoRespaldo.cuando || ajustes.ultimoRespaldo).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }) : 'todavía ninguno'}</b></p>
         <p class="tenue chico" style="margin:0">Copia completa de la base de datos, diaria, en el espacio privado «respaldos» de Supabase (se guardan las últimas 30).</p>
         <div class="acciones"><button id="exportar" class="boton fantasma">${ic('bajar')} Descargar JSON</button></div>
       </div>

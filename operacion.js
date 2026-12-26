@@ -1280,11 +1280,33 @@ function admResumenPinta(cuerpo, r) {
 }
 
 async function admTarifas(cuerpo) { return leerOp('opTarifas', [], (r) => admTarifasPinta(cuerpo, r)); }
+const MES_TARIFA = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 function admTarifasPinta(cuerpo, r) {
+  // «17 nov 2026» → 20261117; la vigente de cada país es la de fecha más reciente que ya llegó (con la misma fecha, la última capturada).
+  const num = (t) => { const m = /^(\d{1,2})\s+([a-z]{3})\w*\s+(\d{4})$/i.exec(String(t || '').trim()); return m ? +m[3] * 10000 + (MES_TARIFA.indexOf(m[2].toLowerCase()) + 1) * 100 + +m[1] : 0; };
+  const hoy = hoyISO(), hoyN = +hoy.replace(/-/g, ''), filas = r.filas || [], vigente = {};
+  filas.forEach((f) => { const k = normal(f.pais), n = num(f.desde); if (n <= hoyN && (!vigente[k] || n >= num(vigente[k].desde))) vigente[k] = f; });
+  const orden = [...filas].reverse().sort((a, b) => a.pais.localeCompare(b.pais, 'es') || num(b.desde) - num(a.desde));
+  const paises = [...new Set(filas.map((f) => f.pais))].sort((a, b) => a.localeCompare(b, 'es'));
   cuerpo.innerHTML = `
-    <p class="tenue chico" style="margin:0 0 .7rem">Lo que se cobra por trámite. Solo lectura: los cambios de tarifa se piden aparte, con su fecha de inicio.</p>
-    <section class="tarjeta">${(r.filas || []).length ? tablaAdm(['País o trámite', 'Vigente desde', 'Tarifa (MXN)'], r.filas.map((f) => `<tr><td>${h(f.pais)}</td><td>${h(f.desde)}</td><td style="text-align:right;font-weight:600">${h(f.tarifa)}</td></tr>`), (i) => i === 2) : '<div class="vacio">No hay tarifas en la pestaña Tarifas.</div>'}</section>
-    ${(r.notas || []).length ? `<p class="tenue chico">${r.notas.map(h).join('<br>')}</p>` : ''}`;
+    <p class="tenue chico" style="margin:0 0 .7rem">Lo que se cobra por trámite. Para cambiar una tarifa, agrega la nueva con la fecha desde la que vale: la toman las personas que se agreguen a partir de ese día. Lo ya capturado no cambia.</p>
+    <form class="tarjeta" id="tar-f" style="margin-bottom:.8rem;padding:.8rem 1rem;display:flex;gap:.7rem;flex-wrap:wrap;align-items:flex-end">
+      <label class="campo"><span>País o trámite</span><input name="pais" list="tar-paises" required maxlength="40" autocomplete="off"><datalist id="tar-paises">${paises.map((p) => `<option value="${h(p)}"></option>`).join('')}</datalist></label>
+      <label class="campo"><span>Vale desde</span><input name="desde" type="date" required value="${hoy}"></label>
+      <label class="campo"><span>Tarifa (MXN)</span><input name="tarifa" type="number" min="1" step="0.01" required></label>
+      <button class="boton primario">${ic('mas')} Guardar tarifa</button>
+    </form>
+    <section class="tarjeta">${orden.length ? tablaAdm(['País o trámite', 'Vigente desde', 'Tarifa (MXN)'], orden.map((f) => `<tr><td>${h(f.pais)}</td><td>${h(f.desde)}${vigente[normal(f.pais)] === f ? ' <span class="pildora">vigente</span>' : ''}</td><td style="text-align:right;font-weight:600">${h(f.tarifa)}</td></tr>`), (i) => i === 2) : '<div class="vacio">Todavía no hay tarifas.</div>'}</section>`;
+  const forma = $('#tar-f', cuerpo);
+  forma.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const escrito = forma.pais.value.trim(), pais = paises.find((p) => normal(p) === normal(escrito)) || escrito, desde = forma.desde.value, tarifa = +forma.tarifa.value, boton = forma.querySelector('button');
+    if (!pais || !desde || !(tarifa > 0)) return;
+    if (!(await confirmarLista({ titulo: `¿Guardar la tarifa de ${pais}?`, lineas: [`$${tarifa} a partir del ${+desde.slice(8)} ${MES_TARIFA[+desde.slice(5, 7) - 1]} ${desde.slice(0, 4)}`], nota: paises.includes(pais) ? '' : 'Ese país o trámite es nuevo en la lista: revisa que esté escrito igual que en Trámites.', boton: 'Guardar' }))) return;
+    boton.disabled = true;
+    try { const z = await Datos.operacion('opTarifaAgrega', pais, desde, tarifa); toast(z.msg); await admTarifas(cuerpo); }
+    catch (err) { boton.disabled = false; toast(err.message, 'error'); }
+  });
 }
 
 // Actividad del equipo (opActividad). Las ausencias y el correo de atrasados están en Seguimiento → Ausencias.
