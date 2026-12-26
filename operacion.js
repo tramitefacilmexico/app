@@ -107,6 +107,8 @@ function mostrarMensajes(titulo, msgs) {
 }
 /** La ficha de una persona por su nombre: sirve aunque todavía no haya enviado su formulario. */
 const hrefPersona = (nombre) => '#ficha/n:' + encodeURIComponent(String(nombre || '').trim());
+/** La carpeta de la persona en Archivos, dentro de la app. */
+const hrefCarpeta = (nombre) => '#archivos/n:' + encodeURIComponent(String(nombre || '').replace(/\s*\(persona.*\)$/, '').trim());
 /** Guarda estatus, ID / correo o notas de una persona en Trámites. Si alguien más lo cambió, no lo pisa y avisa. */
 async function guardaTramite(persona, campo, valor) {
   const res = await Datos.operacion('opTramitesGuardaLote', [{ id: 'app' + Date.now(), campo, valor, persona }]);
@@ -671,7 +673,7 @@ async function vistaTramites(buscar, ajustes) {
       const filtro = { q: uiOp.tramQ, pais: uiOp.tramPais, estatus: uiOp.tramEstatus };
       let pag = 1, todas = [], tot = 1;
       do { const z = await Datos.operacion('opTramites', { ...filtro, pagina: pag }); todas = todas.concat(z.filas || []); tot = z.paginas || 1; pag++; } while (pag <= tot);
-      descargarCSV('Tramites', [['Nombre', 'País', 'Grupo', 'Estatus', 'ID / correo', 'Notas', 'Carpeta'], ...todas.map((x) => [x.nombre, x.pais, x.grupo, x.estatus, x.id, x.notas, x.carpeta])]);
+      descargarCSV('Tramites', [['Nombre', 'País', 'Grupo', 'Estatus', 'ID / correo', 'Notas', 'Carpeta'], ...todas.map((x) => [x.nombre, x.pais, x.grupo, x.estatus, x.id, x.notas, location.origin + location.pathname + hrefCarpeta(x.nombre)])]);
       toast(`Exportadas ${todas.length} personas`);
     } catch (e) { errorOp(e); } finally { b.disabled = false; }
   });
@@ -2116,7 +2118,7 @@ async function vistaFicha(token, ajustes) {
   const textoSec = (s) => s.titulo + '\n' + s.campos.map((c) => `${c.label}: ${c.textos.join(' · ')}`).join('\n');
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>${h(f.nombre || '(sin nombre)')}</h1><p>${porNombre ? 'Todo lo de esta persona' : h(f.pais) + (f.tipo ? ' · ' + h(f.tipo) : '')}</p></div>
-      <div class="acciones"><button class="boton primario" id="fi-cotizar">${ic('mas')} Nueva cotización</button><button class="boton" id="fi-nuevo-caso">${ic('mas')} Nuevo caso</button>${ajustes && puedeCorreo(ajustes.rol) && f.nombre ? `<button type="button" class="boton" data-correo="${h(f.nombre)}">${ic('correo')} Correo</button>` : ''}<button class="boton" id="fi-nombre" title="Corrige el nombre de la ficha y el de sus casos, link y fila de Trámites">${ic('info')} Corregir nombre</button>${f.carpeta ? `<a class="boton" href="${h(urlSegura(f.carpeta))}" target="_blank" rel="noopener">Carpeta de Drive</a>` : ''}${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button><button class="boton" id="fi-alt" title="Si el principal no le abre">Link alterno</button>` : ''}</div></div>
+      <div class="acciones"><button class="boton primario" id="fi-cotizar">${ic('mas')} Nueva cotización</button><button class="boton" id="fi-nuevo-caso">${ic('mas')} Nuevo caso</button>${ajustes && puedeCorreo(ajustes.rol) && f.nombre ? `<button type="button" class="boton" data-correo="${h(f.nombre)}">${ic('correo')} Correo</button>` : ''}<button class="boton" id="fi-nombre" title="Corrige el nombre de la ficha y el de sus casos, link y fila de Trámites">${ic('info')} Corregir nombre</button><a class="boton" href="${h(hrefCarpeta(f.nombre))}">${ic('carpeta')} Su carpeta</a>${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button><button class="boton" id="fi-alt" title="Si el principal no le abre">Link alterno</button>` : ''}</div></div>
     <div class="herramientas"><div class="segmentos" id="fi-tabs">${porNombre ? '' : '<button data-t="resp">Respuestas</button>'}<button data-t="todo">Todo de la persona</button><button data-t="arch">Archivos</button><button data-t="hist">Historial</button></div></div>
     <div id="fi-ct"></div>
     <div id="fi-id"></div>
@@ -2197,10 +2199,9 @@ async function vistaFicha(token, ajustes) {
   });
   $('#fi-nuevo-caso').addEventListener('click', async () => {
     const ct = contactoDe(f.nombre); const pre = { cliente: f.nombre, whatsapp: (ct && ct.whatsapp) || '' };
-    try { // link y carpeta que ya tiene (activos); si el perfil falla, se abre igual sin ellos
+    try { // link que ya tiene (activo); si el perfil falla, se abre igual sin ellos
       const p = await lPerfil(); const g = Datos.operacionGuardada('opEnlaces'); const en = g ? g.data : await Datos.operacion('opEnlaces');
       pre.links = p.links.filter((l) => l.estado === 'Activo').map((l) => ({ pais: l.pais, url: (en.find((x) => x.token === l.token) || {}).link })).filter((x) => urlSegura(x.url));
-      pre.carpetas = p.carpetas.map((k) => ({ etiqueta: k.etiqueta, url: k.url }));
     } catch (e) { /* sin prellenado */ }
     nuevoCaso(pre);
   });
@@ -2348,6 +2349,14 @@ async function pintaArchivos(c, nombre, recarga) {
   const demo = Datos.modo === 'local';
   const visorDatos = demo ? { docs: DEMO_DOCS_VISOR(nombre) } : await Datos.operacion('opArchivosVisor', nombre);
   const ligados = visorDatos.docs || [];
+  // El nombre del caso puede venir sin acentos o con otros espacios que el de la carpeta: se busca la que coincide.
+  if (!demo && !ligados.length && c.id === 'ar-persona') {
+    try {
+      const llave = (s) => normal(s).replace(/\s+/g, ' ').trim();
+      const otra = ((await Datos.operacion('opArchivosCopias')).lista || []).find((x) => x.persona !== nombre && llave(x.persona) === llave(nombre));
+      if (otra) { location.replace('#archivos/n:' + encodeURIComponent(otra.persona)); return; }
+    } catch (e) { /* se queda la carpeta vacía */ }
+  }
   const cambia = demo ? null : async (id, cambios) => (await Datos.operacion('opArchivoCambia', id, cambios)).doc;
   const casos = await Datos.listar('casos');
   c.innerHTML = '<div id="av-acc"></div><div id="av-visor"></div>';

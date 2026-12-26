@@ -326,18 +326,18 @@ async function nuevoCaso(pre = {}) {
       if (!(await confirmar({ titulo: 'Ya hay un caso abierto', texto: `${d.cliente} ya tiene el caso ${r.repetido} de ese trámite. ¿Crear otro?`, boton: 'Crear otro' }))) { location.hash = `#caso/${r.repetido}`; return; }
       r = await Datos.casoNuevo({ ...d, repetir: true });
     }
-    // Si la persona ya tenía link de formulario o carpeta (ficha del cliente), el caso los trae; si hay duda entre países, no pone ninguno.
+    // Si la persona ya tenía link de formulario (ficha del cliente), el caso lo trae; si hay duda entre países, no pone ninguno.
     try {
       const nombreT = normal((flujos.find((x) => x.id === d.tramiteId) || {}).nombre);
       const elige = (lista, texto) => { const pais = lista.filter((x) => normal(texto(x)).split(/[^a-z]+/).some((w) => w.length > 3 && nombreT.includes(w))); return (pais.length ? pais : lista.length === 1 ? lista : [])[0]; };
-      const l = elige(pre.links || [], (x) => x.pais), f = elige(pre.carpetas || [], (x) => x.etiqueta);
-      if (l || f) {
+      const l = elige(pre.links || [], (x) => x.pais);
+      if (l) {
         const k = await Datos.obtener('casos', r.id);
-        k.datos = Object.assign({}, k.datos, l ? { formLink: l.url } : {}, f ? { carpeta: f.url } : {});
-        k.bitacora = (k.bitacora || []).concat({ fecha: new Date().toISOString(), quien: 'App', que: 'Traje el link y la carpeta que la persona ya tenía' });
-        await Datos.guardar('casos', k, 'Link y carpeta de la ficha');
+        k.datos = Object.assign({}, k.datos, { formLink: l.url });
+        k.bitacora = (k.bitacora || []).concat({ fecha: new Date().toISOString(), quien: 'App', que: 'Traje el link que la persona ya tenía' });
+        await Datos.guardar('casos', k, 'Link de la ficha');
       }
-    } catch (e) { toast('Caso creado, pero no pude traer el link o la carpeta: ' + e.message, 'error'); }
+    } catch (e) { toast('Caso creado, pero no pude traer el link: ' + e.message, 'error'); }
     toast(`Caso ${r.id} creado`); location.hash = `#caso/${r.id}`;
   } catch (e) { toast(e.message, 'error'); }
 }
@@ -416,6 +416,7 @@ async function vistaCaso(id, ajustes) {
                 <label class="campo"><span>Link del formulario del cliente</span><span class="con-boton"><input data-campo="formLink" type="url" inputmode="url" placeholder="https://…" value="${h(c.datos.formLink || '')}">${enlaceForm ? `<a class="boton icono" target="_blank" rel="noopener" href="${h(enlaceForm)}" title="Abrir el formulario">${ic('posponer')}</a><button type="button" class="boton icono" id="copiar-link" title="Copiar link" aria-label="Copiar link">${ic('copiar')}</button>` : ''}</span></label>
               </div>
               ${hrefRespuestas ? `<div><a class="boton" id="ver-respuestas" href="${h(hrefRespuestas)}" style="max-width:100%">${ic('info')} ${tokForm ? 'Ver respuestas del formulario' : 'Ver ficha del cliente'}</a></div>` : ''}
+              ${c.cliente ? `<div><a class="boton" id="ver-carpeta" href="${h(hrefCarpeta(c.cliente))}">${ic('carpeta')} Abrir su carpeta de archivos</a></div>` : ''}
               ${abierto && !c.datos.formLink && !SIN_FORMULARIO_PROPIO.includes(c.tramiteId) ? `<div><button type="button" class="boton primario" id="crear-link">${ic('enviar')} Crear link del formulario</button></div>` : ''}
               ${abierto ? `<div><button type="button" class="boton" id="subir-original">${ic('subir')} Subir formulario original</button> <small class="tenue">Para cuando el cliente mandó el PDF y no se le dio link.</small></div>` : ''}
               ${esIntegral(c) && linkCartasCI(ajustes) ? `<div><button type="button" class="boton" id="copiar-cartas">${ic('copiar')} Copiar link de cartas de China</button> <small class="tenue">Itinerario, hotel y carta poder.</small></div>` : ''}
