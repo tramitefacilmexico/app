@@ -2292,7 +2292,9 @@ const idDrive_ = (url) => (String(url || '').match(/\/d\/([A-Za-z0-9_-]{10,})/) 
 async function pintaArchivos(c, nombre, recarga) {
   c.innerHTML = '<section class="tarjeta"><div class="vacio">Leyendo los archivos…</div></section>';
   const demo = Datos.modo === 'local';
-  const ligados = demo ? DEMO_DOCS_VISOR(nombre) : (await Datos.operacion('opArchivosVisor', nombre)).docs || [];
+  const visorDatos = demo ? { docs: DEMO_DOCS_VISOR(nombre) } : await Datos.operacion('opArchivosVisor', nombre);
+  const ligados = visorDatos.docs || [];
+  const cambia = demo ? null : async (id, cambios) => (await Datos.operacion('opArchivoCambia', id, cambios)).doc;
   const casos = await Datos.listar('casos');
   c.innerHTML = '<div id="av-acc"></div><div id="av-visor"></div><p id="av-estado" class="tenue chico"></p><div id="av-drive"></div>';
   const acc = $('#av-acc', c), visor = $('#av-visor', c), estado = $('#av-estado', c), pie = $('#av-drive', c);
@@ -2318,7 +2320,7 @@ async function pintaArchivos(c, nombre, recarga) {
     return faltan;
   };
   // Los faltantes esperan a Drive: si no, saldría como «falta» algo que ya está allá.
-  const pinta = (docs, conFaltantes) => window.VisorArchivos.pinta(visor, nombre, docs, null, { faltan: conFaltantes ? faltantes(docs) : [], noAplica });
+  const pinta = (docs, conFaltantes) => window.VisorArchivos.pinta(visor, nombre, docs, null, { faltan: conFaltantes ? faltantes(docs) : [], noAplica, cambia, tipos: visorDatos.tipos });
   pinta(ligados, demo);
   accionesArchivos(acc, c, visor, nombre, ligados, recarga);
   if (demo) return;
@@ -2327,7 +2329,7 @@ async function pintaArchivos(c, nombre, recarga) {
     const r = await Datos.operacion('opArchivos', nombre);
     if (!visor.isConnected) return;   // ya se fue a otra pestaña
     const ya = new Set(ligados.map((d) => idDrive_(d.url)).filter(Boolean)), sueltos = [];
-    const copiados = new Set(ligados.filter((d) => d.copia).map((d) => d.n.toLowerCase()));   // lo ya copiado a la app no se repite
+    const copiados = new Set(ligados.filter((d) => d.copia).map((d) => (d.orig || d.n).toLowerCase()));   // lo ya copiado a la app no se repite
     (r.carpetas || []).forEach((k) => (k.archivos || []).forEach((a) => {
       const id = idDrive_(a.url);
       if ((id && ya.has(id)) || copiados.has(a.n.split(' / ').pop().toLowerCase())) return;
