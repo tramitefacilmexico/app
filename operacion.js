@@ -2270,10 +2270,20 @@ async function vistaFicha(token, ajustes) {
       $$('[data-rc]', c).forEach((b) => b.addEventListener('click', () => revisarCarpetasPersona({ nombre: f.nombre, pais: paises[b.dataset.rc] }, () => { perfil = null; abre('todo'); })));
     },
     arch: async () => {
-      c.innerHTML = '<section class="tarjeta"><div class="vacio">Leyendo las carpetas en Drive…</div></section>';
-      const r = await Datos.operacion('opArchivos', f.nombre);
-      c.innerHTML = (r.carpetas || []).map((k) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem"><div style="display:flex;justify-content:space-between;gap:.6rem"><b>${h(k.etiqueta)}${k.nombre ? ` <small class="tenue">${h(k.nombre)}</small>` : ''}</b><a href="${h(urlSegura(k.url))}" target="_blank" rel="noopener">Abrir en Drive</a></div>
-        ${k.error ? `<p class="tenue chico">${h(k.error)}</p>` : k.archivos.length ? `<ul class="chico" style="margin:.4rem 0 0;padding-left:1.1rem">${k.archivos.map((a) => `<li><a href="${h(urlSegura(a.url))}" target="_blank" rel="noopener">${h(a.n)}</a> <small class="tenue">${h(a.f)}</small></li>`).join('')}</ul>${k.mas ? '<p class="tenue chico">Hay más archivos; ábrela en Drive.</p>' : ''}` : '<p class="tenue chico">Carpeta vacía.</p>'}</section>`).join('') || '<section class="tarjeta"><div class="vacio">Esta persona no tiene carpetas.</div></section>';
+      c.innerHTML = '<section class="tarjeta"><div class="vacio">Leyendo los archivos…</div></section>';
+      const demo = Datos.modo === 'local';
+      const docs = demo ? DEMO_DOCS_VISOR(f.nombre) : (await Datos.operacion('opArchivosVisor', f.nombre)).docs || [];
+      /* Lo anterior a la migración sigue en Drive: se lista aparte, debajo, y no frena el visor. */
+      const drive = async (el) => {
+        if (demo) return;
+        el.innerHTML = '<section class="tarjeta"><div class="vacio">Leyendo las carpetas en Drive…</div></section>';
+        try {
+          const r = await Datos.operacion('opArchivos', f.nombre);
+          el.innerHTML = '<h3 style="margin:.4rem 0">En Drive (anteriores)</h3>' + (r.carpetas || []).map((k) => `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem"><div style="display:flex;justify-content:space-between;gap:.6rem"><b>${h(k.etiqueta)}${k.nombre ? ` <small class="tenue">${h(k.nombre)}</small>` : ''}</b><a href="${h(urlSegura(k.url))}" target="_blank" rel="noopener">Abrir en Drive</a></div>
+            ${k.error ? `<p class="tenue chico">${h(k.error)}</p>` : k.archivos.length ? `<ul class="chico" style="margin:.4rem 0 0;padding-left:1.1rem">${k.archivos.map((a) => `<li><a href="${h(urlSegura(a.url))}" target="_blank" rel="noopener">${h(a.n)}</a> <small class="tenue">${h(a.f)}</small></li>`).join('')}</ul>${k.mas ? '<p class="tenue chico">Hay más archivos; ábrela en Drive.</p>' : ''}` : '<p class="tenue chico">Carpeta vacía.</p>'}</section>`).join('') || '';
+        } catch (e) { el.innerHTML = `<p class="tenue chico">${h(e.message)}</p>`; }
+      };
+      window.VisorArchivos.pinta(c, f.nombre, docs, drive);
     },
     hist: async () => {
       const p = await lPerfil();
@@ -2288,6 +2298,14 @@ async function vistaFicha(token, ajustes) {
   };
   $$('#fi-tabs [data-t]').forEach((b) => b.addEventListener('click', () => abre(b.dataset.t)));
   abre(porNombre ? 'todo' : 'resp');
+}
+
+/** Archivos de ejemplo para el modo local (sin servidor). Nada de esto es real. */
+function DEMO_DOCS_VISOR(nombre) {
+  const d = (id, n, tipo, alcance, pais, tramite, estado, f) => ({ id, n, tipo, alcance, pais, tramite, estado, motivo: estado === 'Rechazado' ? 'Se ve borroso' : '', f, mime: 'application/pdf', tam: 350000, url: 'https://example.com/', enCamino: false });
+  return [d(1, 'pasaporte.pdf', 'Pasaporte', 'persona', 'Tailandia', '12', 'Aprobado', '03/12/2026'), d(2, 'ine-frente.jpg', 'INE', 'persona', 'Tailandia', '12', 'Pendiente', '03/12/2026'),
+    d(3, 'foto.jpg', 'Foto', 'tramite', 'Tailandia', '12', 'Rechazado', '04/12/2026'), d(4, 'estado-cuenta-nov.pdf', 'Estado de cuenta', 'tramite', 'Tailandia', '12', 'Aprobado', '04/12/2026'),
+    d(5, 'vuelos.pdf', 'Vuelos', 'tramite', 'Tailandia', '12', 'Pendiente', '05/12/2026'), d(6, 'hotel.pdf', 'Hotel', 'tramite', 'Canadá', '31', 'Pendiente', '20/12/2026'), d(7, 'foto.jpg', 'Foto', 'tramite', 'Canadá', '31', 'Aprobado', '20/12/2026')];
 }
 
 Object.assign(rutas, { links: vistaLinks, tramites: vistaTramites, seguimiento: vistaSeguimiento, administracion: vistaAdministracion, china: vistaChina, fichas: vistaFichas, ficha: vistaFicha });

@@ -944,3 +944,27 @@ dialog.dialogo.correo { width: min(1040px, 96vw); max-height: 94dvh; }
 .pla-regla { display: grid; grid-template-columns: 1fr 1fr 1.3fr auto; gap: .35rem; margin: .4rem 0; }
 .pla-regla > * { min-width: 0; }
 @media (max-width: 600px) { .pla-regla { grid-template-columns: 1fr 1fr; } .pla-regla > :nth-child(3) { grid-column: 1; } }
+
+/* Visor de archivos (pestaña Archivos de la ficha) */
+.av-caja { padding: .8rem 1rem; margin-bottom: .8rem; }
+.av-barra { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .9rem; margin-bottom: .8rem; }
+.av-migas { flex: 1 1 14rem; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; font-weight: 600; min-width: 0; }
+.av-miga { background: none; border: 0; padding: .15rem .3rem; font: inherit; color: var(--texto); border-radius: 6px; }
+button.av-miga { cursor: pointer; color: var(--texto-2); }
+button.av-miga:hover { background: var(--hover); }
+.av-busca { display: flex; align-items: center; gap: .4rem; border: 1px solid var(--linea); background: var(--superficie); border-radius: 10px; padding: .3rem .6rem; color: var(--tenue); }
+.av-busca input { border: 0; outline: 0; background: transparent; font: inherit; color: var(--texto); width: 11rem; }
+.av-busca svg, .av-carpeta svg, .av-archivo svg { width: 1.2rem; height: 1.2rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.av-vistas { display: flex; gap: .3rem; }
+.av-cuadricula, .av-cuad { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .6rem; }
+.av-carpeta { display: flex; align-items: center; gap: .6rem; text-align: left; border: 1px solid var(--linea); background: var(--superficie-2); color: var(--texto); border-radius: 12px; padding: .7rem .8rem; font: inherit; cursor: pointer; }
+.av-carpeta:hover { background: var(--hover); border-color: var(--linea-2); }
+.av-carpeta svg { width: 1.6rem; height: 1.6rem; color: var(--tenue); }
+.av-carpeta small, .av-nom small { display: block; color: var(--tenue); font-weight: 400; }
+.av-lista { display: flex; flex-direction: column; }
+.av-archivo { display: flex; align-items: center; gap: .6rem; padding: .55rem .3rem; border-bottom: 1px solid var(--linea); min-width: 0; }
+.av-cuad .av-archivo { border: 1px solid var(--linea); border-radius: 12px; padding: .7rem .8rem; background: var(--superficie-2); }
+.av-nom { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.av-estado { font-size: .75rem; font-weight: 600; padding: .1rem .5rem; border-radius: 999px; background: var(--hover); color: var(--texto-2); white-space: nowrap; }
+.av-Aprobado { background: #dcf3e2; color: #1d6b36; }
+.av-Rechazado { background: #fbe1e1; color: #a02525; }
