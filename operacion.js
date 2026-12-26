@@ -2283,6 +2283,45 @@ async function vistaFicha(token, ajustes) {
 
 const TIPOS_DE_LA_PERSONA = ['Pasaporte', 'INE', 'Acta de nacimiento', 'Acta de matrimonio', 'Licencia de conducir', 'Visa USA', 'Visa anterior'];
 
+/** Mover a otra persona y eliminar (a la papelera): solo Roxana e Iván. Sale en el clic derecho y en el botón ⋯. */
+function accionesDeCliente(nombre, d, recarga) {
+  const haz = async (accion, datos, aviso) => { try { await Datos.operacion('opArchivoAccion', accion, datos); toast(aviso); recarga(); } catch (e) { errorOp(e); } };
+  return [
+    ['Mover a otra persona…', async () => {
+      let nombres;
+      try {
+        const [personas, indice] = await Promise.all([Datos.listar('personas'), Datos.operacion('opArchivosCopias')]);
+        nombres = new Map([...(indice.lista || []).map((x) => x.persona), ...personas.map((p) => p.nombre)].filter(Boolean).map((n) => [normal(n).trim(), String(n).trim()]));
+      } catch (e) { errorOp(e); return; }
+      nombres.delete(normal(nombre).trim());
+      const destino = await abrirDialogo(`
+        <form id="dlg-f"><div class="dialogo-cab"><h2>Mover «${h(d.n)}»</h2><p>Ahora está en ${h(nombre)}.</p></div>
+        <div class="dialogo-cuerpo" style="padding:0 1.2rem"><label class="campo"><span>Persona o grupo</span><input name="v" required list="dlg-personas" autocomplete="off" placeholder="Escribe el nombre y elígelo"></label>
+        <datalist id="dlg-personas">${[...nombres.values()].sort((a, b) => a.localeCompare(b, 'es')).map((n) => `<option value="${h(n)}">`).join('')}</datalist></div>
+        <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Mover</button></div></form>`,
+      (dlg, cerrar) => { const f = $('#dlg-f', dlg); f.v.focus(); f.addEventListener('submit', (e) => { e.preventDefault(); const n = nombres.get(normal(f.v.value).trim()); if (n) cerrar(n); else toast('Elige un nombre de la lista.', 'error'); }); });
+      if (destino) haz('mover', { id: d.id, persona: destino }, `Movido a ${destino}`);
+    }],
+    ['Eliminar', async () => { if (await confirmar({ titulo: `¿Eliminar «${d.n}»?`, texto: 'Va a la papelera de Archivos; desde ahí se puede restaurar.', boton: 'Eliminar', peligro: true })) haz('borrar', { id: d.id }, 'En la papelera'); }]];
+}
+
+/** Papelera de los archivos de clientes. */
+async function vistaPapeleraArchivos() {
+  const cab = '<div class="pagina-cab"><div><h1>Papelera de archivos</h1><p><a href="#archivos">← Todas las carpetas</a></p></div></div>';
+  titulo(['Archivos', '#archivos'], ['Papelera']);
+  main().innerHTML = `${cab}<section class="tarjeta"><div class="vacio">Leyendo…</div></section>`;
+  let lista;
+  try { lista = (await Datos.operacion('opArchivosPapelera')).lista || []; }
+  catch (e) { main().innerHTML = `${cab}<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; return; }
+  if (location.hash !== '#archivos/papelera') return;
+  main().innerHTML = `${cab}<section class="tarjeta">${lista.map((a) => `<div class="av-archivo">${ic('lista')}<span class="av-nom">${h(a.nombre || 'Archivo')}<small>${h(a.persona || 'sin persona')}${a.borrado_por ? ' · lo eliminó ' + h(a.borrado_por) : ''}</small></span><button type="button" class="boton chico fantasma" data-rest="${h(a.id)}">Restaurar</button></div>`).join('') || '<div class="vacio">La papelera está vacía.</div>'}</section>`;
+  $$('[data-rest]').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await Datos.operacion('opArchivoAccion', 'restaurar', { id: b.dataset.rest }); toast('Restaurado'); vistaPapeleraArchivos(); }
+    catch (e) { b.disabled = false; errorOp(e); }
+  }));
+}
+
 /** Los archivos de una persona, en carpetas por tipo y por trámite. */
 async function pintaArchivos(c, nombre, recarga) {
   c.innerHTML = '<section class="tarjeta"><div class="vacio">Leyendo los archivos…</div></section>';
@@ -2314,7 +2353,8 @@ async function pintaArchivos(c, nombre, recarga) {
     });
     return faltan;
   };
-  const pinta = (docs) => window.VisorArchivos.pinta(visor, nombre, docs, null, { faltan: faltantes(docs), noAplica, cambia, recarga, tipos: visorDatos.tipos, tramites: visorDatos.tramites });
+  const acciones = visorDatos.admin ? (d) => accionesDeCliente(nombre, d, recarga) : null;
+  const pinta = (docs) => window.VisorArchivos.pinta(visor, nombre, docs, null, { faltan: faltantes(docs), noAplica, cambia, recarga, acciones, tipos: visorDatos.tipos, tramites: visorDatos.tramites });
   pinta(ligados);
   accionesArchivos(acc, c, visor, nombre, ligados, recarga);
 }
@@ -2536,6 +2576,7 @@ async function vistaArchivos(token) {
     await vistaNegocio(ruta);
     return;
   }
+  if (token === 'papelera') { await vistaPapeleraArchivos(); return; }
   if (/^[ng]:/.test(String(token || ''))) {
     const nombre = token.slice(2), grupo = token[0] === 'g';
     titulo(['Archivos', '#archivos'], [nombre]);
@@ -2593,6 +2634,7 @@ async function vistaArchivos(token) {
   if (indice.admin) {
     $('#ar-lista').insertAdjacentHTML('beforebegin', `<p><button type="button" class="boton" id="ar-nueva">${ic('mas')} Nueva carpeta</button></p>`);
     $('#ar-nueva').addEventListener('click', nueva);
+    $('#ar-nueva').insertAdjacentHTML('afterend', ` <a class="boton fantasma" href="#archivos/papelera">${ic('basura')} Papelera</a>`);
     $('#ar-lista')._menu = () => [['Nueva carpeta…', nueva]];
   }
   const persona = (f) => `<a class="av-carpeta av-persona" href="#archivos/${f.grupo ? 'g' : 'n'}:${encodeURIComponent(String(f.p.nombre).trim())}">${CARPETA_AR}<span><b>${h(f.p.nombre)}</b><small>${h(f.grupo ? `Grupo · ${f.grupo} archivo${f.grupo === 1 ? '' : 's'}` : f.paises.join(', ') || 'Sin trámite')}</small></span></a>`;

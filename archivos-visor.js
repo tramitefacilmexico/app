@@ -61,7 +61,22 @@
   /** Pinta el visor en `c` para la persona `nombre`. `docs` ya viene del servidor; `legacy` pinta lo de Drive (función opcional). */
   function pinta(c, nombre, docs, legacy, casos) {
     const faltan = (casos && casos.faltan) || [];
-    const S = c._av || (c._av = { ruta: [], vista: 'carpetas', q: '' }); // si se repinta (llega lo de Drive) se queda donde estaba
+    c._casos = casos; c._docs = docs;
+    // Mover y eliminar: se cuelgan de la fila al pedir su menú (clic derecho o ⋯). El contenedor oye antes que el documento.
+    if (!c._menuPuesto) {
+      c._menuPuesto = true;
+      c.addEventListener('contextmenu', (e) => {
+        const f = e.target.closest('.av-archivo[data-i]'), d = f && c._docs[+f.dataset.i];
+        if (f) f._menu = c._casos && c._casos.acciones && d && d.id ? () => c._casos.acciones(d) : null;
+      });
+      c.addEventListener('click', (e) => {
+        const b = e.target.closest('.av-mas'); if (!b) return;
+        const r = b.getBoundingClientRect();
+        b.closest('.av-archivo').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom }));
+      });
+    }
+    const vistos = (window.avEstados = window.avEstados || {});
+    const S = c._av || (c._av = vistos[nombre] || (vistos[nombre] = { ruta: [], vista: 'carpetas', q: '' })); // si se repinta (llega lo de Drive) se queda donde estaba
     const puede = casos && casos.cambia;
     const tiposDocs = () => [...new Set(docs.map((d) => d.tipo))].sort((a, b) => a.localeCompare(b, 'es'));
     const marca = (d) => [...(d.etiquetas || []), ...(d.id && puede ? [CHIP[d.estado] || d.estado] : [])];
@@ -97,7 +112,7 @@
       const etiquetas = (d.etiquetas || []).map((t) => `<span class="av-etq">${esc(t)}</span>`).join('');
       const botones = edita ? `${d.estado === 'Aprobado' ? '' : `<button class="av-bt" data-ok="${i}" title="Marcar como revisado" aria-label="Marcar como revisado">${IC.palomita}</button>`}<button class="av-bt" data-editar="${i}" title="Editar: nombre, tipo, revisión y etiquetas" aria-label="Editar archivo">${IC.lapiz}</button>` : '';
       const mini = `<span class="av-mini" data-de="doc" data-id="${esc(d.id || '')}" data-n="${esc(d.n)}" data-tam="${esc(d.tam || 0)}" data-mini="${esc(segura(d.mini))}" data-url="${d.copia ? esc(u) : ''}">${IC.archivo}</span>`;
-      return `<div class="av-archivo">${mini}<span class="av-nom">${nombreHtml}<small>${esc([d.tipo, d.pais, d.f, tam(d.tam), aviso].filter(Boolean).join(' · '))}</small>${d.estado === 'Rechazado' && d.motivo ? `<small class="av-aviso">${esc(d.motivo)}</small>` : ''}${etiquetas ? `<span class="av-etqs">${etiquetas}</span>` : ''}</span><span class="av-estado av-${esc(d.estado)}" title="${esc(d.revisado || '')}">${esc(CHIP[d.estado] || d.estado)}</span>${botones}</div>`;
+      return `<div class="av-archivo" data-i="${i}">${mini}<span class="av-nom">${nombreHtml}<small>${esc([d.tipo, d.pais, d.f, tam(d.tam), aviso].filter(Boolean).join(' · '))}</small>${d.estado === 'Rechazado' && d.motivo ? `<small class="av-aviso">${esc(d.motivo)}</small>` : ''}${etiquetas ? `<span class="av-etqs">${etiquetas}</span>` : ''}</span><span class="av-estado av-${esc(d.estado)}" title="${esc(d.revisado || '')}">${esc(CHIP[d.estado] || d.estado)}</span>${botones}${casos && casos.acciones && d.id ? '<button type="button" class="av-bt av-mas" title="Mover o eliminar" aria-label="Más acciones">⋯</button>' : ''}</div>`;
     };
     function cuerpo() {
       if (S.q || S.f) {
