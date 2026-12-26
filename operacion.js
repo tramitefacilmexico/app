@@ -2415,6 +2415,12 @@ function tipoDeDoc(doc) {
 /** Menú «Archivos»: todas las personas en carpetas por país; al abrir una se ven sus archivos sin salir de Archivos. */
 const uiAr = { pais: '', q: '' };
 const CARPETA_AR = '<svg viewBox="0 0 24 24" aria-hidden="true" class="av-fold"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+/** Carpetas de «Archivos»: una por cada trámite que se hace. El orden de las reglas importa (eTA antes que Canadá, Global Entry antes que EE. UU.). */
+const AR_TRAMITES = [['Global Entry', /global.?entry/], ['SENTRI', /sentri/], ['APEC', /apec/], ['SAM', /\bsam\b|salida de menores/], ['Extravío', /extravi|robo/],
+  ['ETA Canadá', /\beta\b.*canada/], ['Canadá', /canada/], ['Reino Unido', /reino unido|\buk\b/], ['ESTA', /\besta\b/], ['China', /china/], ['Tailandia', /tailandia/], ['Vietnam', /vietnam/],
+  ['India', /\bindia\b/], ['Indonesia', /indonesia/], ['Israel', /israel/], ['Sudáfrica', /sudafrica/], ['Turquía', /turquia/], ['Rusia', /rusia/], ['Camboya', /camboya/], ['Egipto', /egipto/],
+  ['Rep. Dominicana', /dominicana|eticket/], ['Pasaporte', /pasaporte/], ['EE. UU.', /ee\.? ?uu|estados unidos|\busa\b|american/]];
+const arTramite = (t) => { const n = normal(t); const r = AR_TRAMITES.find((x) => x[1].test(n)); return r ? r[0] : 'Otros'; };
 async function vistaArchivos(token) {
   if (/^[ng]:/.test(String(token || ''))) {
     const nombre = token.slice(2), grupo = token[0] === 'g';
@@ -2428,7 +2434,8 @@ async function vistaArchivos(token) {
   main().innerHTML = '<section class="tarjeta"><div class="vacio">Cargando…</div></section>';
   const [personas, casos] = await Promise.all([Datos.listar('personas'), Datos.listar('casos'), cargaContactos()]);
   const todas = fichasIndice(personas, casos, [...CONTACTOS.values()]).fichas.filter((f) => String(f.p.nombre || '').trim());
-  const paises = {};
+  todas.forEach((f) => { f.paises = [...new Set(f.cs.map((c) => arTramite(c.tramite)))]; });
+  const paises = Object.fromEntries(AR_TRAMITES.map((x) => [x[0], []]));   // todos los trámites, aunque aún no tengan a nadie
   todas.forEach((f) => (f.paises.length ? f.paises : ['Sin trámite']).forEach((p) => { (paises[p] = paises[p] || []).push(f); }));
   // Carpetas del Drive cuyo nombre no es el de una persona (grupos y familias): salen en su país.
   if (Datos.modo === 'google') {
@@ -2436,14 +2443,13 @@ async function vistaArchivos(token) {
       const conocidos = new Set(todas.map((f) => normal(f.p.nombre).trim()));
       ((await Datos.operacion('opArchivosCopias')).lista || []).forEach((x) => {
         if (!x.persona || conocidos.has(normal(x.persona).trim())) return;
-        const clavePais = (p) => normal(p).replace(/^(ee\.? ?uu\.?|estados unidos)$/, 'usa');   // la carpeta del Drive dice USA
-        const pais = Object.keys(paises).find((p) => clavePais(p) === clavePais(x.pais)) || x.pais || 'Sin trámite';
+        const t = arTramite(x.pais), pais = t !== 'Otros' ? t : x.pais || 'Sin trámite';
         const g = { p: { nombre: x.persona }, paises: [pais], clave: normal(x.persona), texto: normal(x.persona), grupo: x.n };
         (paises[pais] = paises[pais] || []).push(g); todas.push(g);
       });
     } catch (e) { /* un servidor anterior no tiene esta operación */ }
   }
-  main().innerHTML = `<div class="pagina-cab"><div><h1>Archivos</h1><p>${todas.filter((f) => !f.grupo).length} personas, y aparte las carpetas de grupos del Drive, por país.</p></div></div>
+  main().innerHTML = `<div class="pagina-cab"><div><h1>Archivos</h1><p>${todas.filter((f) => !f.grupo).length} personas, y aparte las carpetas de grupos del Drive, por trámite.</p></div></div>
     <div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ar-q" type="search" placeholder="Buscar persona" autocomplete="off" value="${h(uiAr.q)}"></div></div><div id="ar-lista"></div>`;
   const persona = (f) => `<a class="av-carpeta av-persona" href="#archivos/${f.grupo ? 'g' : 'n'}:${encodeURIComponent(String(f.p.nombre).trim())}">${CARPETA_AR}<span><b>${h(f.p.nombre)}</b><small>${h(f.grupo ? `Grupo · ${f.grupo} archivo${f.grupo === 1 ? '' : 's'}` : f.paises.join(', ') || 'Sin trámite')}</small></span></a>`;
   const rejilla = (lista) => {
@@ -2454,8 +2460,8 @@ async function vistaArchivos(token) {
     const q = normal(uiAr.q).trim();
     let html;
     if (q) { const hits = todas.filter((f) => f.texto.includes(q)); html = hits.length ? rejilla(hits) : '<section class="tarjeta"><div class="vacio">Nadie coincide.</div></section>'; }
-    else if (uiAr.pais && paises[uiAr.pais]) html = `<p><button class="boton chico fantasma" data-pais="">← Países</button> <b>${h(uiAr.pais)}</b></p>${rejilla(paises[uiAr.pais])}`;
-    else html = `<div class="av-cuadricula">${Object.keys(paises).sort((a, b) => a.localeCompare(b, 'es')).map((p) => `<button class="av-carpeta" data-pais="${h(p)}">${CARPETA_AR}<span><b>${h(p)}</b><small>${paises[p].length} carpeta${paises[p].length === 1 ? '' : 's'}</small></span></button>`).join('')}</div>`;
+    else if (uiAr.pais && paises[uiAr.pais]) html = `<p><button class="boton chico fantasma" data-pais="">← Trámites</button> <b>${h(uiAr.pais)}</b></p>${rejilla(paises[uiAr.pais])}`;
+    else html = `<div class="av-cuadricula">${Object.keys(paises).sort((a, b) => ['Otros', 'Sin trámite'].indexOf(a) - ['Otros', 'Sin trámite'].indexOf(b) || a.localeCompare(b, 'es')).map((p) => `<button class="av-carpeta" data-pais="${h(p)}">${CARPETA_AR}<span><b>${h(p)}</b><small>${paises[p].length} carpeta${paises[p].length === 1 ? '' : 's'}</small></span></button>`).join('')}</div>`;
     $('#ar-lista').innerHTML = html;
   };
   $('#ar-q').addEventListener('input', (e) => { uiAr.q = e.target.value; pinta(); });
