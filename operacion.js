@@ -2402,7 +2402,53 @@ const AR_TRAMITES = [['Global Entry', /global.?entry/], ['SENTRI', /sentri/], ['
   ['India', /\bindia\b/], ['Indonesia', /indonesia/], ['Israel', /israel/], ['Sudáfrica', /sudafrica/], ['Turquía', /turquia/], ['Rusia', /rusia/], ['Camboya', /camboya/], ['Egipto', /egipto/],
   ['Rep. Dominicana', /dominicana|eticket/], ['Pasaporte', /pasaporte/], ['EE. UU.', /ee\.? ?uu|estados unidos|\busa\b|american/]];
 const arTramite = (t) => { const n = normal(t); const r = AR_TRAMITES.find((x) => x[1].test(n)); return r ? r[0] : 'Otros'; };
+/** Carpetas del negocio (formularios, logos, notas, hojas): se navegan y cada archivo se abre o se descarga. */
+async function vistaNegocio(ruta) {
+  const cab = `<div class="pagina-cab"><div><h1>Carpetas del negocio</h1><p>Lo que no es de un cliente.</p></div></div>`;
+  main().innerHTML = `${cab}<section class="tarjeta"><div class="vacio">Leyendo…</div></section>`;
+  const aqui = location.hash;
+  let lista;
+  try { lista = (await Datos.operacion('opNegocio')).archivos || []; }
+  catch (e) { if (location.hash === aqui) main().innerHTML = `${cab}<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; return; }
+  if (location.hash !== aqui) return;
+  const enlace = (r) => `#archivos/neg${r ? ':' + encodeURIComponent(r) : ''}`;
+  const partes = ruta ? ruta.split('/') : [];
+  const migas = `<p class="chico"><a href="#archivos">Archivos</a> / <a href="${enlace('')}">Negocio</a>${partes.map((x, i) => ` / <a href="${enlace(partes.slice(0, i + 1).join('/'))}">${h(x)}</a>`).join('')}</p>`;
+  const peso = (t) => !t ? '' : t >= 1048576 ? (t / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(t / 1024)) + ' KB';
+  const fila = (a, conCarpeta) => {
+    const u = urlSegura(a.url), baja = u + (u.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(a.n);
+    const veEnLinea = /\.(pdf|png|jpe?g|gif|webp|mp4|webm|txt|md)$/i.test(a.n);
+    const sub = [conCarpeta ? a.c : '', peso(a.t), a.url ? '' : 'todavía copiándose'].filter(Boolean).join(' · ');
+    return `<div class="av-archivo">${ic('lista')}<span class="av-nom">${a.url ? `<a href="${h(veEnLinea ? u : baja)}" target="_blank" rel="noopener">${h(a.n)}</a>` : h(a.n)}<small>${h(sub)}</small></span>${a.url ? `<a class="boton chico fantasma" href="${h(baja)}" rel="noopener">Descargar</a>` : ''}</div>`;
+  };
+  const porNombre = (x, y) => x.n.localeCompare(y.n, 'es', { numeric: true });
+  const carpeta = () => {
+    const hijas = new Map();
+    lista.forEach((a) => {
+      if (ruta && !a.c.startsWith(ruta + '/')) return;
+      const sig = a.c.slice(ruta ? ruta.length + 1 : 0).split('/')[0];
+      if (sig) hijas.set(sig, (hijas.get(sig) || 0) + 1);
+    });
+    const tarjetas = [...hijas].sort((a, b) => a[0].localeCompare(b[0], 'es', { numeric: true }))
+      .map(([n, k]) => `<a class="av-carpeta av-persona" href="${enlace((ruta ? ruta + '/' : '') + n)}">${CARPETA_AR}<span><b>${h(n)}</b><small>${k} archivo${k === 1 ? '' : 's'}</small></span></a>`).join('');
+    const aquiMismo = lista.filter((a) => a.c === ruta).sort(porNombre);
+    return (tarjetas ? `<div class="av-cuadricula">${tarjetas}</div>` : '') + aquiMismo.map((a) => fila(a)).join('') || '<div class="vacio">Sin archivos.</div>';
+  };
+  main().innerHTML = `${cab}${migas}<div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ng-q" type="search" placeholder="Buscar en el negocio" autocomplete="off"></div></div><section class="tarjeta" id="ng-lista">${carpeta()}</section>`;
+  $('#ng-q').addEventListener('input', (e) => {
+    const q = normal(e.target.value).trim();
+    $('#ng-lista').innerHTML = !q ? carpeta() : lista.filter((a) => normal(a.n + ' ' + a.c).includes(q)).sort(porNombre).map((a) => fila(a, true)).join('') || '<div class="vacio">Nada con ese nombre.</div>';
+  });
+}
+
 async function vistaArchivos(token) {
+  if (/^neg(:|$)/.test(String(token || ''))) {
+    let ruta = String(token).slice(4);
+    try { ruta = decodeURIComponent(ruta); } catch { /* ya venía decodificada */ }
+    titulo(['Archivos', '#archivos'], ['Carpetas del negocio']);
+    await vistaNegocio(ruta);
+    return;
+  }
   if (/^[ng]:/.test(String(token || ''))) {
     const nombre = token.slice(2), grupo = token[0] === 'g';
     titulo(['Archivos', '#archivos'], [nombre]);
@@ -2442,7 +2488,7 @@ async function vistaArchivos(token) {
     (paises[pais] = paises[pais] || []).push(g); todas.push(g);
   });
   main().innerHTML = `<div class="pagina-cab"><div><h1>Archivos</h1><p>${todas.filter((f) => !f.grupo).length} personas, y aparte las carpetas de grupos, por trámite.</p></div></div>
-    <div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ar-q" type="search" placeholder="Buscar persona" autocomplete="off" value="${h(uiAr.q)}"></div></div><div id="ar-lista"></div>`;
+    <div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ar-q" type="search" placeholder="Buscar persona" autocomplete="off" value="${h(uiAr.q)}"></div></div><p><a class="boton" href="#archivos/neg">${ic('carpeta')} Carpetas del negocio</a></p><div id="ar-lista"></div>`;
   const persona = (f) => `<a class="av-carpeta av-persona" href="#archivos/${f.grupo ? 'g' : 'n'}:${encodeURIComponent(String(f.p.nombre).trim())}">${CARPETA_AR}<span><b>${h(f.p.nombre)}</b><small>${h(f.grupo ? `Grupo · ${f.grupo} archivo${f.grupo === 1 ? '' : 's'}` : f.paises.join(', ') || 'Sin trámite')}</small></span></a>`;
   const rejilla = (lista) => {
     const orden = lista.slice().sort((a, b) => a.clave.localeCompare(b.clave, 'es'));
