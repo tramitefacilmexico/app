@@ -2434,21 +2434,27 @@ async function vistaArchivos(token) {
   main().innerHTML = '<section class="tarjeta"><div class="vacio">Cargando…</div></section>';
   const [personas, casos] = await Promise.all([Datos.listar('personas'), Datos.listar('casos'), cargaContactos()]);
   const todas = fichasIndice(personas, casos, [...CONTACTOS.values()]).fichas.filter((f) => String(f.p.nombre || '').trim());
-  todas.forEach((f) => { f.paises = [...new Set(f.cs.map((c) => arTramite(c.tramite)))]; });
+  // Cada ficha va en los trámites de sus casos y de la hoja de Trámites; si no tiene ni uno ni otro, en la carpeta del Drive de donde salieron sus archivos.
+  let indice = { lista: [], hoja: [] };
+  if (Datos.modo === 'google') { try { indice = await Datos.operacion('opArchivosCopias'); } catch (e) { /* sin esto quedan solo los casos */ } }
+  const clave = (n) => normal(String(n || '').replace(/\([^)]*\)/g, ' ')).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').sort().join(' ');
+  const porNombre = (lista) => lista.reduce((m, x) => { const k = clave(x.persona), t = arTramite(x.pais); if (k && x.pais) (m[k] = m[k] || new Set()).add(t); return m; }, {});
+  const enHoja = porNombre(indice.hoja || []), enDrive = porNombre(indice.lista || []);
+  todas.forEach((f) => {
+    const k = clave(f.p.nombre), t = new Set(f.cs.map((c) => arTramite(c.tramite)));
+    (enHoja[k] || []).forEach((x) => t.add(x));
+    f.paises = [...(t.size ? t : enDrive[k] || [])];
+  });
   const paises = Object.fromEntries(AR_TRAMITES.map((x) => [x[0], []]));   // todos los trámites, aunque aún no tengan a nadie
   todas.forEach((f) => (f.paises.length ? f.paises : ['Sin trámite']).forEach((p) => { (paises[p] = paises[p] || []).push(f); }));
   // Carpetas del Drive cuyo nombre no es el de una persona (grupos y familias): salen en su país.
-  if (Datos.modo === 'google') {
-    try {
-      const conocidos = new Set(todas.map((f) => normal(f.p.nombre).trim()));
-      ((await Datos.operacion('opArchivosCopias')).lista || []).forEach((x) => {
-        if (!x.persona || conocidos.has(normal(x.persona).trim())) return;
-        const t = arTramite(x.pais), pais = t !== 'Otros' ? t : x.pais || 'Sin trámite';
-        const g = { p: { nombre: x.persona }, paises: [pais], clave: normal(x.persona), texto: normal(x.persona), grupo: x.n };
-        (paises[pais] = paises[pais] || []).push(g); todas.push(g);
-      });
-    } catch (e) { /* un servidor anterior no tiene esta operación */ }
-  }
+  const conocidos = new Set(todas.map((f) => normal(f.p.nombre).trim()));
+  (indice.lista || []).forEach((x) => {
+    if (!x.persona || conocidos.has(normal(x.persona).trim())) return;
+    const t = arTramite(x.pais), pais = t !== 'Otros' ? t : x.pais || 'Sin trámite';
+    const g = { p: { nombre: x.persona }, paises: [pais], clave: normal(x.persona), texto: normal(x.persona), grupo: x.n };
+    (paises[pais] = paises[pais] || []).push(g); todas.push(g);
+  });
   main().innerHTML = `<div class="pagina-cab"><div><h1>Archivos</h1><p>${todas.filter((f) => !f.grupo).length} personas, y aparte las carpetas de grupos del Drive, por trámite.</p></div></div>
     <div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ar-q" type="search" placeholder="Buscar persona" autocomplete="off" value="${h(uiAr.q)}"></div></div><div id="ar-lista"></div>`;
   const persona = (f) => `<a class="av-carpeta av-persona" href="#archivos/${f.grupo ? 'g' : 'n'}:${encodeURIComponent(String(f.p.nombre).trim())}">${CARPETA_AR}<span><b>${h(f.p.nombre)}</b><small>${h(f.grupo ? `Grupo · ${f.grupo} archivo${f.grupo === 1 ? '' : 's'}` : f.paises.join(', ') || 'Sin trámite')}</small></span></a>`;
