@@ -157,7 +157,7 @@ const DatosGoogle = (() => {
   const LECTURAS_OP = ['opLogin', 'opEnlaces', 'opTramites', 'opSeguimiento', 'opPorRevisar', 'opCarpetasPendientes', 'opAusencias', 'opCorte', 'opCorteOtros', 'opResumen',
     'opTarifas', 'opActividad', 'opMensajes', 'opPlantillas', 'opPlantillasNota', 'opClientes', 'opBorrados'];
   // Ni se guardan ni borran lo guardado: la ficha de una persona (cada apertura queda en la bitácora) y sus partes.
-  const NEUTRAS_OP = ['opFicha', 'opPerfil', 'opArchivos', 'opArchivosVisor', 'opArchivoBaja', 'opHistorial', 'opVersion'];
+  const NEUTRAS_OP = ['opFicha', 'opPerfil', 'opArchivos', 'opArchivosVisor', 'opArchivosCopias', 'opArchivoBaja', 'opHistorial', 'opVersion'];
   const PANEL_LECTURAS = ['panelCasos', 'panelHistorial'];
   const esLecturaOp = (fn, args) => LECTURAS_OP.includes(fn) || (fn === 'opPaginaVieja' && typeof args[0] !== 'boolean') || (fn === 'opPanel' && PANEL_LECTURAS.includes(args[0]));
   const llaveOp = (fn, args) => fn + JSON.stringify(args);
