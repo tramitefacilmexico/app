@@ -98,7 +98,7 @@ const Avisos = (() => {
   }
   const fila = (k, v) => (v ? `<tr><td style="padding:.3rem .8rem .3rem 0;color:var(--texto-2);vertical-align:top;white-space:nowrap">${E(k)}</td><td style="padding:.3rem 0">${v}</td></tr>` : '');
   const lis = (a) => `<ul style="margin:.2rem 0;padding-left:1.2rem">${a.map((x) => `<li>${E(x)}</li>`).join('')}</ul>`;
-  const enlaces = (d) => `<div class="acciones" style="margin-top:.6rem;gap:.6rem">${linkOk(d.carpeta) ? `<a class="boton" target="_blank" rel="noopener" href="${E(linkOk(d.carpeta))}">Carpeta en Drive</a>` : ''}${linkOk(d.formUrl) ? `<a class="boton" target="_blank" rel="noopener" href="${E(linkOk(d.formUrl))}">Su formulario</a>` : ''}</div>`;
+  const enlaces = (d) => `<div class="acciones" style="margin-top:.6rem;gap:.6rem">${linkOk(d.formUrl) ? `<a class="boton" target="_blank" rel="noopener" href="${E(linkOk(d.formUrl))}">Su formulario</a>` : ''}</div>`;
   /** El contenido de un aviso: lo mismo que decían los correos. */
   function detalleHtml(a) {
     const d = a.detalle || {}, t = a.tipo;

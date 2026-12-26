@@ -293,7 +293,7 @@ async function eliminarCaso(id, casos) {
   const k = (casos || []).find((x) => x.id === id);
   try {
     const v = await Datos.casoElimina(id, false);
-    const cosas = [v.link ? 'su link del formulario y las respuestas que haya enviado' : '', v.filaTramites ? 'su fila en Trámites' : '', v.carpeta ? 'su carpeta de Drive (va a la papelera de Drive, donde se puede recuperar 30 días)' : '', v.ficha ? 'su ficha de cliente' : '', 'su bitácora y sus pasos'].filter(Boolean);
+    const cosas = [v.link ? 'su link del formulario y las respuestas que haya enviado' : '', v.filaTramites ? 'su fila en Trámites' : '', v.ficha ? 'su ficha de cliente' : '', 'su bitácora y sus pasos'].filter(Boolean);
     if (!(await confirmar({ titulo: `¿Eliminar el caso ${id}?`, texto: `Vas a borrar el caso de ${(k && k.cliente) || v.cliente} y TODO lo que se creó con él: ${cosas.join(', ')}. Esto no se puede deshacer en la app.`, boton: 'Eliminar todo', peligro: true }))) return false;
     const r = await Datos.casoElimina(id, true);
     if (r.fallos && r.fallos.length) toast(`Caso eliminado, pero no pude borrar: ${r.fallos.join('; ')}`, 'error'); else toast('Caso eliminado por completo');
@@ -372,7 +372,7 @@ async function vistaCaso(id, ajustes) {
     const falta = abierto ? faltaParaAvanzar(c) : null;
     const sig = abierto ? siguientePaso(c) : null;
     const av = avanceDocumentos(c);
-    const enlaceForm = urlSegura(c.datos.formLink); const enlaceCarpeta = urlSegura(c.datos.carpeta);
+    const enlaceForm = urlSegura(c.datos.formLink);
     // Atajo a las respuestas del formulario: el token sale del ?t= del link; si es un link de grupo (sin ?t=), lleva a la ficha de la persona.
     const tokForm = (() => { try { return new URL(enlaceForm).searchParams.get('t') || ''; } catch (e) { return ''; } })();
     const hrefRespuestas = tokForm ? '#ficha/' + encodeURIComponent(tokForm) : (enlaceForm && c.cliente ? '#ficha/n:' + encodeURIComponent(String(c.cliente).trim()) : '');
@@ -414,13 +414,12 @@ async function vistaCaso(id, ajustes) {
             <div class="tarjeta-cuerpo pila" style="gap:.9rem">
               <div class="rejilla">
                 <label class="campo"><span>Link del formulario del cliente</span><span class="con-boton"><input data-campo="formLink" type="url" inputmode="url" placeholder="https://…" value="${h(c.datos.formLink || '')}">${enlaceForm ? `<a class="boton icono" target="_blank" rel="noopener" href="${h(enlaceForm)}" title="Abrir el formulario">${ic('posponer')}</a><button type="button" class="boton icono" id="copiar-link" title="Copiar link" aria-label="Copiar link">${ic('copiar')}</button>` : ''}</span></label>
-                <label class="campo"><span>Carpeta de Drive del cliente</span><span class="con-boton"><input data-campo="carpeta" type="url" inputmode="url" placeholder="https://drive.google.com/…" value="${h(c.datos.carpeta || '')}">${enlaceCarpeta ? `<a class="boton icono" target="_blank" rel="noopener" href="${h(enlaceCarpeta)}" title="Abrir la carpeta">${ic('posponer')}</a>` : ''}</span></label>
               </div>
               ${hrefRespuestas ? `<div><a class="boton" id="ver-respuestas" href="${h(hrefRespuestas)}" style="max-width:100%">${ic('info')} ${tokForm ? 'Ver respuestas del formulario' : 'Ver ficha del cliente'}</a></div>` : ''}
               ${abierto && !c.datos.formLink && !SIN_FORMULARIO_PROPIO.includes(c.tramiteId) ? `<div><button type="button" class="boton primario" id="crear-link">${ic('enviar')} Crear link del formulario</button></div>` : ''}
               ${abierto ? `<div><button type="button" class="boton" id="subir-original">${ic('subir')} Subir formulario original</button> <small class="tenue">Para cuando el cliente mandó el PDF y no se le dio link.</small></div>` : ''}
               ${esIntegral(c) && linkCartasCI(ajustes) ? `<div><button type="button" class="boton" id="copiar-cartas">${ic('copiar')} Copiar link de cartas de China</button> <small class="tenue">Itinerario, hotel y carta poder.</small></div>` : ''}
-              <p class="tenue chico" style="margin:0">Al crear el link se hacen también su carpeta de Drive y su fila en Trámites. El link sale en los mensajes donde va {link}.${(c.datos.formLink && !enlaceForm) || (c.datos.carpeta && !enlaceCarpeta) ? ' <b class="rojo">Revisa: el link debe empezar con https://</b>' : ''}</p>
+              <p class="tenue chico" style="margin:0">Al crear el link se hace también su fila en Trámites. El link sale en los mensajes donde va {link}.${(c.datos.formLink && !enlaceForm) ? ' <b class="rojo">Revisa: el link debe empezar con https://</b>' : ''}</p>
               ${av.docs.length ? (() => {
                 const fila = (d, i) => { const e = av.est[d.doc] || 'Falta'; return `<li>
                 <div class="doc-texto"><b>${h(d.doc)}</b>${!d.obligatorio ? ' <span class="pildora">Opcional</span>' : ''}${d.depende ? ' <span class="pildora">Según sus respuestas</span>' : ''}${d.nota ? `<small>${h(d.nota)}</small>` : ''}</div>
@@ -525,7 +524,7 @@ async function vistaCaso(id, ajustes) {
     $('#copiar-cartas')?.addEventListener('click', () => copiarTexto(linkCartasCI(ajustes), 'Link de cartas copiado'));
     $('#crear-link')?.addEventListener('click', async (e) => {
       const boton = e.currentTarget;
-      if (!(await confirmar({ titulo: 'Crear link del formulario', texto: `Se crea el link del formulario de ${c.cliente}. Su carpeta de Drive y su fila en Trámites aparecen cuando envíe el formulario.`, boton: 'Crear link' }))) return;
+      if (!(await confirmar({ titulo: 'Crear link del formulario', texto: `Se crea el link del formulario de ${c.cliente}. Su fila en Trámites aparece cuando envíe el formulario.`, boton: 'Crear link' }))) return;
       boton.disabled = true;
       try {
         leerCampos(); if (sucio) await guardar(`Datos del caso ${c.id}`);

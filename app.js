@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-136';
+const VERSION_APP = 'tfms-app-137';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -343,13 +343,12 @@ function avisoRespaldo(aj) {
   return `<section class="tarjeta" style="border:2px solid #c0392b;margin-bottom:12px"><div class="tarjeta-cab"><h2>⚠️ El respaldo diario no se hizo</h2></div><p style="padding:0 16px 14px">${r.ok === false ? 'Falló: ' + h(String(r.error || '').slice(0, 160)) : 'El último respaldo fue hace ' + Math.round(edad) + ' horas.'} Avisa a quien administra la app.</p></section>`;
 }
 
-// Alertas de la subida de documentos y del formulario (solo Roxana e Iván): archivos atascados, Drive sin permiso o sin espacio, fallos del navegador de clientes.
+// Alertas de la subida de documentos y del formulario (solo Roxana e Iván): archivos atascados, fallos del navegador de clientes.
 function avisoSalud(aj) {
   if (!aj || !esAdmin(aj.rol)) return '';
   const val = (x) => { try { return typeof x === 'string' ? JSON.parse(x) : x; } catch (e) { return null; } };
-  const d = val(aj.alertaDocumentos), dr = val(aj.alertaDrive), er = val(aj.alertaErrores), partes = [];
-  if (dr && dr.error) partes.push(`<b>Drive:</b> ${h(String(dr.error))} Mientras tanto los archivos de los clientes se guardan y se pasan a Drive cuando vuelva.`);
-  if (d && d.atascados) partes.push(`<b>${d.atascados} archivo${d.atascados > 1 ? 's' : ''} de clientes no ${d.atascados > 1 ? 'han' : 'ha'} podido pasar a Drive</b> (se reintenta solo cada 6 horas).`);
+  const d = val(aj.alertaDocumentos), er = val(aj.alertaErrores), partes = [];
+  if (d && d.atascados) partes.push(`<b>${d.atascados} archivo${d.atascados > 1 ? 's' : ''} de clientes no ${d.atascados > 1 ? 'han' : 'ha'} podido guardarse</b> (se reintenta solo cada 6 horas).`);
   if (d && d.storageMB > 600) partes.push(`Hay ${d.storageMB} MB de archivos esperando en Storage (el plan gratis llega a 1,000 MB).`);
   if (er && er.total) partes.push(`<b>${er.total} fallo${er.total > 1 ? 's' : ''} en el formulario de clientes en las últimas 24 h.</b> Último: ${h(String((er.ultimos && er.ultimos[0] && er.ultimos[0].detalle) || ''))}`);
   if (!partes.length) return '';
@@ -1496,7 +1495,7 @@ async function vistaAjustes(_, ajustes) {
       <div class="tarjeta-cab"><h2>Respaldos</h2><span class="pildora">${ic('escudo')} Diario, 3 a. m.</span></div>
       <div class="tarjeta-cuerpo pila" style="gap:.6rem">
         <p style="margin:0">Último respaldo: <b>${ajustes.ultimoRespaldo ? new Date(ajustes.ultimoRespaldo).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }) : 'todavía ninguno'}</b></p>
-        <p class="tenue chico" style="margin:0">Copia completa de la base de datos en la carpeta «Respaldos Supabase PRODUCCION» de Drive.</p>
+        <p class="tenue chico" style="margin:0">Copia completa de la base de datos, diaria, en el espacio privado «respaldos» de Supabase (se guardan las últimas 30).</p>
         <div class="acciones"><button id="exportar" class="boton fantasma">${ic('bajar')} Descargar JSON</button></div>
       </div>
     </section>` : '';

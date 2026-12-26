@@ -66,7 +66,7 @@ async function leerOp(fn, args, pintar) {
 function precargasOp(rol) {
   const rapido = [['opLogin'], ['opEnlaces'], ['opSeguimiento'], ['opPorRevisar'], ['opClientes', ''], ['opPanel', 'panelCasos', []]];
   const lento = [['opTramites', { q: '', pais: '', estatus: '', pagina: 1 }]];
-  if (esAdmin(rol)) lento.push(['opCarpetasPendientes', { q: '', ver: 'pendientes', pagina: 1 }], ['opAusencias'], ['opCorte'], ['opResumen'], ['opTarifas']);
+  if (esAdmin(rol)) lento.push(['opAusencias'], ['opCorte'], ['opResumen'], ['opTarifas']);
   // Trámites (la más lenta) va sola: lo demás no espera a que termine.
   return esAdmin(rol) ? [rapido, lento.slice(1), lento.slice(0, 1)] : [rapido, lento];
 }
@@ -192,7 +192,7 @@ async function vistaLinks(_, ajustes) {
   let casosL = []; try { casosL = await Datos.listar('casos'); } catch (e) { /* sin casos: las fichas salen sin paso */ }
   const yosL = misNombres(ajustes);
   main().innerHTML = `
-    <div class="pagina-cab"><div><h1>Links</h1><p>Crea el link, cópialo y mándalo. Aquí ves quién ya lo usó. Cada link trae su carpeta en Drive y su fila en Trámites.</p></div>${esAdmin(ajustes.rol) ? `<div class="acciones"><button class="boton" id="l-exporta" title="Descarga los últimos 150 links (el servidor limita)">${ic('bajar')} Exportar</button></div>` : ''}</div>
+    <div class="pagina-cab"><div><h1>Links</h1><p>Crea el link, cópialo y mándalo. Aquí ves quién ya lo usó. Cada link trae su fila en Trámites.</p></div>${esAdmin(ajustes.rol) ? `<div class="acciones"><button class="boton" id="l-exporta" title="Descarga los últimos 150 links (el servidor limita)">${ic('bajar')} Exportar</button></div>` : ''}</div>
     <div class="lk-pagina">
       <aside class="tarjeta lk-crear"><details class="lk-det" id="lk-det" open>
         <summary><h2>Crear links</h2></summary>
@@ -204,7 +204,7 @@ async function vistaLinks(_, ajustes) {
           <p class="lk-ayuda">Dos o más nombres quedan juntos como un grupo.</p>
           <div id="creados"></div>
         </form>
-        <button type="button" class="boton chico fantasma lk-sin" id="sin-form" title="Para quien no va a llenar un formulario: solo su fila en Trámites y su carpeta en Drive">Agregar sin formulario</button>
+        <button type="button" class="boton chico fantasma lk-sin" id="sin-form" title="Para quien no va a llenar un formulario: solo su fila en Trámites">Agregar sin formulario</button>
       </details>
         <div class="lk-cartas">
           <h3>Cartas de China</h3>
@@ -269,7 +269,7 @@ async function vistaLinks(_, ajustes) {
       } else if (que === 'borrar') {
         const p = await Datos.operacion('opBorraPersona', l.token, false);
         const lineas = ['su link, sus respuestas del formulario y su borrador',
-          p.carpeta ? `su carpeta de Drive con ${p.archivos} archivo(s) (va a la papelera de Drive; se recupera durante 30 días)` : '(no tiene carpeta de Drive)'];
+          p.carpeta ? `su carpeta de Drive con ${p.archivos} archivo(s) (va a la papelera de Drive; se recupera durante 30 días)` : ''];
         if (p.filaTramites) lineas.push('su fila en Trámites' + (p.tramitesConDatos ? ', CON sus pagos y notas' : ''));
         if (p.avance) lineas.push(`un formulario A MEDIAS${p.avance.nombre ? ` (con datos de «${p.avance.nombre}»)` : ''}: se pierde lo que ya escribieron`);
         if (p.casoPanel) lineas.push(`su caso del panel de China integral (${p.pedido}), con su historial`);
@@ -535,8 +535,7 @@ async function vistaLinks(_, ajustes) {
       const msgs = [...(r.grupo ? [{ nombre: `Grupo ${r.codigo} (${r.personas.length} personas)`, link: r.grupo.link, msg: r.grupo.msg }] : []), ...r.personas];
       $('#creados').innerHTML = `<div class="pila" style="gap:.5rem">${msgs.map((p, i) => `<div class="tarjeta" style="padding:.7rem .9rem">
           <b>${h(p.nombre)}</b><p class="chico" style="white-space:pre-wrap;margin:.3rem 0">${h(p.msg)}</p>
-          <div class="acciones"><button type="button" class="boton chico" data-m="${i}">${ic('copiar')} Copiar mensaje</button><button type="button" class="boton chico fantasma" data-l="${i}">Copiar link</button><button type="button" class="boton chico fantasma" data-la="${i}" title="Mensaje con el link alterno, si el principal no le abre">Mensaje con link alterno</button></div></div>`).join('')}
-        ${r.sinCarpeta && r.sinCarpeta.length ? `<p class="pildora ambar">Sin carpeta de Drive: ${h(r.sinCarpeta.join(', '))}</p>` : ''}</div>`;
+          <div class="acciones"><button type="button" class="boton chico" data-m="${i}">${ic('copiar')} Copiar mensaje</button><button type="button" class="boton chico fantasma" data-l="${i}">Copiar link</button><button type="button" class="boton chico fantasma" data-la="${i}" title="Mensaje con el link alterno, si el principal no le abre">Mensaje con link alterno</button></div></div>`).join('')}</div>`;
       $$('#creados [data-m]').forEach((b) => b.addEventListener('click', () => copiarTexto(msgs[b.dataset.m].msg, 'Mensaje copiado')));
       $$('#creados [data-la]').forEach((b) => b.addEventListener('click', () => copiarAlterno(msgs[b.dataset.la].msg, 'Mensaje con link alterno copiado')));
       $$('#creados [data-l]').forEach((b) => b.addEventListener('click', () => copiarTexto(msgs[b.dataset.l].link, 'Link copiado')));
@@ -601,7 +600,7 @@ async function vistaTramites(buscar, ajustes) {
     const filas = r.filas || [];
     const pieza = (t, i) => { const k = t.caso && casoDe(t.caso.id); return {
       persona: `<label style="display:inline-flex;gap:.4rem;align-items:center;cursor:pointer"><input type="checkbox" data-marca="${i}" ${marcadas.has(llaveT(t)) ? 'checked' : ''} style="width:auto"><b class="tr-nombre">${h(t.nombre)}</b></label>${t.contacto ? ` <small class="tenue">(${h(textoContacto(t.contacto))})</small>` : ''}${(t.contactoDe || []).length ? `<br><small class="tenue">Es contacto de ${h(t.contactoDe.join(', '))}</small>` : ''}<br><span class="pildora tr-pais">${h(t.pais)}</span>${t.grupo ? ' ' + chipGrupo(t.grupo) : ''}
-          <div class="acciones" style="margin-top:.3rem;flex-wrap:wrap"><a class="boton chico" href="${h(hrefPersona(t.nombre))}">${ic('info')} Ficha</a>${t.token ? `<a class="boton chico fantasma" href="#ficha/${h(t.token)}">Respuestas</a>` : ''}${r.admin ? `<details class="menu-mas"><summary class="boton chico fantasma" title="Más acciones" aria-label="Más acciones">⋯</summary><div class="menu-mas-lista"><button class="boton chico peligro" data-borra="${i}">${ic('basura')} Borrar de Trámites</button></div></details>` : ''}${t.carpeta ? `<a class="boton chico fantasma" href="${h(urlSegura(t.carpeta))}" target="_blank" rel="noopener">Carpeta</a>` : ''}${r.admin && t.carpeta ? `<button class="boton chico fantasma" data-revc="${i}" title="Quita las carpetas que ya no existen">Revisar carpetas</button>` : ''}${t.gl ? `<button class="boton chico fantasma" data-gl="${i}">Link del grupo</button>` : ''}</div>
+          <div class="acciones" style="margin-top:.3rem;flex-wrap:wrap"><a class="boton chico" href="${h(hrefPersona(t.nombre))}">${ic('info')} Ficha</a>${t.token ? `<a class="boton chico fantasma" href="#ficha/${h(t.token)}">Respuestas</a>` : ''}${r.admin ? `<details class="menu-mas"><summary class="boton chico fantasma" title="Más acciones" aria-label="Más acciones">⋯</summary><div class="menu-mas-lista"><button class="boton chico peligro" data-borra="${i}">${ic('basura')} Borrar de Trámites</button></div></details>` : ''}${t.gl ? `<button class="boton chico fantasma" data-gl="${i}">Link del grupo</button>` : ''}</div>
           ${r.admin && (t.pago || t.monto) ? `<small class="tenue">Pago: ${h(t.pago || '')} ${t.monto ? '$' + h(t.monto) : ''}</small>` : ''}${t.aut ? `<br><small class="tenue">${h(t.aut)}</small>` : ''}`,
       etq: etiquetasT(t, k),
       est: (t.caso ? `${etiquetaEstatusOp(t.estatus)}<br><small class="tenue">Lo lleva el caso${k ? ` <a href="#caso/${h(k.id)}">${h(k.id)}</a>` : ` ${h(t.caso.id)}`}: avánzalo ahí.</small>` : `<select data-est="${i}" style="width:auto">${ESTATUS_OP.concat(ESTATUS_OP.includes(t.estatus) ? [] : [t.estatus]).map((e) => `<option ${e === t.estatus ? 'selected' : ''}>${h(e)}</option>`).join('')}</select>`),
@@ -639,7 +638,6 @@ async function vistaTramites(buscar, ajustes) {
     }));
     $$('#tabla-tram [data-marca]').forEach((c) => c.addEventListener('change', () => { const t = r.filas[c.dataset.marca]; if (c.checked) marcadas.set(llaveT(t), t); else marcadas.delete(llaveT(t)); pintaLote(); }));
     pintaLote();
-    $$('#tabla-tram [data-revc]').forEach((b) => b.addEventListener('click', () => revisarCarpetasPersona(r.filas[b.dataset.revc], cargar)));
     $$('#tabla-tram [data-gl]').forEach((b) => b.addEventListener('click', () => copiarTexto(r.filas[b.dataset.gl].gl, 'Link del grupo copiado')));
     $('#t-ant')?.addEventListener('click', () => { uiOp.tramPagina--; cargar(); });
     $('#t-sig')?.addEventListener('click', () => { uiOp.tramPagina++; cargar(); });
@@ -703,7 +701,7 @@ async function vistaTramites(buscar, ajustes) {
 // (el servidor vuelve a revisarlo: carpAdmin_ y opSoloAdmin_ de Operación).
 MENU.splice(MENU.findIndex((m) => m[0] === 'tramites') + 1, 0, ['seguimiento', 'Seguimiento', 'reloj']);
 Object.assign(uiOp, { seg: 'recordatorios', segQ: '', segOrden: 'antiguos', atrOrden: 'antiguos', atrQ: '', revOrden: 'az', revQ: '', sfOrden: 'vence', sfQ: '', paOrden: 'antiguos', paQ: '', atrF: 'todos', carVer: 'pendientes', carQ: '', carPagina: 1 });
-const VISTAS_SEG = [['recordatorios', 'Recordatorios'], ['sinform', 'Sin formulario'], ['poratender', 'Por atender'], ['atrasados', 'Atrasados'], ['revisar', 'Por revisar'], ['carpetas', 'Carpetas', true], ['ausencias', 'Ausencias', true]];
+const VISTAS_SEG = [['recordatorios', 'Recordatorios'], ['sinform', 'Sin formulario'], ['poratender', 'Por atender'], ['atrasados', 'Atrasados'], ['revisar', 'Por revisar'], ['ausencias', 'Ausencias', true]];
 
 async function vistaSeguimiento(sub, ajustes) {
   const admin = esAdmin(ajustes.rol);
@@ -718,7 +716,7 @@ async function vistaSeguimiento(sub, ajustes) {
   $$('#seg-vistas [data-v]').forEach((b) => b.addEventListener('click', () => { location.hash = '#seguimiento/' + b.dataset.v; }));
   const cuerpo = $('#seg-cuerpo');
   const fallo = (e) => { cuerpo.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message || String(e))}</div></section>`; };
-  try { await ({ recordatorios: segRecordatorios, sinform: segSinFormulario, poratender: segPorAtender, atrasados: segAtrasados, revisar: segPorRevisar, carpetas: segCarpetas, ausencias: segAusencias })[uiOp.seg](cuerpo, ajustes); }
+  try { await ({ recordatorios: segRecordatorios, sinform: segSinFormulario, poratender: segPorAtender, atrasados: segAtrasados, revisar: segPorRevisar, ausencias: segAusencias })[uiOp.seg](cuerpo, ajustes); }
   catch (e) { fallo(e); }
 }
 
@@ -925,7 +923,7 @@ async function agregarSinFormulario(login) {
   const estatus = login.estatus || ESTATUS_OP;
   const idOp = 'a' + Date.now() + Math.random().toString(36).slice(2, 8);
   await abrirDialogo(`
-    <form id="sf"><div class="dialogo-cab"><h2>Agregar sin formulario</h2><p>Para quien no va a usar un link de formulario: se agrega a Trámites y se crea su carpeta en Drive dentro del país (y de la carpeta del grupo, si son varias).</p></div>
+    <form id="sf"><div class="dialogo-cab"><h2>Agregar sin formulario</h2><p>Para quien no va a usar un link de formulario: se agrega a Trámites.</p></div>
     <div class="dialogo-cuerpo pila" style="padding:0 1.2rem;gap:.6rem">
       <label class="campo"><span>País o trámite</span><select name="pais" required><option value="">Elige…</option>${paises.map((p) => `<option value="${h(p.v)}">${h(p.t)}</option>`).join('')}</select></label>
       <label class="campo"><span>Estatus</span><select name="estatus">${estatus.map((e) => `<option ${e === 'Nuevo' ? 'selected' : ''}>${h(e)}</option>`).join('')}</select></label>
@@ -957,8 +955,7 @@ async function agregarSinFormulario(login) {
           r = await Datos.operacion('opAgregar', { ...datos, confirmaRepetido: true });
         }
         if (!r || !r.ok) throw new Error((r && r.error) || 'No se pudo agregar');
-        const falta = (r.sinCarpeta || []).length;
-        toast((r.personas > 1 ? `Agregadas ${r.personas} personas en el grupo ${r.grupo}` : `Agregado en la fila ${r.fila}`) + (falta ? `. OJO: no se pudo crear la carpeta de ${r.sinCarpeta.join(', ')}` : ' · con su carpeta en Drive'), falta ? 'error' : 'ok');
+        toast((r.personas > 1 ? `Agregadas ${r.personas} personas en el grupo ${r.grupo}` : `Agregado en la fila ${r.fila}`), 'ok');
         cerrar(true);
       } catch (err) { errorOp(err); b.disabled = false; b.textContent = 'Agregar'; }
     });
