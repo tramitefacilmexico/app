@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-123';
+const VERSION_APP = 'tfms-app-124';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -35,6 +35,7 @@ function relativo(iso) {
 const main = () => $('#vista');
 
 const ICONOS = {
+  carpeta: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   luna: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   inicio: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -310,7 +311,7 @@ async function pintarMarco(seccion, ajustes) {
   const casosAtrasados = (await Datos.listar('casos')).filter((c) => typeof atrasado === 'function' && atrasado(c)).length;
   const menuVisible = MENU.filter((m) => !m[3] || esAdmin(ajustes && ajustes.rol)); // m[3]: solo Roxana e Iván
   // El menú lateral va en tres grupos (Vender / Operar / Administrar); la barra del celular conserva su orden.
-  const GRUPOS_MENU = [['', ['inicio']], ['Vender', ['prospectos', 'cotizaciones', 'precios']], ['Operar', ['casos', 'links', 'tramites', 'seguimiento', 'fichas']], ['Administrar', ['administracion', 'ajustes']]];
+  const GRUPOS_MENU = [['', ['inicio']], ['Vender', ['prospectos', 'cotizaciones', 'precios']], ['Operar', ['casos', 'links', 'tramites', 'seguimiento', 'fichas', 'archivos']], ['Administrar', ['administracion', 'ajustes']]];
   const claveGrupo = (r) => { const g = GRUPOS_MENU.find((x) => x[1].includes(r)); return g ? GRUPOS_MENU.indexOf(g) : GRUPOS_MENU.length; };
   const menuAgrupado = menuVisible.slice().sort((a, b) => claveGrupo(a[0]) - claveGrupo(b[0]));
   $('#menu').innerHTML = menuAgrupado.map(([r, t, i], n) => `${n === 0 || claveGrupo(r) !== claveGrupo(menuAgrupado[n - 1][0]) ? (GRUPOS_MENU[claveGrupo(r)] && GRUPOS_MENU[claveGrupo(r)][0] ? `<div class="menu-grupo">${GRUPOS_MENU[claveGrupo(r)][0]}</div>` : '') : ''}<a href="#${r}" class="${r === seccion ? 'activo' : ''}">${ic(i)}<span>${t}</span>${r === 'prospectos' && pend ? `<span class="contador" title="Seguimientos pendientes">${pend}</span>` : ''}${r === 'casos' && casosAtrasados ? `<span class="contador rojo" title="Casos atrasados">${casosAtrasados}</span>` : ''}</a>`).join('');

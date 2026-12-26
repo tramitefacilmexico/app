@@ -2283,7 +2283,24 @@ async function vistaFicha(token, ajustes) {
             ${k.error ? `<p class="tenue chico">${h(k.error)}</p>` : k.archivos.length ? `<ul class="chico" style="margin:.4rem 0 0;padding-left:1.1rem">${k.archivos.map((a) => `<li><a href="${h(urlSegura(a.url))}" target="_blank" rel="noopener">${h(a.n)}</a> <small class="tenue">${h(a.f)}</small></li>`).join('')}</ul>${k.mas ? '<p class="tenue chico">Hay más archivos; ábrela en Drive.</p>' : ''}` : '<p class="tenue chico">Carpeta vacía.</p>'}</section>`).join('') || '';
         } catch (e) { el.innerHTML = `<p class="tenue chico">${h(e.message)}</p>`; }
       };
-      window.VisorArchivos.pinta(c, f.nombre, docs, drive);
+      /* Lo que piden sus casos abiertos y no está: ni marcado Recibido / No aplica en el caso, ni hay un archivo de ese tipo. */
+      const mios = (await Datos.listar('casos')).filter((k) => k.estado === 'Abierto' && normal(k.cliente).trim() === normal(f.nombre).trim());
+      const faltan = [], hay = new Set(docs.map((d) => d.tipo));
+      mios.forEach((k) => {
+        const est = (k.datos && k.datos.docs) || {};
+        documentosDelCaso(k).forEach((d) => {
+          const marcado = est[d.doc];
+          if (marcado === 'Recibido' || marcado === 'No aplica') return;
+          if (marcado !== 'Falta' && (!d.obligatorio || d.depende || hay.has(tipoDeDoc(d.doc)))) return;
+          faltan.push({ id: k.id, tramite: k.tramite, doc: d.doc });
+        });
+      });
+      window.VisorArchivos.pinta(c, f.nombre, docs, drive, { faltan, noAplica: async (x) => {
+        const k = (await Datos.listar('casos')).find((y) => y.id === x.id);
+        if (!k) return;
+        await Datos.guardar('casos', { ...k, datos: { ...k.datos, docs: { ...((k.datos && k.datos.docs) || {}), [x.doc]: 'No aplica' } } }, `${k.id}: ${x.doc} no aplica`);
+        toast('Marcado como «No aplica»'); perfil = null; abre('arch');
+      } });
     },
     hist: async () => {
       const p = await lPerfil();
@@ -2297,8 +2314,42 @@ async function vistaFicha(token, ajustes) {
     try { await tabs[t](); } catch (e) { c.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; }
   };
   $$('#fi-tabs [data-t]').forEach((b) => b.addEventListener('click', () => abre(b.dataset.t)));
-  abre(porNombre ? 'todo' : 'resp');
+  abre(abrirEnArchivos ? 'arch' : porNombre ? 'todo' : 'resp');
+  abrirEnArchivos = false;
 }
+
+/** Tipo de archivo (tabla tipos_documento) que cubre un documento pedido por el formulario; '' si no hay equivalente. */
+function tipoDeDoc(doc) {
+  const t = [[/^pasaporte( vigente del menor)?$/i, 'Pasaporte'], [/^visa anterior/i, 'Visa anterior'], [/^visa de (usa|estados unidos)/i, 'Visa USA'], [/^foto/i, 'Foto'], [/^ine/i, 'INE'],
+    [/^estados? de cuenta/i, 'Estado de cuenta'], [/^comprobantes de ingresos/i, 'Comprobantes de ingresos'], [/^boletos de avi/i, 'Vuelos'], [/^reservas? de hotel/i, 'Hotel'], [/^acta de nacimiento/i, 'Acta de nacimiento'], [/^acta de matrimonio/i, 'Acta de matrimonio']].find(([re]) => re.test(doc));
+  return t ? t[1] : '';
+}
+
+/** Menú «Archivos»: las personas con casos abiertos, por país; cada una abre su ficha en la pestaña Archivos. */
+let abrirEnArchivos = false;
+async function vistaArchivos() {
+  titulo(['Archivos']);
+  const casos = (await Datos.listar('casos')).filter((c) => c.estado === 'Abierto' && c.cliente);
+  const paises = {};
+  casos.forEach((c) => {
+    const f = FORMULARIO_DE_TRAMITE[c.tramiteId] || 'Otros', p = { Canada: 'Canadá', 'eTA Canada': 'eTA Canadá' }[f] || f;
+    (paises[p] = paises[p] || new Map()).set(c.cliente, c.tramite);
+  });
+  main().innerHTML = `<div class="pagina-cab"><div><h1>Archivos</h1><p>Personas con casos abiertos, por país. Para cualquier otra persona, búscala en <a href="#fichas">Fichas</a>.</p></div></div>
+    <div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ar-q" type="search" placeholder="Buscar persona o país" autocomplete="off"></div></div><div id="ar-lista"></div>`;
+  const pinta = () => {
+    const q = normal($('#ar-q').value).trim();
+    const html = Object.keys(paises).sort((a, b) => a.localeCompare(b, 'es')).map((p) => {
+      const ps = [...paises[p]].filter(([n]) => !q || normal(n + ' ' + p).includes(q)).sort((a, b) => a[0].localeCompare(b[0], 'es'));
+      return ps.length ? `<h3 style="margin:1rem 0 .5rem">${h(p)} <small class="tenue">${ps.length} persona${ps.length === 1 ? '' : 's'}</small></h3><div class="av-cuadricula">${ps.map(([n, t]) => `<a class="av-carpeta av-persona" href="${h(hrefPersona(n))}"><svg viewBox="0 0 24 24" aria-hidden="true" class="av-fold"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span><b>${h(n)}</b><small>${h(t)}</small></span></a>`).join('')}</div>` : '';
+    }).join('');
+    $('#ar-lista').innerHTML = html || '<section class="tarjeta"><div class="vacio">Nadie coincide.</div></section>';
+  };
+  $('#ar-q').addEventListener('input', pinta);
+  $('#ar-lista').addEventListener('click', (e) => { if (e.target.closest('.av-persona')) abrirEnArchivos = true; });
+  pinta();
+}
+MENU.splice(MENU.findIndex((m) => m[0] === 'fichas') + 1, 0, ['archivos', 'Archivos', 'carpeta']);
 
 /** Archivos de ejemplo para el modo local (sin servidor). Nada de esto es real. */
 function DEMO_DOCS_VISOR(nombre) {
@@ -2308,7 +2359,7 @@ function DEMO_DOCS_VISOR(nombre) {
     d(5, 'vuelos.pdf', 'Vuelos', 'tramite', 'Tailandia', '12', 'Pendiente', '05/12/2026'), d(6, 'hotel.pdf', 'Hotel', 'tramite', 'Canadá', '31', 'Pendiente', '20/12/2026'), d(7, 'foto.jpg', 'Foto', 'tramite', 'Canadá', '31', 'Aprobado', '20/12/2026')];
 }
 
-Object.assign(rutas, { links: vistaLinks, tramites: vistaTramites, seguimiento: vistaSeguimiento, administracion: vistaAdministracion, china: vistaChina, fichas: vistaFichas, ficha: vistaFicha });
+Object.assign(rutas, { links: vistaLinks, tramites: vistaTramites, seguimiento: vistaSeguimiento, administracion: vistaAdministracion, china: vistaChina, fichas: vistaFichas, ficha: vistaFicha, archivos: vistaArchivos });
 
 // ---------- Correos a clientes (solo Roxana e Iván; salen de su dirección de Proton) ----------
 /** El correo con diseño: mensaje y firma (el logo ya viene en la firma). La misma función está en la página (vista previa) y en el servidor. */
