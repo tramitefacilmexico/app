@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-151';
+const VERSION_APP = 'tfms-app-152';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -309,7 +309,7 @@ async function pintarMarco(seccion, ajustes) {
   const personas = await Datos.listar('personas');
   const pend = personas.filter((p) => p.siguiente && p.siguiente <= hoyISO() && !CERRADOS_CRM.includes(p.estado)).length;
   const casosAtrasados = (await Datos.listar('casos')).filter((c) => typeof atrasado === 'function' && atrasado(c)).length;
-  const menuVisible = MENU.filter((m) => !m[3] || esAdmin(ajustes && ajustes.rol)); // m[3]: solo Roxana e Iván
+  const menuVisible = MENU.filter((m) => !m[3] || puedeAdministracion(ajustes && ajustes.rol)); // m[3]: Administración (el equipo la ve en solo lectura)
   // El menú lateral va en tres grupos (Vender / Operar / Administrar); la barra del celular conserva su orden.
   const GRUPOS_MENU = [['', ['inicio']], ['Vender', ['prospectos', 'cotizaciones', 'precios']], ['Operar', ['casos', 'links', 'tramites', 'seguimiento', 'fichas', 'archivos']], ['Administrar', ['administracion', 'ajustes']]];
   const claveGrupo = (r) => { const g = GRUPOS_MENU.find((x) => x[1].includes(r)); return g ? GRUPOS_MENU.indexOf(g) : GRUPOS_MENU.length; };
@@ -335,6 +335,8 @@ const ROLES_TFM = ['Rox', 'Lisette', 'Amelia', 'Iván'];
 const NOMBRE_ROL = { Rox: 'Roxana', Lisette: 'Alex', Amelia: 'Amelia', 'Iván': 'Iván' };
 const esAdmin = (rol) => rol === 'Rox' || rol === 'Iván';
 const puedeCorreo = (rol) => ['Rox', 'Iván', 'Lisette', 'Amelia'].includes(rol); // mandar correos y recordatorios: todo el equipo
+// Administración: Roxana e Iván todo; Alex y Amelia solo Mensajes, Plantillas, Correos y Encuestas, sin editar ni borrar.
+const puedeAdministracion = (rol) => ['Rox', 'Iván', 'Lisette', 'Amelia'].includes(rol);
 // Aviso en el inicio (solo Roxana e Iván, solo cuando la app corre en Supabase): el respaldo diario falló o lleva más de 36 horas sin hacerse.
 function avisoRespaldo(aj) {
   if (!aj || !esAdmin(aj.rol) || !aj.ultimoRespaldo) return '';

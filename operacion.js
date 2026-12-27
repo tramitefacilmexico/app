@@ -1064,17 +1064,19 @@ const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifa
 
 const pesos = (n) => { const x = Number(n || 0); return '$' + x.toLocaleString('en-US', Number.isInteger(x) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 
+// Alex y Amelia: estas pestañas, solo ver (y enviar correos). El servidor (app v93) lo exige igual.
+const VISTAS_ADM_EQUIPO = ['mensajes', 'plantillas', 'correos', 'encuestas'];
+let admSoloVer = true;
 async function vistaAdministracion(sub, ajustes) {
   titulo(['Administración']);
-  if (!esAdmin(ajustes.rol) && sub === 'correos' && puedeCorreo(ajustes.rol)) { // el resto del equipo solo ve la cola de envío
-    main().innerHTML = `<div class="pagina-cab"><div><h1>Correos programados</h1><p>Lo que va a salir y cuándo. Puedes editarlo o quitarlo.</p></div></div><section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem" id="pc-faltan"><b>Citas sin correo en cola</b><p class="tenue chico">Cargando…</p></section><section class="tarjeta" style="padding:.8rem 1rem" id="pc-cola"><p class="tenue chico">Cargando…</p></section>`;
-    pintaColaCorreos($('#pc-cola')); return;
-  }
-  if (!esAdmin(ajustes.rol)) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${ic('candado')}<div>Esta sección es solo para Roxana e Iván.</div></div></section>`; return; }
-  if (sub && VISTAS_ADM.some((v) => v[0] === sub)) uiOp.adm = sub;
+  if (!puedeAdministracion(ajustes.rol)) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${ic('candado')}<div>Tu cuenta no puede ver esta sección.</div></div></section>`; return; }
+  admSoloVer = !esAdmin(ajustes.rol);
+  const vistas = VISTAS_ADM.filter((v) => !admSoloVer || VISTAS_ADM_EQUIPO.includes(v[0]));
+  if (sub && vistas.some((v) => v[0] === sub)) uiOp.adm = sub;
+  if (!vistas.some((v) => v[0] === uiOp.adm)) uiOp.adm = vistas[0][0];
   main().innerHTML = `
-    <div class="pagina-cab"><div><h1>Administración</h1><p>Corte de pago, resumen, tarifas, actividad del equipo, textos de WhatsApp, plantillas de correo y encuestas de clientes.</p></div></div>
-    <div class="herramientas"><div class="segmentos" id="adm-vistas">${VISTAS_ADM.map(([k, t]) => `<button data-v="${k}" class="${k === uiOp.adm ? 'activo' : ''}">${h(t)}</button>`).join('')}</div></div>
+    <div class="pagina-cab"><div><h1>Administración</h1><p>${admSoloVer ? 'Textos de WhatsApp, plantillas, correos y encuestas de clientes. Puedes consultar y enviar correos; los cambios los hacen Roxana o Iván.' : 'Corte de pago, resumen, tarifas, actividad del equipo, textos de WhatsApp, plantillas de correo y encuestas de clientes.'}</p></div></div>
+    <div class="herramientas"><div class="segmentos" id="adm-vistas">${vistas.map(([k, t]) => `<button data-v="${k}" class="${k === uiOp.adm ? 'activo' : ''}">${h(t)}</button>`).join('')}</div></div>
     <div id="adm-cuerpo"><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>`;
   $$('#adm-vistas [data-v]').forEach((b) => b.addEventListener('click', () => { location.hash = '#administracion/' + b.dataset.v; }));
   const cuerpo = $('#adm-cuerpo');
@@ -1338,7 +1340,8 @@ function admActividadPinta(cuerpo, r) {
 }
 
 /** Tarjeta para editar un texto (mensaje o plantilla). guardar(nuevo) → { texto, aviso }; lanza error si falla. */
-function tarjetaTexto(x, { vars = [], ayuda = {}, filas = 3, max = 1500, conRestaurar = false, precios = false, alGuardar }) {
+function tarjetaTexto(x, { vars = [], ayuda = {}, filas = 3, max = 1500, conRestaurar = false, precios = false, soloVer = false, alGuardar }) {
+  if (soloVer) return tarjetaTextoVer_(x, filas, precios);
   const d = document.createElement('div');
   d.className = 'tarjeta'; d.style.cssText = 'padding:.7rem .9rem;margin:.5rem 0';
   d.innerHTML = `${x.titulo ? `<div><b>${h(x.titulo)}</b> <small class="tenue">${h(x.desc || '')}</small></div>` : ''}
@@ -1372,11 +1375,22 @@ function tarjetaTexto(x, { vars = [], ayuda = {}, filas = 3, max = 1500, conRest
   return d;
 }
 
+/** La misma tarjeta sin nada que cambie el texto: se ve (con los precios ya puestos) y se copia. */
+function tarjetaTextoVer_(x, filas, precios) {
+  const d = document.createElement('div'), texto = precios ? ponPrecios(x.texto) : x.texto;
+  d.className = 'tarjeta'; d.style.cssText = 'padding:.7rem .9rem;margin:.5rem 0';
+  d.innerHTML = `${x.titulo ? `<div><b>${h(x.titulo)}</b> <small class="tenue">${h(x.desc || '')}</small></div>` : ''}
+    <p class="chico" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:.5rem 0">${h(texto)}</p>
+    <div class="acciones"><button type="button" class="boton chico fantasma" data-c>${ic('copiar')} Copiar</button></div>`;
+  $('[data-c]', d).addEventListener('click', () => copiarTexto(texto));
+  return d;
+}
+
 // Mensajes de WhatsApp que genera Operación (links, Seguimiento, tableros): opMensajes / opMensajeGuarda.
 async function admMensajes(cuerpo) { await cargaPrecios(); return leerOp('opMensajes', [], (r) => admMensajesPinta(cuerpo, r)); }
 function admMensajesPinta(cuerpo, r) {
   cuerpo.innerHTML = `
-    <p class="tenue chico" style="margin:0 0 .7rem">Todos los mensajes de WhatsApp que genera la app. Edita el texto y pulsa «Guardar»: se usa desde ese momento en los links, el Seguimiento y los tableros. Lo que va entre llaves, como {nombre}, se llena solo.</p>
+    <p class="tenue chico" style="margin:0 0 .7rem">Todos los mensajes de WhatsApp que genera la app. ${admSoloVer ? 'Aquí los consultas y los copias.' : 'Edita el texto y pulsa «Guardar»: se usa desde ese momento en los links, el Seguimiento y los tableros.'} Lo que va entre llaves, como {nombre}, se llena solo.</p>
     <div class="herramientas"><div class="campo-busqueda">${ic('buscar')}<input id="msg-q" type="search" placeholder="Buscar en los mensajes" value="${h(uiOp.msgQ)}"></div></div>
     <div id="msg-l"></div>`;
   const pinta = () => {
@@ -1388,7 +1402,7 @@ function admMensajesPinta(cuerpo, r) {
       if (s.grp !== grp) { grp = s.grp; el.insertAdjacentHTML('beforeend', `<h3 class="chico tenue" style="margin:1rem 0 .4rem">${h(grp)}</h3>`); }
       const det = document.createElement('details'); det.className = 'tarjeta'; det.style.cssText = 'padding:.6rem .9rem;margin-bottom:.5rem';
       det.innerHTML = `<summary style="cursor:pointer"><b>${h(s.tit)}</b> <small class="tenue">${items.length} mensaje${items.length === 1 ? '' : 's'}</small></summary>`;
-      const arma = () => { if (det.children.length > 1) return; items.forEach((x) => det.appendChild(tarjetaTexto(x, { vars: x.vars || [], ayuda: r.ayuda || {}, conRestaurar: true, precios: /^fl:/.test(x.id), alGuardar: async (nuevo) => {
+      const arma = () => { if (det.children.length > 1) return; items.forEach((x) => det.appendChild(tarjetaTexto(x, { soloVer: admSoloVer, vars: x.vars || [], ayuda: r.ayuda || {}, conRestaurar: true, precios: /^fl:/.test(x.id), alGuardar: async (nuevo) => {
         if (x.texto.includes('{link}') && !nuevo.includes('{link}') && !(await confirmarLista({ titulo: '¿Guardar sin {link}?', nota: 'Este mensaje antes llevaba {link} y el nuevo ya no. Sin el link el cliente no podrá entrar.', boton: 'Guardar así', peligro: true }))) return null;
         const z = await Datos.operacion('opMensajeGuarda', x.id, nuevo);
         if (z && z.sinCambio) toast('Sin cambios'); else { x.texto = nuevo; toast('Mensaje guardado' + (/^sg:/.test(x.id) ? ' · Seguimiento actualizado' : '')); }
@@ -1492,7 +1506,7 @@ function admPlantillasPinta(cuerpo, r) {
   const todas = r.plantillas || [];
   if (!uiOp.plaFac) { const f = plaFavoritos.lee().find((x) => x.defecto); uiOp.plaFac = f ? plaCopia(f.facetas) : []; uiOp.plaGrupo = f ? f.grupo : ''; }
   cuerpo.innerHTML = `
-    <p class="tenue chico" style="margin:0 0 .7rem">Copia de las plantillas de Odoo (28 de noviembre). Lo que guardes aquí no cambia Odoo. Los números de cuenta y tarjeta salen ocultos hasta que los escribas.</p>
+    <p class="tenue chico" style="margin:0 0 .7rem">Copia de las plantillas de Odoo (28 de noviembre). ${admSoloVer ? 'Aquí las consultas y las copias.' : 'Lo que guardes aquí no cambia Odoo. Los números de cuenta y tarjeta salen ocultos hasta que los escribas.'}</p>
     <div class="pla-busca">
       <div class="pla-caja">${ic('buscar')}<span id="pla-etq"></span><input id="pla-q" type="search" autocomplete="off" role="combobox" aria-controls="pla-sug" aria-expanded="false" placeholder="Buscar…" value="${h(uiOp.plaQ)}">
         <button type="button" id="pla-abre" aria-label="Filtros, agrupar y favoritos" aria-expanded="false">▼</button></div>
@@ -1505,19 +1519,19 @@ function admPlantillasPinta(cuerpo, r) {
 
   const tarjeta = (x) => {
     const det = document.createElement('details'); det.className = 'tarjeta'; det.style.cssText = 'padding:.6rem .9rem;margin-bottom:.5rem';
-    det.innerHTML = `<summary style="cursor:pointer"><b>${h(x.nombre)}</b> <small class="tenue">${h(plaAplica(x))} · ${h(x.estado)}${x.imagen ? ' · lleva imagen en Odoo' : ''}</small>${botonPapelera(x.nombre)}<button type="button" class="boton icono chico fantasma pl-nombre" style="float:right;margin:-.3rem 0 0 .5rem" title="Cambiar nombre" aria-label="Cambiar el nombre de ${h(x.nombre)}">${ic('editar')}</button></summary>`;
-    $('.pl-nombre', det).addEventListener('click', async (e) => {
+    det.innerHTML = `<summary style="cursor:pointer"><b>${h(x.nombre)}</b> <small class="tenue">${h(plaAplica(x))} · ${h(x.estado)}${x.imagen ? ' · lleva imagen en Odoo' : ''}</small>${admSoloVer ? '' : `${botonPapelera(x.nombre)}<button type="button" class="boton icono chico fantasma pl-nombre" style="float:right;margin:-.3rem 0 0 .5rem" title="Cambiar nombre" aria-label="Cambiar el nombre de ${h(x.nombre)}">${ic('editar')}</button>`}</summary>`;
+    $('.pl-nombre', det)?.addEventListener('click', async (e) => {
       e.preventDefault(); e.stopPropagation();
       const nuevo = await pideNombrePlantilla(x.nombre);
       if (!nuevo || nuevo === x.nombre) return;
       try { const z = await Datos.operacion('opPlantillaNombre', x.id, nuevo); x.nombre = (z && z.nombre) || nuevo; toast('Nombre guardado'); pinta(); } catch (err) { errorOp(err); }
     });
-    $('.pl-borra', det).addEventListener('click', async (e) => {
+    $('.pl-borra', det)?.addEventListener('click', async (e) => {
       e.preventDefault(); e.stopPropagation(); // que no abra ni cierre la plantilla
       if (!(await confirmar({ titulo: `¿Borrar «${x.nombre}»?`, texto: 'Deja de salir en Plantillas y en las notas de cotización.', boton: 'Borrar', peligro: true }))) return;
       try { await Datos.operacion('opPlantillaBorra', x.id); todas.splice(todas.indexOf(x), 1); toast('Plantilla borrada'); pinta(); } catch (err) { errorOp(err); }
     });
-    det.addEventListener('toggle', () => { if (det.open && det.children.length < 2) det.appendChild(tarjetaTexto(x, { filas: 4, max: 4000, precios: true, alGuardar: async (nuevo, ta) => {
+    det.addEventListener('toggle', () => { if (det.open && det.children.length < 2) det.appendChild(tarjetaTexto(x, { soloVer: admSoloVer, filas: 4, max: 4000, precios: true, alGuardar: async (nuevo, ta) => {
       let z = await Datos.operacion('opPlantillaGuarda', x.id, nuevo, x.texto);
       if (z && z.conflicto) {
         if (!(await confirmarLista({ titulo: 'Otra persona cambió esta plantilla', nota: 'La cambiaron mientras la editabas. ¿Guardar tu texto encima del suyo?', boton: 'Guardar encima', peligro: true }))) { x.texto = z.texto; ta.value = z.texto; ta.dispatchEvent(new Event('input')); return null; }
@@ -2789,6 +2803,7 @@ async function pintaCitasSinCorreo_(caja, cola) {
 }
 async function pintaColaCorreos(caja) {
   const faltan = $('#pc-faltan');
+  await cargaPrecios();
   let cola;
   try { cola = (await Datos.operacion('opCorreoCola')).cola; } catch (e) { caja.innerHTML = `<b>Cola de envío</b><p class="tenue chico">${h(e.message || 'No se pudo cargar.')}</p>`; if (faltan) faltan.innerHTML = '<b>Citas sin correo en cola</b><p class="tenue chico">No se pudo cargar.</p>'; return; }
   if (faltan) pintaCitasSinCorreo_(faltan, cola).catch(errorOp);
@@ -2796,7 +2811,7 @@ async function pintaColaCorreos(caja) {
   const estado = (x) => x.estado === 'pendiente' ? (x.aviso ? '⚠️ No va a salir: ' + x.aviso : 'Sale el ' + diaCorto_(x.enviaEl)) : x.estado === 'enviando' ? 'Enviando…' : '⚠️ No salió: ' + (x.nota || '');
   const fila = (x, i) => `<div style="border-top:1px solid var(--linea, #8883);padding:.55rem 0;display:flex;gap:.6rem;justify-content:space-between;align-items:center;flex-wrap:wrap">
     <div style="min-width:0"><b>${h(x.cliente)}</b> <span class="tenue chico">${h(x.para)}</span><br><span class="chico">${h(x.asunto)}</span><br><span class="chico tenue">${h(estado(x))}</span></div>
-    <div style="display:flex;gap:.4rem">${x.estado === 'pendiente' ? `<button type="button" class="boton chico" data-cola-edita="${i}">Ver y editar</button>` : ''}${x.estado !== 'enviando' ? `<button type="button" class="boton chico fantasma" data-cola-quita="${i}">Quitar</button>` : ''}</div></div>`;
+    ${admSoloVer ? `<details style="flex-basis:100%"><summary class="chico" style="cursor:pointer">Ver mensaje</summary><p class="chico tenue" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:.4rem 0 0">${h(ponPrecios(x.texto || ''))}</p></details></div>` : `<div style="display:flex;gap:.4rem">${x.estado === 'pendiente' ? `<button type="button" class="boton chico" data-cola-edita="${i}">Ver y editar</button>` : ''}${x.estado !== 'enviando' ? `<button type="button" class="boton chico fantasma" data-cola-quita="${i}">Quitar</button>` : ''}</div></div>`}`;
   caja.innerHTML = `<b>Cola de envío</b>${abiertos.length ? abiertos.map(fila).join('') : '<p class="tenue chico">No hay correos en cola.</p>'}${enviados.length ? `<details style="margin-top:.4rem"><summary class="chico" style="cursor:pointer">Últimos enviados (${enviados.length})</summary>${enviados.map((x) => `<p class="chico tenue" style="margin:.4rem 0">${h(diaCorto_(x.enviaEl))} · ${h(x.cliente)} · ${h(x.asunto)}</p>`).join('')}</details>` : ''}`;
   $$('[data-cola-edita]', caja).forEach((b) => b.addEventListener('click', () => { const x = abiertos[b.dataset.colaEdita]; abrirCorreo(x.cliente, x.casoId, { cola: x }); }));
   $$('[data-cola-quita]', caja).forEach((b) => b.addEventListener('click', async () => {
@@ -2812,19 +2827,19 @@ async function admCorreos(cuerpo) {
   const pinta = (guardadas) => { // los recordatorios de cita salen aunque nadie los haya editado
     const lista = guardadas.concat(PLANTILLAS_CITA_.filter((d) => !guardadas.some((p) => p.nombre === d.nombre)));
     cuerpo.innerHTML = `
-      <p class="tenue chico" style="margin:0 0 .7rem">Plantillas de correo. Escribe {nombre} donde vaya el primer nombre del cliente. Con «Insertar precio…» el monto sale siempre de Precios.</p>
+      <p class="tenue chico" style="margin:0 0 .7rem">${admSoloVer ? 'Correos de las citas, lo que está en cola y las plantillas. Para mandar uno: aquí abajo en las citas, o con el botón «Correo» del caso.' : 'Plantillas de correo. Escribe {nombre} donde vaya el primer nombre del cliente. Con «Insertar precio…» el monto sale siempre de Precios.'}</p>
       <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem" id="pc-faltan"><b>Citas sin correo en cola</b><p class="tenue chico">Cargando…</p></section>
-      <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem"><b>Firma de todos los correos</b>
+      ${admSoloVer ? `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem"><b>Firma de todos los correos</b><div id="pc-firma" class="correo-firma"></div></section>` : `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem"><b>Firma de todos los correos</b>
         <p class="tenue chico" style="margin:.3rem 0">Cópiala de Proton (abre un correo nuevo, selecciona la firma y copia) y pégala en el recuadro.</p>
         <div id="pc-firma" class="correo-firma" contenteditable="true"></div>
-        <button class="boton chico primario" id="pc-firma-ok" style="margin-top:.5rem">Guardar firma</button></section>
+        <button class="boton chico primario" id="pc-firma-ok" style="margin-top:.5rem">Guardar firma</button></section>`}
       <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem" id="pc-cola"><b>Cola de envío</b><p class="tenue chico">Cargando…</p></section>
-      <div style="margin-bottom:.7rem"><button class="boton primario" id="pc-nueva">${ic('mas')} Nueva plantilla</button></div>
+      ${admSoloVer ? '<b style="display:block;margin-bottom:.5rem">Plantillas de correo</b>' : `<div style="margin-bottom:.7rem"><button class="boton primario" id="pc-nueva">${ic('mas')} Nueva plantilla</button></div>`}
       ${lista.length ? lista.map((p, i) => `<details class="tarjeta" style="padding:.6rem .9rem;margin-bottom:.5rem">
-        <summary style="cursor:pointer"><b>${h(p.nombre)}</b>${botonPapelera(p.nombre).replace('pl-borra"', `pl-borra" data-pc-quitar="${i}"`)}</summary>
+        <summary style="cursor:pointer"><b>${h(p.nombre)}</b>${admSoloVer ? '' : botonPapelera(p.nombre).replace('pl-borra"', `pl-borra" data-pc-quitar="${i}"`)}</summary>
         <p class="chico" style="margin:.6rem 0 .2rem"><b>Asunto:</b> ${h(p.asunto)}</p>
-        <p class="chico tenue" style="margin:0 0 .6rem;white-space:pre-wrap">${h(p.texto)}</p>
-        <button class="boton chico" data-pc-editar="${i}">Editar</button></details>`).join('') : `<section class="tarjeta"><div class="vacio">${ic('correo')}<div>Todavía no hay plantillas.</div></div></section>`}`;
+        <p class="chico tenue" style="margin:0 0 .6rem;white-space:pre-wrap">${h(admSoloVer ? ponPrecios(p.texto) : p.texto)}</p>
+        ${admSoloVer ? '' : `<button class="boton chico" data-pc-editar="${i}">Editar</button>`}</details>`).join('') : `<section class="tarjeta"><div class="vacio">${ic('correo')}<div>Todavía no hay plantillas.</div></div></section>`}`;
     const guarda = async (nombre, asunto, texto) => (await Datos.operacion('opCorreoPlantilla', nombre, asunto, texto)).plantillas;
     const edita = (previa) => abrirDialogo(`
       <form class="dialogo-forma" method="dialog">
@@ -2855,11 +2870,11 @@ async function admCorreos(cuerpo) {
     pintaColaCorreos($('#pc-cola', cuerpo));
     // La firma guardada ya viene limpia del servidor.
     $('#pc-firma', cuerpo).innerHTML = firma;
-    $('#pc-firma-ok', cuerpo).addEventListener('click', async (e) => {
+    $('#pc-firma-ok', cuerpo)?.addEventListener('click', async (e) => {
       const b = e.currentTarget; b.disabled = true;
       try { firma = (await Datos.operacion('opCorreoFirma', $('#pc-firma', cuerpo).innerHTML)).firma; $('#pc-firma', cuerpo).innerHTML = firma; toast('Firma guardada'); } catch (err) { errorOp(err); } finally { b.disabled = false; }
     });
-    $('#pc-nueva', cuerpo).addEventListener('click', () => edita(null));
+    $('#pc-nueva', cuerpo)?.addEventListener('click', () => edita(null));
     $$('[data-pc-editar]', cuerpo).forEach((b) => b.addEventListener('click', () => edita(lista[b.dataset.pcEditar])));
     $$('[data-pc-quitar]', cuerpo).forEach((b) => b.addEventListener('click', async (e) => {
       e.preventDefault(); e.stopPropagation();
@@ -2868,6 +2883,7 @@ async function admCorreos(cuerpo) {
       try { pinta(await guarda(p.nombre, '', '')); toast('Plantilla borrada'); } catch (err) { errorOp(err); }
     }));
   };
+  await cargaPrecios();
   const r = await Datos.operacion('opCorreoDatos', ''); firma = r.firma || '';
   pinta(r.plantillas || []);
 }
