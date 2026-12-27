@@ -1067,7 +1067,7 @@ const pesos = (n) => { const x = Number(n || 0); return '$' + x.toLocaleString('
 async function vistaAdministracion(sub, ajustes) {
   titulo(['Administración']);
   if (!esAdmin(ajustes.rol) && sub === 'correos' && puedeCorreo(ajustes.rol)) { // el resto del equipo solo ve la cola de envío
-    main().innerHTML = `<div class="pagina-cab"><div><h1>Correos programados</h1><p>Lo que va a salir y cuándo. Puedes editarlo o quitarlo.</p></div></div><section class="tarjeta" style="padding:.8rem 1rem" id="pc-cola"><p class="tenue chico">Cargando…</p></section>`;
+    main().innerHTML = `<div class="pagina-cab"><div><h1>Correos programados</h1><p>Lo que va a salir y cuándo. Puedes editarlo o quitarlo.</p></div></div><section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem" id="pc-faltan"><b>Citas sin correo en cola</b><p class="tenue chico">Cargando…</p></section><section class="tarjeta" style="padding:.8rem 1rem" id="pc-cola"><p class="tenue chico">Cargando…</p></section>`;
     pintaColaCorreos($('#pc-cola')); return;
   }
   if (!esAdmin(ajustes.rol)) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${ic('candado')}<div>Esta sección es solo para Roxana e Iván.</div></div></section>`; return; }
@@ -2770,9 +2770,28 @@ async function abrirCorreo(nombreCompleto, casoId, previo) {
 document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-correo]'); if (b && !(b.dataset.caso && casoSinGuardar_())) abrirCorreo(b.dataset.correo, b.dataset.caso); });
 
 /** Cola de recordatorios aprobados: qué va a salir y cuándo, con editar y quitar. */
+/** Casos abiertos con una cita de hoy en adelante a los que no se les ha mandado recordatorio y no lo tienen en cola.
+ *  Manda la cola real: lo que está en ella pero ya no va a salir (o falló) sigue contando como faltante. */
+function citasSinCorreo_(casos, cola) {
+  return casos.flatMap((c) => recordatoriosCita(c, true).map((r) => {
+    if (Object.keys((c.datos || {}).recordCorreo || {}).some((m) => m.startsWith(r.tipo + '|' + r.fecha + '|'))) return null;
+    const suyos = cola.filter((x) => x.casoId === c.id && x.tipo === r.tipo && x.estado !== 'enviado');
+    if (suyos.some((x) => x.fechaCita === r.fecha && (x.estado === 'enviando' || (x.estado === 'pendiente' && !x.aviso)))) return null;
+    return { c, r, nota: suyos.length ? 'Lo que había en cola no va a salir' : '' };
+  })).filter(Boolean).sort((a, b) => a.r.fecha.localeCompare(b.r.fecha) || a.r.hora.localeCompare(b.r.hora));
+}
+async function pintaCitasSinCorreo_(caja, cola) {
+  const l = citasSinCorreo_(await Datos.listar('casos'), cola);
+  const fila = ({ c, r, nota }) => `<div style="border-top:1px solid var(--linea, #8883);padding:.55rem 0;display:flex;gap:.6rem;justify-content:space-between;align-items:center;flex-wrap:wrap">
+    <div style="min-width:0"><a href="#caso/${h(c.id)}"><b>${h(c.cliente)}</b></a> <span class="tenue chico">${h(c.tramite)}</span><br><span class="chico">${h(r.nombre)}: ${h(diaCorto_(r.fecha))}, ${h(cuandoCita_(r))}</span>${nota ? `<br><span class="chico tenue">⚠️ ${h(nota)}</span>` : ''}</div>
+    <button type="button" class="boton chico primario" data-recordar="${h(c.id)}" data-marca="${h(r.marca)}">${r.dias > 3 ? 'Ver y aprobar' : 'Revisar y enviar'}</button></div>`;
+  caja.innerHTML = `<b>Citas sin correo en cola${l.length ? ' (' + l.length + ')' : ''}</b>${l.length ? l.map(fila).join('') : '<p class="tenue chico">A todas las citas próximas ya se les programó o mandó su correo.</p>'}`;
+}
 async function pintaColaCorreos(caja) {
+  const faltan = $('#pc-faltan');
   let cola;
-  try { cola = (await Datos.operacion('opCorreoCola')).cola; } catch (e) { caja.innerHTML = `<b>Cola de envío</b><p class="tenue chico">${h(e.message || 'No se pudo cargar.')}</p>`; return; }
+  try { cola = (await Datos.operacion('opCorreoCola')).cola; } catch (e) { caja.innerHTML = `<b>Cola de envío</b><p class="tenue chico">${h(e.message || 'No se pudo cargar.')}</p>`; if (faltan) faltan.innerHTML = '<b>Citas sin correo en cola</b><p class="tenue chico">No se pudo cargar.</p>'; return; }
+  if (faltan) pintaCitasSinCorreo_(faltan, cola).catch(errorOp);
   const abiertos = cola.filter((x) => x.estado !== 'enviado'), enviados = cola.filter((x) => x.estado === 'enviado');
   const estado = (x) => x.estado === 'pendiente' ? (x.aviso ? '⚠️ No va a salir: ' + x.aviso : 'Sale el ' + diaCorto_(x.enviaEl)) : x.estado === 'enviando' ? 'Enviando…' : '⚠️ No salió: ' + (x.nota || '');
   const fila = (x, i) => `<div style="border-top:1px solid var(--linea, #8883);padding:.55rem 0;display:flex;gap:.6rem;justify-content:space-between;align-items:center;flex-wrap:wrap">
@@ -2794,6 +2813,7 @@ async function admCorreos(cuerpo) {
     const lista = guardadas.concat(PLANTILLAS_CITA_.filter((d) => !guardadas.some((p) => p.nombre === d.nombre)));
     cuerpo.innerHTML = `
       <p class="tenue chico" style="margin:0 0 .7rem">Plantillas de correo. Escribe {nombre} donde vaya el primer nombre del cliente. Con «Insertar precio…» el monto sale siempre de Precios.</p>
+      <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem" id="pc-faltan"><b>Citas sin correo en cola</b><p class="tenue chico">Cargando…</p></section>
       <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem"><b>Firma de todos los correos</b>
         <p class="tenue chico" style="margin:.3rem 0">Cópiala de Proton (abre un correo nuevo, selecciona la firma y copia) y pégala en el recuadro.</p>
         <div id="pc-firma" class="correo-firma" contenteditable="true"></div>
