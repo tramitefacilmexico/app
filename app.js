@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-153';
+const VERSION_APP = 'tfms-app-154';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -747,7 +747,7 @@ async function vistaPersona(id, ajustes) {
   $('#caso-nuevo-p')?.addEventListener('click', () => nuevoCaso({ cliente: p.nombre, whatsapp: p.whatsapp }));
   $('#borrar')?.addEventListener('click', async () => {
     if (cots.length) { toast('Tiene cotizaciones: márcalo como Perdido en lugar de borrarlo.', 'error'); return; }
-    if (!(await confirmar({ titulo: `¿Borrar a ${p.nombre}?`, texto: 'Se quita del prototipo. Son datos ficticios.', boton: 'Borrar', peligro: true }))) return;
+    if (!(await confirmar({ titulo: `¿Borrar a ${p.nombre}?`, texto: 'Se borra de la app. No se puede deshacer.', boton: 'Borrar', peligro: true }))) return;
     await Datos.borrar('personas', p.id, `Borró prospecto ${p.nombre}`); toast('Prospecto borrado'); location.hash = '#prospectos';
   });
   $('#f-nota').addEventListener('submit', async (e) => {
