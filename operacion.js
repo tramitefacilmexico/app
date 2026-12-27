@@ -2328,7 +2328,15 @@ async function pintaArchivos(c, nombre, recarga) {
   };
   const acciones = visorDatos.admin ? (d) => accionesDeCliente(nombre, d, recarga) : null;
   c._menu = visorDatos.admin ? () => porta.pegar({ persona: nombre }, recarga) : null;
-  const pinta = (docs) => window.VisorArchivos.pinta(visor, nombre, docs, null, { faltan: faltantes(docs), noAplica, cambia, recarga, acciones, tipos: visorDatos.tipos, tramites: visorDatos.tramites });
+  const historial = demo ? null : async (d) => {
+    let lista;
+    try { lista = (await Datos.operacion('opArchivoHistorial', d.id)).lista || []; } catch (e) { errorOp(e); return; }
+    await abrirDialogo(`
+      <div class="dialogo-cab"><h2>Historial</h2><p>${h(d.n)}</p></div>
+      <div class="dialogo-cuerpo" style="padding:0 1.2rem;max-height:55vh;overflow:auto">${lista.map((x) => `<p class="chico" style="margin:0 0 .6rem"><b>${h(x.f)}</b>${x.q ? ' · ' + h(x.q) : ''}<br>${h(x.t)}</p>`).join('') || '<p class="tenue chico">Sin movimientos.</p>'}</div>
+      <div class="dialogo-pie"><button class="boton primario" data-cerrar>Cerrar</button></div>`, () => {});
+  };
+  const pinta = (docs) => window.VisorArchivos.pinta(visor, nombre, docs, null, { historial, faltan: faltantes(docs), noAplica, cambia, recarga, acciones, tipos: visorDatos.tipos, tramites: visorDatos.tramites });
   pinta(ligados);
   accionesArchivos(acc, c, visor, nombre, ligados, recarga);
 }
@@ -2620,6 +2628,9 @@ async function vistaArchivos(token) {
     const orden = lista.slice().sort((a, b) => a.clave.localeCompare(b.clave, 'es'));
     return `<div class="av-cuadricula">${orden.slice(0, 300).map(persona).join('')}</div>${orden.length > 300 ? `<p class="tenue chico">Se muestran 300 de ${orden.length}; busca por nombre.</p>` : ''}`;
   };
+  if ((indice.nuevos || []).length) {
+    $('#ar-lista').insertAdjacentHTML('beforebegin', `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem"><b>Archivos nuevos sin revisar</b><p class="chico" style="margin:.4rem 0 0">${indice.nuevos.slice(0, 30).map((x) => `<a href="#archivos/n:${encodeURIComponent(x.persona)}">${h(x.persona)}</a> (${x.n})`).join(' · ')}</p></section>`);
+  }
   const pinta = () => {
     const q = normal(uiAr.q).trim();
     let html;

@@ -982,6 +982,8 @@ a.av-persona { text-decoration: none; }
 .av-bt { flex: none; display: inline-flex; padding: .35rem; border: 1px solid var(--linea); background: var(--superficie); color: var(--texto-2); border-radius: 8px; cursor: pointer; }
 .av-bt:hover { background: var(--hover); color: var(--texto); }
 .av-bt:disabled { opacity: .5; }
+.av-archivo.av-sel, .av-carpeta.av-sel { outline: 2px solid var(--primario, #3b82f6); outline-offset: -2px; }
+.av-etq.av-nuevo { color: #fff; background: #2563eb; border-color: #2563eb; }
 .av-etqs, .av-filtros { display: flex; flex-wrap: wrap; gap: .3rem; }
 .av-etqs { margin-top: .25rem; }
 .av-etq { font-size: .72rem; font-weight: 600; padding: .05rem .45rem; border-radius: 6px; border: 1px solid var(--linea-2); color: var(--texto-2); }

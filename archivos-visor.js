@@ -65,10 +65,13 @@
     // Mover y eliminar: se cuelgan de la fila al pedir su menú (clic derecho o ⋯). El contenedor oye antes que el documento.
     if (!c._menuPuesto) {
       c._menuPuesto = true;
-      c.addEventListener('contextmenu', (e) => {
-        const f = e.target.closest('.av-archivo[data-i]'), d = f && c._docs[+f.dataset.i];
-        if (f) f._menu = c._casos && c._casos.acciones && d && d.id ? () => c._casos.acciones(d) : null;
-      });
+      c._prepara = (el) => {
+        const f = el.closest('.av-archivo[data-i]'), d = f && c._docs[+f.dataset.i];
+        if (!f) return;
+        const propias = c._casos && c._casos.acciones && d && d.id ? c._casos.acciones : null;
+        f._menu = d && d.id && c._casos && c._casos.cambia ? () => [...c._falta(d), ...(propias ? ['-', ...propias(d)] : [])] : null;
+      };
+      c.addEventListener('contextmenu', (e) => c._prepara(e.target));
       c.addEventListener('click', (e) => {
         const b = e.target.closest('.av-mas'); if (!b) return;
         const r = b.getBoundingClientRect();
@@ -109,7 +112,7 @@
       const u = segura(d.url), aviso = d.enCamino ? 'Subiendo…' : d.porFecha ? 'acomodado por fecha' : '';
       const nombreHtml = u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.n)}</a>` : `<span>${esc(d.n)}</span>`;
       const i = docs.indexOf(d), edita = puede && d.id;
-      const etiquetas = (d.etiquetas || []).map((t) => `<span class="av-etq">${esc(t)}</span>`).join('');
+      const etiquetas = (d.nuevo ? '<span class="av-etq av-nuevo">Nuevo</span>' : '') + (d.etiquetas || []).map((t) => `<span class="av-etq">${esc(t)}</span>`).join('');
       const botones = edita ? `${d.estado === 'Aprobado' ? '' : `<button class="av-bt" data-ok="${i}" title="Marcar como revisado" aria-label="Marcar como revisado">${IC.palomita}</button>`}<button class="av-bt" data-editar="${i}" title="Editar: nombre, tipo, revisión y etiquetas" aria-label="Editar archivo">${IC.lapiz}</button>` : '';
       const mini = `<span class="av-mini" data-de="doc" data-id="${esc(d.id || '')}" data-n="${esc(d.n)}" data-tam="${esc(d.tam || 0)}" data-mini="${esc(segura(d.mini))}" data-url="${d.copia ? esc(u) : ''}">${IC.archivo}</span>`;
       return `<div class="av-archivo" data-i="${i}">${mini}<span class="av-nom">${nombreHtml}<small>${esc([d.tipo, d.pais, d.f, tam(d.tam), aviso].filter(Boolean).join(' · '))}</small>${d.estado === 'Rechazado' && d.motivo ? `<small class="av-aviso">${esc(d.motivo)}</small>` : ''}${etiquetas ? `<span class="av-etqs">${etiquetas}</span>` : ''}</span><span class="av-estado av-${esc(d.estado)}" title="${esc(d.revisado || '')}">${esc(CHIP[d.estado] || d.estado)}</span>${botones}${casos && casos.acciones && d.id ? '<button type="button" class="av-bt av-mas" title="Mover o eliminar" aria-label="Más acciones">⋯</button>' : ''}</div>`;
@@ -141,6 +144,18 @@
       if (!S.f && !marcas.some((m) => m !== CHIP.Pendiente)) return '';
       return `<div class="av-filtros">${marcas.sort((a, b) => a.localeCompare(b, 'es')).map((m) => `<button class="av-filtro${S.f === m ? ' activo' : ''}" data-f="${esc(m)}">${esc(m)} <small>${docs.filter((d) => marca(d).includes(m)).length}</small></button>`).join('')}</div>`;
     }
+    // «Falta algo» y el historial: salen en el clic derecho de cada archivo.
+    c._falta = (d) => {
+      const marcado = d.estado === 'Rechazado';
+      return [
+        [marcado ? 'Cambiar lo que falta…' : 'Marcar que falta algo…', async () => {
+          const v = await pedirValor({ titulo: 'Falta algo', texto: d.n, etiqueta: '¿Qué falta o qué hay que pedir?', valor: marcado ? String(d.motivo || '').replace(/^Falta: /, '') : '' });
+          if (v) guarda(d, { estado: 'Rechazado', motivo: 'Falta: ' + v });
+        }],
+        marcado && ['Ya está completo', () => guarda(d, { estado: 'Pendiente' })],
+        casos.historial && ['Ver historial', () => casos.historial(d)],
+      ].filter(Boolean);
+    };
     async function guarda(d, cambios, boton) {
       if (boton) boton.disabled = true;
       try {
@@ -254,6 +269,35 @@
     if (opciones && abre(e.clientX, e.clientY, opciones)) e.preventDefault();
   });
   document.addEventListener('pointerdown', (e) => { if (menu && !menu.contains(e.target)) cierra(); }, true);
+  // Selección (un clic o clic derecho) y atajos como en Windows: Ctrl+C, Ctrl+X y Ctrl+V.
+  let elegido = null;
+  const elige = (el) => {
+    if (elegido) elegido.classList.remove('av-sel');
+    elegido = el; if (el) el.classList.add('av-sel');
+  };
+  ['click', 'contextmenu'].forEach((n) => document.addEventListener(n, (e) => {
+    if (!e.target.closest || e.target.closest('.menu-ctx, dialog')) return;
+    elige(e.target.closest('.av-archivo, a.av-carpeta, button.av-carpeta'));
+  }, true));
+  document.addEventListener('keydown', (e) => {
+    const k = String(e.key || '').toLowerCase();
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || !['c', 'x', 'v'].includes(k)) return;
+    if (e.target.closest && e.target.closest('input, textarea, select, dialog, [contenteditable]')) return;
+    if (String(window.getSelection() || '')) return;   // hay texto seleccionado: copia normal
+    let opciones = [];
+    if (k === 'v') {
+      const zona = document.querySelector('main #ng-lista, main #ar-lista, main #ar-persona');
+      opciones = zona && zona._menu ? zona._menu() : [];
+    } else if (elegido && elegido.isConnected) {
+      // El menú de la fila se arma al pedirlo.
+      const caja = elegido.closest('#av-visor');
+      if (caja && caja._prepara) caja._prepara(elegido);
+      opciones = elegido._menu ? elegido._menu() : [];
+    }
+    const texto = { c: 'Copiar', x: 'Cortar', v: 'Pegar' }[k];
+    const o = opciones.find((x) => x && x !== '-' && (x[0] === texto || (k === 'v' && x[0].startsWith('Pegar'))));
+    if (o) { e.preventDefault(); o[1](); }
+  });
   document.addEventListener('keydown', (e) => {
     if (!menu) return;
     if (e.key === 'Escape' || e.key === 'Tab') { cierra(); return; }
