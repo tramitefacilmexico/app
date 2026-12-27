@@ -214,9 +214,23 @@ function pildoraLimite(c) {
 // ---------- Etapa 3: formulario y documentos (se conectan los formularios actuales de Operación) ----------
 const ESTADOS_DOC = ['Falta', 'Recibido', 'No aplica'];
 const urlSegura = (u) => (/^https:\/\/[^\s"'<>]+$/i.test(String(u || '').trim()) ? String(u).trim() : '');
+/** Lo que piden las plantillas «Requisitos …» de Roxana y el formulario no exige siempre. Solo cambia lo que la app marca como faltante; el formulario del cliente es el mismo. */
+const REQUISITOS_SIEMPRE = {
+  'eTA Canada': ['Visa de Estados Unidos (ambos lados)'],
+  'Global Entry': ['Licencia de conducir vigente'],
+  SENTRI: ['Licencia de conducir vigente'],
+  China: ['INE'],
+  Tailandia: ['Reservas de hotel'],
+  Pasaporte: ['Acta de nacimiento', 'CURP', 'Identificación oficial'],
+};
 function documentosDelCaso(c) {
   const f = typeof FORMULARIO_DE_TRAMITE !== 'undefined' ? FORMULARIO_DE_TRAMITE[c.tramiteId] : null;
-  return f ? (DOCUMENTOS_POR_FORMULARIO[f] || []) : [];
+  if (!f) return [];
+  const siempre = REQUISITOS_SIEMPRE[f] || [];
+  const docs = (DOCUMENTOS_POR_FORMULARIO[f] || []).map((d) => (siempre.includes(d.doc) ? { ...d, obligatorio: true, depende: false } : d));
+  // Lo que el formulario no pide va al final, para no mover las posiciones de los demás.
+  siempre.filter((n) => !docs.some((d) => d.doc === n)).forEach((n) => docs.push({ doc: n, obligatorio: true, depende: false, nota: '' }));
+  return docs;
 }
 function avanceDocumentos(c) {
   const docs = documentosDelCaso(c); const est = (c.datos && c.datos.docs) || {};

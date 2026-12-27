@@ -2320,7 +2320,9 @@ async function pintaArchivos(c, nombre, recarga) {
       documentosDelCaso(k).forEach((d) => {
         const marcado = est[d.doc], tipo = tipoDeDoc(d.doc);
         if (marcado === 'Recibido' || marcado === 'No aplica') return;
-        if (marcado !== 'Falta' && (!d.obligatorio || d.depende || hay.has(tipo))) return;
+        // La CURP no tiene tipo propio (se reconoce por el nombre del archivo) y como identificación también sirve otra.
+        const ya = hay.has(tipo) || (d.doc === 'CURP' && docs.some((x) => /curp/i.test(`${x.n} ${x.orig || ''}`))) || (d.doc === 'Identificación oficial' && hay.has('Otra identificación'));
+        if (marcado !== 'Falta' && (!d.obligatorio || d.depende || ya)) return;
         faltan.push({ id: k.id, tramite: k.tramite, doc: d.doc, tipo });
       });
     });
@@ -2408,7 +2410,7 @@ async function accionesArchivos(el, zona, visor, nombre, docs, recarga) {
 /** Tipo de archivo (tabla tipos_documento) que cubre un documento pedido por el formulario; '' si no hay equivalente. */
 function tipoDeDoc(doc) {
   const t = [[/^pasaporte( vigente del menor)?$/i, 'Pasaporte'], [/^visa anterior/i, 'Visa anterior'], [/^visa de (usa|estados unidos)/i, 'Visa USA'], [/^foto/i, 'Foto'], [/^ine/i, 'INE'],
-    [/^estados? de cuenta/i, 'Estado de cuenta'], [/^comprobantes de ingresos/i, 'Comprobantes de ingresos'], [/^boletos de avi/i, 'Vuelos'], [/^reservas? de hotel/i, 'Hotel'], [/^acta de nacimiento/i, 'Acta de nacimiento'], [/^acta de matrimonio/i, 'Acta de matrimonio']].find(([re]) => re.test(doc));
+    [/^estados? de cuenta/i, 'Estado de cuenta'], [/^comprobantes de ingresos/i, 'Comprobantes de ingresos'], [/^boletos de avi/i, 'Vuelos'], [/^reservas? de hotel/i, 'Hotel'], [/^acta de nacimiento/i, 'Acta de nacimiento'], [/^acta de matrimonio/i, 'Acta de matrimonio'], [/^licencia de conducir/i, 'Licencia de conducir'], [/^identificaci[oó]n oficial$/i, 'INE']].find(([re]) => re.test(doc));
   return t ? t[1] : '';
 }
 
