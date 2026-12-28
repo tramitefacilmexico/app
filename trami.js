@@ -7,7 +7,7 @@
   const MIN = 60000;
   const INACTIVO_MS = 15 * MIN, SIN_GUARDAR_MS = 3 * MIN, REPETIR_VERSION_MS = 30 * MIN, DIAS_PENDIENTE = 3;
   // Qué cambió en esta versión (una frase para el equipo). Si no coincide con VERSION_APP, solo dice que ya quedó al día.
-  const NOVEDAD = { version: 'tfms-app-170', texto: 'Nuevo: soy Trami y voy a salir a avisarte cosas. Si te estorbo, toca «No molestar hoy».' };
+  const NOVEDAD = { version: 'tfms-app-171', texto: 'Nuevo: cada fecha especial tiene su tema. Si te estorbo, toca «No molestar hoy».' };
 
   const leer = (k, def) => { try { const v = localStorage.getItem('tfm-trami-' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } };
   const guardar = (k, v) => { try { localStorage.setItem('tfm-trami-' + k, JSON.stringify(v)); } catch (e) { /* sin espacio */ } };
@@ -28,13 +28,23 @@
   .trami-globo p { margin: 0; color: #4b5a72; font-size: .95rem; line-height: 1.4; }
   .trami-globo ul { margin: 0; padding: 0; list-style: none; }
   .trami-globo li { display: flex; gap: .6rem; border-top: 1px solid #e3e8f0; padding: .25rem 0; font-size: .95rem; }
+  .tf-forma { padding: 1.1rem 1.3rem; margin-bottom: 1rem; max-width: 40rem; }
+  .tf-fila { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
+  .tf-fila input, .tf-fila select { padding: .5rem .6rem; border: 1px solid var(--linea-2); border-radius: var(--radio-ch); background: var(--superficie); color: var(--texto); font: inherit; }
+  .tf-fila input { flex: 1; min-width: 9rem; width: auto; }
+  .tf-fila select { width: auto; min-width: 7rem; }
+  .tf-temas { display: flex; flex-wrap: wrap; gap: .5rem; }
   .trami-botones { display: flex; flex-wrap: wrap; gap: .5rem; }
   .trami-botones button { min-height: 40px; padding: 0 .9rem; border-radius: 10px; font: 600 .95rem var(--fuente, sans-serif); cursor: pointer; border: 1px solid #bfcbd8; background: #fff; color: #1F3555; }
   .trami-botones button.si { border-color: #1F3555; background: #1F3555; color: #fff; }
   .trami-callar { align-self: flex-start; border: 0; background: none; padding: 0; color: #5f6c80; font-size: .78rem; text-decoration: underline; cursor: pointer; }
-  .trami-gorro { position: absolute; pointer-events: none; }
+  .trami-robot svg.trami-gorro { position: absolute; pointer-events: none; height: auto; fill: none; stroke: none; max-width: none; }
   .trami-confeti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 9997; }
   .trami-confeti i { position: absolute; top: -20px; animation: trami-cae linear both; }
+  .trami-confeti i.globo { top: auto; bottom: -90px; width: 34px; height: 42px; border-radius: 50%; opacity: .92; animation-name: trami-sube; }
+  .trami-confeti i.globo::after { content: ''; position: absolute; left: 50%; top: 100%; width: 1px; height: 34px; background: #8391a8; }
+  .trami-confeti .fuego { position: absolute; width: 0; height: 0; opacity: 0; animation: trami-fuego 1.6s ease-out 2 both; }
+  .trami-confeti .fuego b { position: absolute; left: -2px; top: -80px; width: 4px; height: 26px; border-radius: 2px; background: currentColor; transform-origin: 2px 80px; }
   @media (max-width: 820px) { .trami { right: .6rem; bottom: 4.8rem; flex-direction: column; align-items: flex-end; gap: .3rem; } .trami-robot { width: 104px; order: 2; } .trami-globo { margin-bottom: 0; width: min(270px, calc(100vw - 2rem)); } }
   @keyframes trami-vuela { 0% { transform: translate(-70vw,-45vh) rotate(-18deg) scale(.55); } 30% { transform: translate(-46vw,-8vh) rotate(12deg) scale(.8); } 55% { transform: translate(-27vw,-34vh) rotate(-10deg) scale(1.05); } 80% { transform: translate(-7vw,1vh) rotate(8deg); } 100% { transform: none; } }
   @keyframes trami-flota { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-12px) rotate(2deg); } }
@@ -42,14 +52,30 @@
   @keyframes trami-globo { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
   @keyframes trami-zz { 0% { opacity: 0; transform: none; } 40% { opacity: 1; } 100% { opacity: 0; transform: translate(20px,-40px); } }
   @keyframes trami-cae { to { transform: translateY(110vh) rotate(720deg); } }
+  @keyframes trami-sube { to { transform: translate(20px,-125vh); } }
+  @keyframes trami-fuego { 0% { opacity: 0; transform: scale(.1); } 15% { opacity: 1; } 100% { opacity: 0; transform: scale(1.2); } }
   @media (prefers-reduced-motion: reduce) { .trami, .trami * { animation: none !important; } .trami-confeti { display: none; } }
   @media print { .trami, .trami-confeti { display: none; } }`;
   document.head.appendChild(css);
 
+  // Cada fecha tiene su tema: lo que Trami se pone y lo que se mueve por la pantalla.
+  const svg = (vista, estilo, cuerpo) => `<svg class="trami-gorro" aria-hidden="true" viewBox="${vista}" style="${estilo}">${cuerpo}</svg>`;
   const GORROS = {
-    navidad: '<svg class="trami-gorro" aria-hidden="true" viewBox="0 0 100 70" style="left:30%;top:-4%;width:50%"><path d="M12 56C20 18 50 2 72 12c14 6 20 22 20 34L78 40c-2-6-4-8-6-8l6 24z" fill="#c2362b"/><rect x="6" y="52" width="80" height="15" rx="7.5" fill="#fff" stroke="#1F3555" stroke-width="3"/><circle cx="91" cy="50" r="9" fill="#fff" stroke="#1F3555" stroke-width="3"/></svg>',
-    fiesta: '<svg class="trami-gorro" aria-hidden="true" viewBox="0 0 60 80" style="left:39%;top:-13%;width:30%"><path d="M30 8 55 74Q30 82 5 74z" fill="#2F5D8A" stroke="#1F3555" stroke-width="3" stroke-linejoin="round"/><path d="M22 30l18 6M15 49l32 9" stroke="#7EC64E" stroke-width="7" fill="none"/><circle cx="30" cy="8" r="7" fill="#f0b429" stroke="#1F3555" stroke-width="3"/></svg>'
+    navidad: svg('0 0 100 70', 'left:30%;top:-4%;width:50%', '<path d="M12 56C20 18 50 2 72 12c14 6 20 22 20 34L78 40c-2-6-4-8-6-8l6 24z" fill="#c2362b"/><rect x="6" y="52" width="80" height="15" rx="7.5" fill="#fff" stroke="#1F3555" stroke-width="3"/><circle cx="91" cy="50" r="9" fill="#fff" stroke="#1F3555" stroke-width="3"/>'),
+    nuevo: svg('0 0 80 70', 'left:32%;top:-9%;width:43%', '<rect x="18" y="6" width="44" height="48" rx="5" fill="#172338" stroke="#f0b429" stroke-width="3"/><rect x="18" y="36" width="44" height="10" fill="#f0b429"/><rect x="4" y="52" width="72" height="11" rx="5.5" fill="#172338" stroke="#f0b429" stroke-width="3"/>'),
+    cumple: svg('0 0 60 80', 'left:39%;top:-13%;width:30%', '<path d="M30 8 55 74Q30 82 5 74z" fill="#2F5D8A" stroke="#1F3555" stroke-width="3" stroke-linejoin="round"/><path d="M22 30l18 6M15 49l32 9" stroke="#7EC64E" stroke-width="7" fill="none"/><circle cx="30" cy="8" r="7" fill="#f0b429" stroke="#1F3555" stroke-width="3"/>')
+      + svg('0 0 70 60', 'left:-6%;bottom:12%;width:40%', '<rect x="33" y="6" width="5" height="16" fill="#2F5D8A"/><path d="M35.500 0q6 6 0 9q-6-3 0-9z" fill="#f0b429"/><rect x="8" y="22" width="55" height="30" rx="7" fill="#f2a7b8" stroke="#1F3555" stroke-width="3"/><path d="M9 32q7 9 14 0t14 0t14 0t11 0" stroke="#fff" stroke-width="5" fill="none"/><rect x="2" y="51" width="66" height="7" rx="3.500" fill="#1F3555"/>'),
+    aniversario: svg('0 0 80 50', 'left:32%;top:-4%;width:43%', '<path d="M8 44 4 10l20 16L40 4l16 22 20-16-4 34z" fill="#f0b429" stroke="#1F3555" stroke-width="3" stroke-linejoin="round"/><circle cx="40" cy="33" r="5" fill="#c2362b"/><circle cx="21" cy="34" r="3.500" fill="#2F5D8A"/><circle cx="59" cy="34" r="3.500" fill="#2F5D8A"/>')
   };
+  const COLORES = ['#7EC64E', '#2F5D8A', '#f0b429', '#c2362b', '#5b4bb7'];
+  const EFECTOS = {
+    confeti: (i) => `<i style="left:${(i * 37) % 100}%;width:${7 + (i % 4) * 2}px;height:${10 + (i % 3) * 4}px;background:${COLORES[i % 5]};animation-duration:${2.4 + (i % 7) * 0.35}s;animation-delay:${(i % 13) * 0.17}s"></i>`,
+    dorado: (i) => `<i style="left:${(i * 37) % 100}%;width:${7 + (i % 4) * 2}px;height:${10 + (i % 3) * 4}px;background:${['#f0b429', '#ffd873', '#b8860b', '#1F3555'][i % 4]};animation-duration:${2.8 + (i % 7) * 0.35}s;animation-delay:${(i % 13) * 0.17}s"></i>`,
+    nieve: (i) => `<i style="left:${(i * 37) % 100}%;width:${6 + (i % 4) * 3}px;height:${6 + (i % 4) * 3}px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #9db8d6;animation-duration:${4.5 + (i % 6) * 0.5}s;animation-delay:${(i % 16) * 0.2}s"></i>`,
+    globos: (i) => (i < 18 ? `<i class="globo" style="left:${(i * 29) % 96}%;background:${COLORES[i % 5]};animation-duration:${4.5 + (i % 5) * 0.6}s;animation-delay:${(i % 9) * 0.25}s"></i>` : ''),
+    fuegos: (i) => (i < 8 ? `<span class="fuego" style="left:${10 + (i * 31) % 80}%;top:${8 + (i * 23) % 45}%;color:${COLORES[(i + 2) % 5]};animation-delay:${i * 0.55}s">${Array.from({ length: 12 }, (_, k) => `<b style="transform:rotate(${k * 30}deg)"></b>`).join('')}</span>` : '')
+  };
+  const TEMAS = { navidad: { gorro: 'navidad', efecto: 'nieve' }, nuevo: { gorro: 'nuevo', efecto: 'fuegos' }, cumple: { gorro: 'cumple', efecto: 'globos' }, aniversario: { gorro: 'aniversario', efecto: 'dorado' }, logro: { efecto: 'confeti' } };
 
   let caja = null, actual = null, relojes = [], cola = [];
   const luego = (ms, f) => relojes.push(setTimeout(f, ms));
@@ -59,17 +85,16 @@
     caja?.remove(); caja = null; actual = null;
     if (cola.length) setTimeout(() => { if (!actual && cola.length) { const a = cola.shift(); avisar(a); } }, 1500);
   }
-  function confeti() {
+  function efecto(nombre) {
     const c = document.createElement('div'); c.className = 'trami-confeti'; c.setAttribute('aria-hidden', 'true');
-    const color = ['#7EC64E', '#2F5D8A', '#f0b429', '#c2362b', '#5b4bb7'];
-    for (let i = 0; i < 80; i++) c.insertAdjacentHTML('beforeend', `<i style="left:${(i * 37) % 100}%;width:${7 + (i % 4) * 2}px;height:${10 + (i % 3) * 4}px;background:${color[i % 5]};animation-duration:${2.4 + (i % 7) * 0.35}s;animation-delay:${(i % 13) * 0.17}s"></i>`);
+    c.innerHTML = Array.from({ length: 80 }, (_, i) => EFECTOS[nombre](i)).join('');
     ($('#dialogo')?.open ? $('#dialogo') : document.body).appendChild(c);
-    setTimeout(() => c.remove(), 7500);
+    setTimeout(() => c.remove(), 9000);
   }
   const ocupado = () => !!$('#dialogo')?.open || !!(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
   const fuera = () => document.hidden || document.body.classList.contains('sin-sesion') || ($('#acceso') && !$('#acceso').hidden);
 
-  /** aviso: { tipo, titulo, texto, lista, si, no, alSi, alNo, gorro, confeti, sinCallar, urgente, ya } */
+  /** aviso: { tipo, titulo, texto, lista, si, no, alSi, alNo, tema, sinCallar, urgente, ya } */
   function avisar(a) {
     if (callado() && !a.urgente) return;
     if (fuera() || (ocupado() && !a.urgente)) { // nunca tapa lo que se está escribiendo: espera su turno
@@ -92,13 +117,13 @@
         ${a.si ? `<div class="trami-botones"><button type="button" class="si">${h(a.si)}</button>${a.no ? `<button type="button" class="no">${h(a.no)}</button>` : ''}</div>` : ''}
         ${a.sinCallar ? '' : '<button type="button" class="trami-callar">No molestar hoy</button>'}
       </div>
-      <button type="button" class="trami-robot" aria-label="Ocultar a Trami"${a.ya ? ' style="animation:none"' : ''}><img src="trami.png" alt="Trami, el robot">${GORROS[a.gorro] || ''}</button>`;
+      <button type="button" class="trami-robot" aria-label="Ocultar a Trami"${a.ya ? ' style="animation:none"' : ''}><img src="trami.png" alt="Trami, el robot">${GORROS[TEMAS[a.tema]?.gorro] || ''}</button>`;
     // Un diálogo abierto deja inerte todo lo demás: ahí Trami tiene que ir adentro para poder tocarlo.
     ($('#dialogo')?.open ? $('#dialogo') : document.body).appendChild(caja);
     const en = (sel, f) => caja.querySelector(sel)?.addEventListener('click', (e) => { e.stopPropagation(); quitar(); f?.(); });
     en('.si', a.alSi); en('.no', a.alNo); en('.trami-robot', a.alNo);
     en('.trami-callar', () => { guardar('callado', hoy()); cola = []; });
-    if (a.confeti) confeti();
+    if (TEMAS[a.tema]) efecto(TEMAS[a.tema].efecto);
     if (a.dura) luego(a.dura, quitar);
   }
   const despedida = (titulo) => avisar({ tipo: 'gracias', titulo, ya: true, sinCallar: true, urgente: true, dura: 2200 });
@@ -236,15 +261,65 @@
     }
   }
 
+  const FIESTAS = {
+    navidad: { tema: 'navidad', titulo: '¡Feliz Navidad!', texto: 'Que disfrutes mucho a los tuyos.' },
+    nuevo: { tema: 'nuevo', titulo: '¡Feliz año nuevo!', texto: 'Que vengan muchas visas aprobadas.' },
+    aniversario: { tema: 'aniversario', titulo: '¡Trámite Fácil México está de aniversario!', texto: 'Gracias por un año más de trámites fáciles.' }
+  };
+  const cumple = (nombre, propio) => ({ tema: 'cumple', titulo: propio ? `¡Feliz cumpleaños, ${nombre}!` : `¡Feliz cumple, ${nombre}!`, texto: propio ? 'Que lo pases increíble hoy.' : 'Hoy hay pastel. No olvides felicitar.' });
+  const parecido = (a, b) => { const x = normal(primerNombre(a)), y = normal(primerNombre(b)); return !!x && !!y && (x.startsWith(y) || y.startsWith(x)); };
   function fechas(ajustes) {
-    const dia = hoy().slice(5), f = ajustes.tramiFechas || {};
+    const dia = hoy().slice(5), f = ajustes.tramiFechas || {}, yo = quienSoy(ajustes);
     const fiestas = [];
-    if (dia === '12-24' || dia === '12-25') fiestas.push({ titulo: '¡Feliz Navidad!', texto: 'Que disfrutes mucho a los tuyos.', gorro: 'navidad' });
-    if (dia === '12-31' || dia === '01-01') fiestas.push({ titulo: '¡Feliz año nuevo!', texto: 'Que vengan muchas visas aprobadas.', gorro: 'fiesta' });
-    (f.cumples || []).filter((c) => c.fecha === dia).forEach((c) => fiestas.push({ titulo: `¡Feliz cumple, ${c.nombre}!`, texto: 'Hoy hay pastel. No olvides felicitar.', gorro: 'fiesta' }));
-    if (f.aniversario === dia) fiestas.push({ titulo: '¡Trámite Fácil México está de aniversario!', texto: 'Gracias por un año más de trámites fáciles.', gorro: 'fiesta' });
+    if (dia === '12-24' || dia === '12-25') fiestas.push(FIESTAS.navidad);
+    if (dia === '12-31' || dia === '01-01') fiestas.push(FIESTAS.nuevo);
+    (f.cumples || []).filter((c) => c.fecha === dia).forEach((c) => fiestas.push(cumple(c.nombre, parecido(c.nombre, yo))));
+    if (f.aniversario === dia) fiestas.push(FIESTAS.aniversario);
     fiestas.forEach((x, i) => avisar({ tipo: 'fecha' + i, ...x, si: '¡Gracias, Trami!' }));
   }
+
+  // ---------- Administración → Trami (solo Roxana e Iván): las fechas y una prueba de cada tema ----------
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const dos = (n) => String(n).padStart(2, '0');
+  const opciones = (lista, valor) => '<option value="">—</option>' + lista.map(([v, t]) => `<option value="${v}"${v === valor ? ' selected' : ''}>${t}</option>`).join('');
+  const selects = (fecha) => {
+    const [m, d] = String(fecha || '').split('-');
+    return `<select class="tf-d" aria-label="Día">${opciones(Array.from({ length: 31 }, (_, i) => [dos(i + 1), i + 1]), d)}</select>
+      <select class="tf-m" aria-label="Mes">${opciones(MESES.map((n, i) => [dos(i + 1), n]), m)}</select>`;
+  };
+  const filaCumple = (c) => `<div class="tf-fila"><input class="tf-n" aria-label="Nombre" maxlength="40" placeholder="Nombre" value="${h(c.nombre || '')}">${selects(c.fecha)}</div>`;
+  window.admTrami = async function admTrami(cuerpo) {
+    const ajustes = await Datos.ajustes(), f = ajustes.tramiFechas || {};
+    cuerpo.innerHTML = `
+      <form class="tarjeta tf-forma">
+        <h2>Fechas de Trami</h2>
+        <p class="tenue chico">Ese día Trami felicita a todo el equipo. Navidad y año nuevo salen solos.</p>
+        <h3>Cumpleaños</h3>
+        <div id="tf-lista">${(f.cumples || []).map(filaCumple).join('')}</div>
+        <p><button type="button" class="boton chico" id="tf-mas">${ic('mas')} Agregar persona</button></p>
+        <h3>Aniversario de Trámite Fácil México</h3>
+        <div class="tf-fila" id="tf-aniv">${selects(f.aniversario)}</div>
+        <p><button type="submit" class="boton primario">Guardar fechas</button></p>
+      </form>
+      <section class="tarjeta tf-forma"><h2>Ver cada tema</h2>
+        <p class="tf-temas">${[['navidad', 'Navidad'], ['nuevo', 'Año nuevo'], ['cumple', 'Cumpleaños'], ['aniversario', 'Aniversario'], ['logro', 'Celebración']].map(([k, t]) => `<button type="button" class="boton" data-tema-trami="${k}">${t}</button>`).join('')}</p>
+      </section>`;
+    const forma = $('form', cuerpo);
+    $('#tf-mas', cuerpo).addEventListener('click', () => $('#tf-lista', cuerpo).insertAdjacentHTML('beforeend', filaCumple({})));
+    const fechaDe = (fila) => { const d = $('.tf-d', fila).value, m = $('.tf-m', fila).value; return d && m ? `${m}-${d}` : ''; };
+    forma.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const cumples = $$('#tf-lista .tf-fila', cuerpo).map((x) => ({ nombre: $('.tf-n', x).value.trim(), fecha: fechaDe(x) })).filter((x) => x.nombre);
+      try { await Datos.guardarAjustes({ tramiFechas: { cumples, aniversario: fechaDe($('#tf-aniv', cuerpo)) } }); toast('Fechas guardadas'); }
+      catch (err) { toast(err.message || 'No se pudo guardar', 'error'); }
+    });
+    $$('[data-tema-trami]', cuerpo).forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.temaTrami;
+      const x = k === 'cumple' ? cumple(primerNombre(quienSoy(ajustes)), true) : k === 'logro' ? { tema: 'logro', titulo: '¡Pago confirmado!', texto: 'Así se celebra un pago o una visa aprobada.' } : FIESTAS[k];
+      cola = []; document.querySelectorAll('.trami-confeti').forEach((n) => n.remove());
+      avisar({ tipo: 'prueba-' + k, ...x, si: 'Cerrar', urgente: true, sinCallar: true });
+    }));
+  };
 
   // Celebraciones: se compara con lo que este dispositivo ya había visto; la primera vez solo se anota.
   let celebrando = false;
@@ -261,7 +336,7 @@
       guardar('logros', [...new Set([...(vistos || []), ...claves])]);
       if (!vistos) return;
       const antes = new Set(vistos), nuevos = claves.filter((k) => !antes.has(k));
-      if (nuevos.length && nuevos.length <= 3) nuevos.forEach((k) => avisar({ ...ahora[k], si: '¡Bien!', confeti: true })); // muchos de golpe = importación, no fiesta
+      if (nuevos.length && nuevos.length <= 3) nuevos.forEach((k) => avisar({ ...ahora[k], si: '¡Bien!', tema: 'logro' })); // muchos de golpe = importación, no fiesta
     } catch (e) { /* sin datos todavía */ } finally { celebrando = false; }
   }
 
