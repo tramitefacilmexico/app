@@ -114,7 +114,7 @@
       const i = docs.indexOf(d), edita = puede && d.id;
       const etiquetas = (d.nuevo ? '<span class="av-etq av-nuevo">Nuevo</span>' : '') + (d.etiquetas || []).map((t) => `<span class="av-etq">${esc(t)}</span>`).join('');
       const botones = edita ? `${d.estado === 'Aprobado' ? '' : `<button class="av-bt" data-ok="${i}" title="Marcar como revisado" aria-label="Marcar como revisado">${IC.palomita}</button>`}<button class="av-bt" data-editar="${i}" title="Editar: nombre, tipo, revisión y etiquetas" aria-label="Editar archivo">${IC.lapiz}</button>` : '';
-      const mini = `<span class="av-mini" data-de="doc" data-id="${esc(d.id || '')}" data-n="${esc(d.n)}" data-tam="${esc(d.tam || 0)}" data-mini="${esc(segura(d.mini))}" data-url="${d.copia ? esc(u) : ''}">${IC.archivo}</span>`;
+      const mini = `<span class="av-mini" data-giro="${Number(d.giro) || 0}" data-de="doc" data-id="${esc(d.id || '')}" data-n="${esc(d.n)}" data-tam="${esc(d.tam || 0)}" data-mini="${esc(segura(d.mini))}" data-url="${d.copia ? esc(u) : ''}">${IC.archivo}</span>`;
       return `<div class="av-archivo${S.sel && S.sel === d.id ? ' av-abierto' : ''}" data-i="${i}">${mini}<span class="av-nom">${nombreHtml}<small>${esc([d.tipo, d.pais, d.f, tam(d.tam), aviso].filter(Boolean).join(' · '))}</small>${d.estado === 'Rechazado' && d.motivo ? `<small class="av-aviso">${esc(d.motivo)}</small>` : ''}${etiquetas ? `<span class="av-etqs">${etiquetas}</span>` : ''}</span><span class="av-estado av-${esc(d.estado)}" title="${esc(d.revisado || '')}">${esc(CHIP[d.estado] || d.estado)}</span>${botones}${casos && casos.acciones && d.id ? '<button type="button" class="av-bt av-mas" title="Mover o eliminar" aria-label="Más acciones">⋯</button>' : ''}</div>`;
     };
     function cuerpo() {
@@ -180,6 +180,7 @@
         ${casos.historial ? '<button type="button" class="boton chico fantasma av-p-hist" data-p="historial">Ver historial</button>' : ''}
         ${borrar ? '<button type="button" class="boton peligro bloque" data-p="borrar">Borrar (va a la papelera)</button><p class="tenue chico">Queda en el historial quién lo hizo y se puede restaurar desde la papelera de Archivos.</p>' : ''}` : ''}`;
       previa(p, d, u);
+      if (ampliable(d, u)) { const h = p.querySelector('.av-p-doc'); h.title = 'Doble clic para ampliar'; h.classList.add('av-p-ampliable'); h.ondblclick = () => amplia(d, u); }
       p.scrollTop = arriba;
       p.onscroll = () => { c._panelArriba = p.scrollTop; };
       const campo = (n) => p.querySelector(`[data-c="${n}"]`);
@@ -190,7 +191,8 @@
       };
       const hace = {
         cerrar: () => { S.sel = null; pintaPanel(); c.querySelectorAll('.av-abierto').forEach((f) => f.classList.remove('av-abierto')); },
-        mas: () => c._previa.acerca(1.35), menos: () => c._previa.acerca(1 / 1.35), girar: () => c._previa.gira(),
+        mas: () => c._previa.acerca(1.35), menos: () => c._previa.acerca(1 / 1.35),
+        girar: () => { c._previa.gira(); if (edita) { c._previa.giro = c._previa.r % 360; guarda(d, { giro: c._previa.giro }); } },
         ant: () => vecino(-1), sig: () => vecino(1), bajar: () => window.VisorArchivos.baja(u, d.n), mover, borrar, historial: () => casos.historial(d),
       };
       p.onclick = (e) => {
@@ -213,10 +215,13 @@
     /* Vista previa: primero la miniatura (pesa poco); el archivo completo solo se baja al acercar o si no hay miniatura. */
     function previa(p, d, u) {
       const hueco = p.querySelector('.av-p-doc');
-      if (c._previa && c._previa.id === d.id && c._previa.u === u) { hueco.replaceWith(c._previa.nodo); return; }
-      const v = c._previa = { id: d.id, u, nodo: hueco, z: 1, r: 0, x: 0, y: 0 }, pdf = /\.pdf$/i.test(d.orig || d.n) || d.mime === 'application/pdf', img = /\.(jpe?g|png|webp|gif|bmp)$/i.test(d.orig || d.n) || /^image\/(jpeg|png|webp|gif|bmp)$/.test(d.mime || '');
+      const giro = Number(d.giro) || 0;
+      if (c._previa && c._previa.id === d.id && c._previa.u === u && c._previa.giro === giro) { hueco.replaceWith(c._previa.nodo); return; }
+      const v = c._previa = { id: d.id, u, giro, nodo: hueco, z: 1, r: giro, x: 0, y: 0 }, pdf = /\.pdf$/i.test(d.orig || d.n) || d.mime === 'application/pdf', img = /\.(jpe?g|png|webp|gif|bmp)$/i.test(d.orig || d.n) || /^image\/(jpeg|png|webp|gif|bmp)$/.test(d.mime || '');
       let hoja = null, completa = !d.copia || !u || !(pdf || img) || (d.tam || 0) > 30e6;   // completa: ya no hay nada mejor que bajar
-      const mueve = () => { if (v.z <= 1) v.x = v.y = 0; if (hoja) hoja.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z}) rotate(${v.r}deg)`; hueco.classList.toggle('acercado', v.z > 1); };
+      // Girada de lado, la hoja se encoge lo necesario para caber en el recuadro.
+      const cabe = () => (v.r % 180 && hoja.offsetWidth ? Math.min(1, hueco.clientWidth / hoja.offsetHeight, hueco.clientHeight / hoja.offsetWidth) : 1);
+      const mueve = () => { if (v.z <= 1) v.x = v.y = 0; if (hoja) hoja.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z * cabe()}) rotate(${v.r}deg)`; hueco.classList.toggle('acercado', v.z > 1); };
       const pon = (el) => { hoja = el; hoja.classList.add('av-p-hoja'); hueco.replaceChildren(hoja); mueve(); };
       const nada = () => { if (!hoja) hueco.innerHTML = `${IC.archivo}<small>${d.enCamino ? 'Subiendo…' : 'Sin vista previa'}</small>`; };
       const imagen = (src) => new Promise((ok, mal) => { const i = new Image(); i.alt = 'Vista previa de ' + d.n; i.draggable = false; i.onload = () => ok(i); i.onerror = mal; i.src = src; });
@@ -233,6 +238,10 @@
       hueco.onpointerdown = (e) => { if (v.z <= 1) return; const x = e.clientX - v.x, y = e.clientY - v.y; hueco.setPointerCapture(e.pointerId); hueco.onpointermove = (m) => { v.x = m.clientX - x; v.y = m.clientY - y; mueve(); }; };
       hueco.onpointerup = hueco.onpointercancel = () => { hueco.onpointermove = null; };
     }
+    function amplia(d, u) {
+      // Se busca otra vez por su id: la lista puede haberse refrescado mientras la ventana está abierta.
+      ampliado(d, u, puede && d.id ? (giro) => guarda(docs.find((x) => x.id === d.id) || d, { giro }) : null);
+    }
     // «Falta algo» y el historial: salen en el clic derecho de cada archivo.
     c._falta = (d) => {
       const marcado = d.estado === 'Rechazado';
@@ -248,7 +257,10 @@
     async function guarda(d, cambios, boton) {
       if (boton) boton.disabled = true;
       try {
-        Object.assign(d, await puede(d.id, cambios));
+        const nuevo = await puede(d.id, cambios);
+        Object.assign(d, nuevo);
+        // Un servidor sin la columna «giro» (app anterior a v103) no lo devuelve: se ve girado, pero hay que decir que no quedó guardado.
+        if (cambios.giro !== undefined && nuevo.giro === undefined) { if (boton) boton.disabled = false; toast('El giro todavía no se puede guardar.', 'error'); return; }
         if (cambios.tramite !== undefined) { d.fija = cambios.tramite; d.tramite = cambios.tramite; d.porFecha = false; if (!cambios.tramite && casos.recarga) { casos.recarga(); return; } }
         toast('Guardado');
         dibuja();
@@ -288,6 +300,7 @@
       });
       c.querySelector('.av-cuerpo').addEventListener('dblclick', (e) => {
         const fila = e.target.closest('.av-archivo[data-i]'), u = fila && !e.target.closest('button') && segura(docs[+fila.dataset.i].url);
+        if (u && e.target.closest('.av-mini') && ampliable(docs[+fila.dataset.i], u)) { amplia(docs[+fila.dataset.i], u); return; }
         if (u) window.open(u, '_blank', 'noopener');
       });
       const inp = c.querySelector('.av-busca input');
@@ -295,6 +308,97 @@
       if (legacy) legacy(c.querySelector('#av-drive'));
     }
     dibuja();
+  }
+
+  const esPdf = (d) => /\.pdf$/i.test(d.orig || d.n) || d.mime === 'application/pdf';
+  const esImagen = (d) => /\.(jpe?g|png|webp|gif|bmp)$/i.test(d.orig || d.n) || /^image\/(jpeg|png|webp|gif|bmp)$/.test(d.mime || '');
+  const ampliable = (d, u) => !!(d.copia && u && (esPdf(d) || esImagen(d)));
+
+  /** Las hojas del archivo, cada una en un lienzo (una imagen es una sola hoja). */
+  async function hojasDe(d, url) {
+    const lienzo = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
+    if (!esPdf(d)) {
+      const i = new Image(); i.src = url; await i.decode();
+      const e = Math.min(1, 4000 / Math.max(i.naturalWidth, i.naturalHeight)), c = lienzo(i.naturalWidth * e, i.naturalHeight * e);
+      c.getContext('2d').drawImage(i, 0, 0, c.width, c.height);
+      return [c];
+    }
+    const m = await import('./pdf.min.mjs'); m.GlobalWorkerOptions.workerSrc = './pdf.worker.min.mjs';
+    const r = await fetch(url); if (!r.ok) throw new Error('sin archivo');
+    const tarea = m.getDocument({ data: await r.arrayBuffer(), isEvalSupported: false }), hojas = [];
+    try {
+      const pdf = await tarea.promise;
+      for (let n = 1; n <= Math.min(pdf.numPages, 15); n++) {
+        const p = await pdf.getPage(n), v = p.getViewport({ scale: 1 }), w = p.getViewport({ scale: Math.min(4, 2200 / Math.max(v.width, v.height)) });
+        const c = lienzo(w.width, w.height);
+        await p.render({ canvasContext: c.getContext('2d'), viewport: w }).promise;
+        hojas.push(c);
+      }
+    } finally { tarea.destroy(); }
+    return hojas;
+  }
+
+  function girada(c, giro) {
+    if (!giro) return c;
+    const lado = giro % 180, n = Object.assign(document.createElement('canvas'), { width: lado ? c.height : c.width, height: lado ? c.width : c.height }), x = n.getContext('2d');
+    x.translate(n.width / 2, n.height / 2); x.rotate(giro * Math.PI / 180); x.drawImage(c, -c.width / 2, -c.height / 2);
+    return n;
+  }
+
+  /** Ventana grande para ver el archivo: acercar (rueda, botones o doble clic), arrastrar y girar. Solo el giro se guarda; el original no cambia. */
+  function ampliado(d, url, guardaGiro) {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'av-amp';
+    dlg.innerHTML = `<div class="av-amp-cab"><b>${esc(d.n)}</b><span class="av-amp-botones">
+      <button type="button" class="boton chico" data-a="izq">↺ Girar</button><button type="button" class="boton chico" data-a="der">↻ Girar</button>
+      <button type="button" class="boton chico" data-a="menos" aria-label="Alejar">−</button><button type="button" class="boton chico" data-a="ajustar" title="Ajustar a la ventana">100%</button><button type="button" class="boton chico" data-a="mas" aria-label="Acercar">+</button>
+      <button type="button" class="boton chico primario" data-a="cerrar">Cerrar</button></span></div>
+      <div class="av-amp-lienzo"><p class="tenue">Cargando…</p></div>`;
+    document.body.append(dlg);
+    const caja = dlg.querySelector('.av-amp-lienzo'), pct = dlg.querySelector('[data-a="ajustar"]');
+    let hojas = [], giro = Number(d.giro) || 0, z = 1, espera = 0, porGuardar = false;
+    const guarda = () => { clearTimeout(espera); if (porGuardar) { porGuardar = false; guardaGiro(giro); } };
+    const tamano = () => {
+      const vistas = [...caja.querySelectorAll('canvas')]; if (!vistas.length) return;
+      const base = Math.min((caja.clientWidth - 24) / vistas[0].width, (caja.clientHeight - 24) / vistas[0].height);
+      vistas.forEach((c) => { c.style.width = c.width * base * z + 'px'; });
+      pct.textContent = Math.round(z * 100) + '%';
+    };
+    const pinta = () => {
+      const marco = document.createElement('div'); marco.className = 'av-amp-hojas';
+      marco.append(...hojas.map((c) => girada(c, giro)));
+      caja.replaceChildren(marco); tamano();
+    };
+    /* Acerca sin que se mueva el punto señalado (o el centro). */
+    const acerca = (nuevo, x, y) => {
+      const r = caja.getBoundingClientRect(), px = x == null ? r.width / 2 : x - r.left, py = y == null ? r.height / 2 : y - r.top;
+      const antes = caja.firstElementChild.getBoundingClientRect(), fx = (r.left + px - antes.left) / antes.width, fy = (r.top + py - antes.top) / antes.height;
+      z = Math.min(8, Math.max(1, nuevo)); tamano();
+      const ya = caja.firstElementChild.getBoundingClientRect();
+      caja.scrollLeft += ya.left + fx * ya.width - (r.left + px); caja.scrollTop += ya.top + fy * ya.height - (r.top + py);
+    };
+    const gira = (g) => {
+      if (!hojas.length) return;
+      giro = (giro + g + 360) % 360; z = 1; pinta();
+      if (guardaGiro) { porGuardar = true; clearTimeout(espera); espera = setTimeout(guarda, 900); } // varios giros seguidos se guardan una vez
+    };
+    const hace = { izq: () => gira(-90), der: () => gira(90), menos: () => hojas.length && acerca(z / 1.4), mas: () => hojas.length && acerca(z * 1.4), ajustar: () => hojas.length && acerca(1), cerrar: () => dlg.close() };
+    dlg.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) hace[b.dataset.a](); else if (e.target === dlg) dlg.close(); };
+    dlg.onkeydown = (e) => { if (e.key === '+') hace.mas(); else if (e.key === '-') hace.menos(); };
+    caja.addEventListener('wheel', (e) => { if (!hojas.length) return; e.preventDefault(); acerca(z * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY); }, { passive: false });
+    caja.ondblclick = (e) => { if (hojas.length) acerca(z > 1 ? 1 : 2.5, e.clientX, e.clientY); };
+    caja.onpointerdown = (e) => {
+      if (e.pointerType !== 'mouse' || e.button) return;
+      const x = e.clientX + caja.scrollLeft, y = e.clientY + caja.scrollTop;
+      e.preventDefault(); caja.setPointerCapture(e.pointerId);
+      caja.onpointermove = (m) => { caja.scrollLeft = x - m.clientX; caja.scrollTop = y - m.clientY; };
+    };
+    caja.onpointerup = caja.onpointercancel = () => { caja.onpointermove = null; };
+    const ajusta = () => tamano();
+    window.addEventListener('resize', ajusta);
+    dlg.addEventListener('close', () => { window.removeEventListener('resize', ajusta); guarda(); dlg.remove(); });
+    dlg.showModal();
+    hojasDe(d, url).then((h) => { if (dlg.isConnected) { hojas = h; pinta(); } }, () => { caja.innerHTML = '<p class="tenue">No se pudo mostrar. Usa «Abrir en pestaña nueva».</p>'; });
   }
 
   /** Primera hoja de un PDF, en un lienzo. */
