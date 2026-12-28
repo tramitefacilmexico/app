@@ -7,12 +7,25 @@
   const MIN = 60000;
   const INACTIVO_MS = 15 * MIN, SIN_GUARDAR_MS = 3 * MIN, REPETIR_VERSION_MS = 30 * MIN, DIAS_PENDIENTE = 3;
   // Qué cambió en esta versión (una frase para el equipo). Si no coincide con VERSION_APP, solo dice que ya quedó al día.
-  // Escribir en cada versión con cambios visibles: específico (qué cambió y dónde) y en tono formal, de usted.
-  const NOVEDAD = { version: 'tfms-app-185', texto: 'Se realizaron los siguientes cambios en Administración → Mensajes y plantillas:', lista: [
-    'Los mensajes de Link de pago tienen ahora su propio filtro, separado de «Para copiar».',
-    'El filtro de los mensajes automáticos se llama «Automáticos (Casos)».',
-    'En los mensajes de los casos, el número de paso aparece resaltado antes del título.',
-  ] };
+  // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
+  // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal, de usted.
+  const NOVEDADES = [
+    { v: 186, cambios: ['Si pasaron varias actualizaciones, este aviso ahora muestra todos los cambios que todavía no ha visto, y no solo el último.'] },
+    { v: 185, cambios: [
+      'En Administración → Mensajes y plantillas, los mensajes de Link de pago tienen ahora su propio filtro, separado de «Para copiar».',
+      'En ese mismo apartado, el filtro de los mensajes automáticos se llama «Automáticos (Casos)».',
+      'En los mensajes de los casos, el número de paso aparece resaltado antes del título.'
+    ] },
+    { v: 184, cambios: ['En Administración, los apartados Mensajes, Plantillas y Correos se reunieron en «Mensajes y plantillas», con un buscador y filtros.'] },
+    { v: 183, cambios: ['En Precios se retiró «Tipo de cambio consular». Los mensajes y plantillas muestran el pago oficial únicamente en su moneda, sin convertirlo a pesos.'] },
+    { v: 182, cambios: ['En la ventana de una persona, el botón «Expandir» la muestra a toda la pantalla y «Reducir» le devuelve su tamaño.'] },
+    { v: 180, cambios: [
+      'La ficha, el prospecto y el caso de una persona se abren en una ventana sobre la lista.',
+      'Desde la ficha puede crear, renovar, cancelar y reactivar su link.',
+      'En el buscador (Ctrl K), cada persona aparece una sola vez.'
+    ] }
+  ];
+  const MAX_CAMBIOS = window.innerWidth <= 820 ? 3 : 6; // en celular caben menos sin desplazarse
 
   const leer = (k, def) => { try { const v = localStorage.getItem('tfm-trami-' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } };
   const guardar = (k, v) => { try { localStorage.setItem('tfm-trami-' + k, JSON.stringify(v)); } catch (e) { /* sin espacio */ } };
@@ -31,7 +44,7 @@
   .trami.ya .trami-globo { animation-delay: 0s; }
   .trami-globo b.t { font: 700 1.18rem/1.25 var(--fuente-t, sans-serif); }
   .trami-globo p { margin: 0; color: #4b5a72; font-size: .95rem; line-height: 1.4; }
-  .trami-globo ul { margin: 0; padding: 0; list-style: none; }
+  .trami-globo ul { margin: 0; padding: 0; list-style: none; max-height: 45vh; overflow-y: auto; }
   .trami-globo li { display: flex; gap: .6rem; border-top: 1px solid #e3e8f0; padding: .25rem 0; font-size: .95rem; }
   .tf-forma { padding: 1.1rem 1.3rem; margin-bottom: 1rem; max-width: 40rem; }
   .tf-fila { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
@@ -227,12 +240,20 @@
   const primerNombre = (s) => String(s || '').split(' ')[0];
   const plural = (n, uno, varios) => (n === 1 ? uno : varios);
 
+  // La versión se anota como vista hasta que la persona cierra el aviso: con «No molestar hoy», o si no llegó a salir,
+  // vuelve a aparecer la próxima vez.
   function novedades() {
-    const vista = leer('version', '');
-    if (vista === VERSION_APP) return;
-    guardar('version', VERSION_APP);
-    const n = NOVEDAD.version === VERSION_APP ? NOVEDAD : null;
-    avisar({ tipo: 'novedades', titulo: 'Aplicación actualizada', texto: n ? n.texto : 'Ya cuenta con la versión más reciente.', lista: n ? n.lista.map((t) => ({ n: '•', t })) : null, si: 'Entendido' });
+    const num = (x) => +String(x || '').split('-').pop() || 0;
+    const vista = num(leer('version', '')), actual = num(VERSION_APP);
+    if (vista >= actual) return;
+    const visto = () => guardar('version', VERSION_APP);
+    // En un equipo que nunca había visto avisos, solo lo último.
+    const nuevas = NOVEDADES.filter((n) => n.v <= actual && n.v > vista).slice(0, vista ? undefined : 1);
+    const cambios = nuevas.flatMap((n) => n.cambios), faltan = cambios.length - MAX_CAMBIOS;
+    const lista = cambios.slice(0, MAX_CAMBIOS).map((t) => ({ n: '•', t }));
+    if (faltan > 0) lista.push({ n: '+', t: faltan === 1 ? 'Y 1 cambio anterior.' : `Y ${faltan} cambios anteriores.` });
+    avisar({ tipo: 'novedades', titulo: 'Aplicación actualizada', texto: lista.length ? 'Cambios desde la última vez que revisó este aviso:' : 'Ya cuenta con la versión más reciente.',
+      lista: lista.length ? lista : null, si: 'Entendido', alSi: visto, alNo: visto });
   }
 
   async function delDia(ajustes) {
