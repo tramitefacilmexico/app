@@ -154,6 +154,9 @@
     }
     function pintaPanel(nuevo) {
       const p = c.querySelector('.av-panel'), d = elegidoDoc(), arriba = nuevo ? 0 : c._panelArriba || 0;
+      // Sin barra propia: el panel se mueve con la página y empieza a la altura de lo que se está viendo.
+      if (nuevo) c._panelBaja = Math.max(0, Math.round(84 - p.parentNode.getBoundingClientRect().top));
+      p.style.setProperty('--av-baja', (c._panelBaja || 0) + 'px');
       p.parentNode.classList.toggle('abierto', !!d); p.hidden = !d;
       if (!d) { S.sel = null; p.replaceChildren(); return; }
       const u = segura(d.url), edita = puede && d.id, acc = edita && casos.acciones ? casos.acciones(d).filter((x) => Array.isArray(x)) : [];
