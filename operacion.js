@@ -2261,10 +2261,22 @@ function accionesDeCliente(nombre, d, recarga) {
       nombres.delete(normal(nombre).trim());
       const destino = await abrirDialogo(`
         <form id="dlg-f"><div class="dialogo-cab"><h2>Mover «${h(d.n)}»</h2><p>Ahora está en ${h(nombre)}.</p></div>
-        <div class="dialogo-cuerpo" style="padding:0 1.2rem"><label class="campo"><span>Persona o grupo</span><input name="v" required list="dlg-personas" autocomplete="off" placeholder="Escribe el nombre y elígelo"></label>
-        <datalist id="dlg-personas">${[...nombres.values()].sort((a, b) => a.localeCompare(b, 'es')).map((n) => `<option value="${h(n)}">`).join('')}</datalist></div>
+        <div class="dialogo-cuerpo" style="padding:0 1.2rem"><label class="campo"><span>Persona o grupo</span><input name="v" type="search" required autocomplete="off" placeholder="Escribe el nombre y elígelo"></label>
+        <div id="dlg-personas" class="pila" style="gap:.25rem;margin-top:.4rem"></div></div>
         <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Mover</button></div></form>`,
-      (dlg, cerrar) => { const f = $('#dlg-f', dlg); f.v.focus(); f.addEventListener('submit', (e) => { e.preventDefault(); const n = nombres.get(normal(f.v.value).trim()); if (n) cerrar(n); else toast('Elige un nombre de la lista.', 'error'); }); });
+      (dlg, cerrar) => {
+        const f = $('#dlg-f', dlg), l = $('#dlg-personas', dlg), orden = [...nombres.values()].sort((a, b) => a.localeCompare(b, 'es'));
+        let hay = [];
+        f.v.addEventListener('input', () => {
+          const q = consultaBusca(f.v.value);
+          hay = q.pals.length ? orden.filter((n) => coincide(n, q)) : [];
+          l.innerHTML = hay.slice(0, 8).map((n, i) => `<button type="button" class="boton chico fantasma" style="justify-content:flex-start" data-i="${i}">${h(n)}</button>`).join('') || (q.pals.length ? '<small class="tenue">Nadie coincide.</small>' : '');
+        });
+        l.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; f.v.value = hay[+b.dataset.i]; l.innerHTML = ''; hay = []; f.v.focus(); });
+        f.v.focus();
+        // Enter o «Mover»: el nombre exacto, o el único que coincide con lo escrito.
+        f.addEventListener('submit', (e) => { e.preventDefault(); const n = nombres.get(normal(f.v.value).trim()) || (hay.length === 1 ? hay[0] : null); if (n) cerrar(n); else toast('Elige un nombre de la lista.', 'error'); });
+      });
       if (destino) haz('mover', { id: d.id, persona: destino }, `Movido a ${destino}`);
     }],
     ['Eliminar', async () => { if (await confirmar({ titulo: `¿Eliminar «${d.n}»?`, texto: 'Va a la papelera de Archivos; desde ahí se puede restaurar.', boton: 'Eliminar', peligro: true })) haz('borrar', { id: d.id }, 'En la papelera'); }]];
@@ -2549,8 +2561,8 @@ async function vistaNegocio(ruta) {
     finally { sw.disabled = false; }
   });
   $('#ng-q').addEventListener('input', (e) => {
-    const q = normal(e.target.value).trim();
-    $('#ng-lista').innerHTML = !q ? carpeta() : lista.filter((a) => a.n && normal(a.n + ' ' + a.c).includes(q)).sort(porNombre).map((a) => fila(a, true)).join('') || '<div class="vacio">Nada con ese nombre.</div>';
+    const q = consultaBusca(e.target.value);
+    $('#ng-lista').innerHTML = !q.pals.length ? carpeta() : lista.filter((a) => a.n && coincide(a.n + ' ' + a.c, q)).sort(porNombre).map((a) => fila(a, true)).join('') || '<div class="vacio">Nada con ese nombre.</div>';
     if (resp.admin) menus();
   });
 }
@@ -2634,9 +2646,9 @@ async function vistaArchivos(token) {
     $('#ar-lista').insertAdjacentHTML('beforebegin', `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem"><b>Archivos nuevos sin revisar</b><p class="chico" style="margin:.4rem 0 0">${indice.nuevos.slice(0, 30).map((x) => `<a href="#archivos/n:${encodeURIComponent(x.persona)}">${h(x.persona)}</a> (${x.n})`).join(' · ')}</p></section>`);
   }
   const pinta = () => {
-    const q = normal(uiAr.q).trim();
+    const q = consultaBusca(uiAr.q);
     let html;
-    if (q) { const hits = todas.filter((f) => f.texto.includes(q)); html = hits.length ? rejilla(hits) : '<section class="tarjeta"><div class="vacio">Nadie coincide.</div></section>'; }
+    if (q.pals.length) { const hits = todas.filter((f) => coincide(f.texto, q, true)); html = hits.length ? rejilla(hits) : '<section class="tarjeta"><div class="vacio">Nadie coincide.</div></section>'; }
     else if (uiAr.pais && paises[uiAr.pais]) html = `<p><button class="boton chico fantasma" data-pais="">← Trámites</button> <b>${h(uiAr.pais)}</b></p>${rejilla(paises[uiAr.pais])}`;
     else html = `<div class="av-cuadricula">${Object.keys(paises).sort((a, b) => ['Otros', 'Sin trámite'].indexOf(a) - ['Otros', 'Sin trámite'].indexOf(b) || a.localeCompare(b, 'es')).map((p) => `<button class="av-carpeta" data-pais="${h(p)}">${CARPETA_AR}<span><b>${h(p)}</b><small>${paises[p].length} carpeta${paises[p].length === 1 ? '' : 's'}</small></span></button>`).join('')}${propias.map(propia).join('')}</div>`;
     $('#ar-lista').innerHTML = html;

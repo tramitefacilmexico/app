@@ -119,7 +119,7 @@
     };
     function cuerpo() {
       if (S.q || S.f) {
-        const q = norm(S.q), hits = docs.filter((d) => (!S.f || marca(d).includes(S.f)) && norm([d.n, d.orig, d.tipo, d.pais, d.motivo, ...marca(d)].join(' ')).includes(q));
+        const q = consultaBusca(S.q), hits = docs.filter((d) => (!S.f || marca(d).includes(S.f)) && coincide([d.n, d.orig, d.tipo, d.pais, d.motivo, ...marca(d)].join(' '), q));
         return `<div class="av-${S.vista}">${hits.map(archivo).join('') || '<p class="tenue chico">Ningún archivo coincide.</p>'}</div>`;
       }
       if (S.ruta.length) return `<div class="av-${S.vista === 'lista' ? 'lista' : 'cuad'}">${listaDe(S.ruta).map(archivo).join('')}</div>`;
