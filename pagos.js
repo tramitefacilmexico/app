@@ -162,11 +162,11 @@ function conectarPago({ cot, persona, ajustes, antes, antesDeConfirmar, trasCamb
 // ---------- Ajustes: cuentas para cobrar ----------
 const clabeCorrecta = (t) => { const d = String(t || '').replace(/\D/g, ''); if (d.length !== 18) return false; let s = 0; for (let i = 0; i < 17; i++) s += (+d[i] * [3, 7, 1][i % 3]) % 10; return (10 - (s % 10)) % 10 === +d[17]; };
 function pintaCuentasPago(caja, ajustes) {
-  const lista = cuentasDe(ajustes);
-  caja.innerHTML = `<div class="tarjeta-cab"><h2>Cuentas para cobrar</h2><button type="button" class="boton chico fantasma" id="cta-nueva">${ic('mas')} Otra cuenta</button></div>
+  const lista = cuentasDe(ajustes), admin = esAdmin(ajustes.rol);
+  caja.innerHTML = `<div class="tarjeta-cab"><h2>Cuentas para cobrar</h2>${admin ? `<button type="button" class="boton chico fantasma" id="cta-nueva">${ic('mas')} Otra cuenta</button>` : ''}</div>
     <div class="tarjeta-cuerpo pila" style="gap:.5rem">
-      <p class="tenue chico" style="margin:0">Salen en el link de pago que ve el cliente. El nombre de la cuenta solo lo ve el equipo. Cada cambio queda en el historial.</p>
-      ${lista.map((x, i) => `<div class="pago-cuenta"><div><b>${h(x.nombre)}</b><small>${(x.datos || []).length ? `${h(x.banco)} · ${h(x.beneficiario)} · ${x.datos.map((y) => `${h(y[0])} …${h(String(y[1]).replace(/\s/g, '').slice(-4))}`).join(', ')}` : `${h(x.banco)} · faltan sus datos`}</small></div><button type="button" class="boton chico" data-i="${i}">${(x.datos || []).length ? 'Editar' : 'Capturar datos'}</button></div>`).join('')}
+      <p class="tenue chico" style="margin:0">Salen en el link de pago que ve el cliente. El nombre de la cuenta solo lo ve el equipo. ${admin ? 'Cada cambio queda en el historial.' : 'Solo Roxana e Iván las cambian.'}</p>
+      ${lista.map((x, i) => `<div class="pago-cuenta"><div><b>${h(x.nombre)}</b><small>${(x.datos || []).length ? `${h(x.banco)} · ${h(x.beneficiario)} · ${x.datos.map((y) => `${h(y[0])} …${h(String(y[1]).replace(/\s/g, '').slice(-4))}`).join(', ')}` : `${h(x.banco)} · faltan sus datos`}</small></div>${admin ? `<button type="button" class="boton chico" data-i="${i}">${(x.datos || []).length ? 'Editar' : 'Capturar datos'}</button>` : ''}</div>`).join('')}
     </div>`;
   const guarda = async (l) => { const r = await Datos.pago('opCuentasPago', l); ajustes.cuentasPago = r.cuentas; pintaCuentasPago(caja, ajustes); };
   const edita = (i) => {
@@ -204,7 +204,7 @@ function pintaCuentasPago(caja, ajustes) {
       });
     });
   };
-  $('#cta-nueva', caja).addEventListener('click', () => edita(-1));
+  $('#cta-nueva', caja)?.addEventListener('click', () => edita(-1));
   $$('[data-i]', caja).forEach((b) => b.addEventListener('click', () => edita(+b.dataset.i)));
 }
 
