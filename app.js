@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-173';
+const VERSION_APP = 'tfms-app-174';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -394,15 +394,24 @@ function avisoRespaldo(aj) {
 }
 
 // Alertas de la subida de documentos y del formulario (solo Roxana e Iván): archivos atascados, fallos del navegador de clientes.
+// «Descartar» las oculta en ese dispositivo hasta que haya un fallo nuevo o cambien los archivos atascados.
+let saludEnPantalla = null; // lo que muestra el aviso: es lo que se anota como visto al descartarlo
+const saludVista = () => { try { return JSON.parse(localStorage.getItem('tfms-salud-visto')) || {}; } catch (e) { return {}; } };
+function descartarSalud() {
+  try { localStorage.setItem('tfms-salud-visto', JSON.stringify({ ...saludVista(), ...saludEnPantalla })); } catch (e) {}
+  $('#aviso-salud')?.remove();
+}
 function avisoSalud(aj) {
   if (!aj || !esAdmin(aj.rol)) return '';
   const val = (x) => { try { return typeof x === 'string' ? JSON.parse(x) : x; } catch (e) { return null; } };
-  const d = val(aj.alertaDocumentos), er = val(aj.alertaErrores), partes = [];
-  if (d && d.atascados) partes.push(`<b>${d.atascados} archivo${d.atascados > 1 ? 's' : ''} de clientes no ${d.atascados > 1 ? 'han' : 'ha'} podido guardarse</b> (se reintenta solo cada 6 horas).`);
-  if (d && d.storageMB > 600) partes.push(`Hay ${d.storageMB} MB de archivos esperando en Storage (el plan gratis llega a 1,000 MB).`);
-  if (er && er.total) partes.push(`<b>${er.total} fallo${er.total > 1 ? 's' : ''} en el formulario de clientes en las últimas 24 h.</b> Último: ${h(String((er.ultimos && er.ultimos[0] && er.ultimos[0].detalle) || ''))}`);
+  const d = val(aj.alertaDocumentos), er = val(aj.alertaErrores), partes = [], visto = saludVista();
+  saludEnPantalla = {};
+  if (d && d.atascados && visto.atascados !== d.atascados) { saludEnPantalla.atascados = d.atascados; partes.push(`<b>${d.atascados} archivo${d.atascados > 1 ? 's' : ''} de clientes no ${d.atascados > 1 ? 'han' : 'ha'} podido guardarse</b> (se reintenta solo cada 6 horas).`); }
+  if (d && d.storageMB > 600 && !(Date.now() - visto.storage < 24 * 36e5)) { saludEnPantalla.storage = Date.now(); partes.push(`Hay ${d.storageMB} MB de archivos esperando en Storage (el plan gratis llega a 1,000 MB).`); }
+  const ultimo = String((er && er.ultimos && er.ultimos[0] && (er.ultimos[0].en || er.ultimos[0].detalle)) || '');
+  if (er && er.total && !(ultimo && visto.error === ultimo)) { saludEnPantalla.error = ultimo; partes.push(`<b>${er.total} fallo${er.total > 1 ? 's' : ''} en el formulario de clientes en las últimas 24 h.</b> Último: ${h(String((er.ultimos && er.ultimos[0] && er.ultimos[0].detalle) || ''))}`); }
   if (!partes.length) return '';
-  return `<section class="tarjeta" style="border:2px solid #c0392b;margin-bottom:12px"><div class="tarjeta-cab"><h2>⚠️ Revisa el formulario de clientes</h2></div><div style="padding:0 16px 14px">${partes.map((p) => `<p>${p}</p>`).join('')}</div></section>`;
+  return `<section class="tarjeta" id="aviso-salud" style="border:2px solid #c0392b;margin-bottom:12px"><div class="tarjeta-cab"><h2>⚠️ Revisa el formulario de clientes</h2><button type="button" class="boton" id="salud-descartar">Descartar</button></div><div style="padding:0 16px 14px">${partes.map((p) => `<p>${p}</p>`).join('')}</div></section>`;
 }
 
 // ---------- Rutas ----------
@@ -552,6 +561,7 @@ async function vistaInicio(_, ajustes) {
     </div>`;
   $$('[data-ir]').forEach((el) => el.addEventListener('click', (e) => { if (!e.target.closest('a,button')) location.hash = el.dataset.ir; }));
   $('#del-chatbot')?.addEventListener('click', capturarChatbot);
+  $('#salud-descartar')?.addEventListener('click', descartarSalud);
   $$('[data-seguir]').forEach((b) => b.addEventListener('click', async () => {
     // el enlace de WhatsApp se abre solo (no se detiene); aquí se anota el seguimiento
     if (b.dataset.copiar) { try { await navigator.clipboard.writeText(b.dataset.copiar); toast('Mensaje copiado'); } catch { toast('No se pudo copiar', 'error'); } }
