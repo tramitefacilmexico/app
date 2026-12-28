@@ -2651,7 +2651,9 @@ async function vistaArchivos(token) {
     return `<div class="av-cuadricula">${orden.slice(0, 300).map(persona).join('')}</div>${orden.length > 300 ? `<p class="tenue chico">Se muestran 300 de ${orden.length}; busca por nombre.</p>` : ''}`;
   };
   if ((indice.nuevos || []).length) {
-    $('#ar-lista').insertAdjacentHTML('beforebegin', `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.8rem"><b>Archivos nuevos sin revisar</b><p class="chico" style="margin:.4rem 0 0">${indice.nuevos.slice(0, 30).map((x) => `<a href="#archivos/n:${encodeURIComponent(x.persona)}">${h(x.persona)}</a> (${x.n})`).join(' · ')}</p></section>`);
+    const porRevisar = indice.nuevos, total = porRevisar.reduce((t, x) => t + x.n, 0);
+    const cuales = (x) => { const m = (x.docs || []).reduce((o, d) => { o[d] = (o[d] || 0) + 1; return o; }, {}); return Object.keys(m).map((d) => (m[d] > 1 ? `${d} (${m[d]} archivos)` : d)).join(', '); };
+    $('#ar-lista').insertAdjacentHTML('beforebegin', `<section class="tarjeta ar-revisar"><b>${total} archivo${total === 1 ? '' : 's'} por revisar</b><p class="tenue chico">Llegaron en los últimos 7 días. Cada uno sale de aquí al marcarlo «Revisado», «Con problema» o «Pedir de nuevo», o al borrarlo.</p><div>${porRevisar.slice(0, 30).map((x) => `<a href="#archivos/n:${encodeURIComponent(x.persona)}"><b>${h(x.persona)}</b><small>${h(cuales(x) || `${x.n} archivo${x.n === 1 ? '' : 's'}`)}${x.f ? ` · llegó el ${h(x.f)}` : ''}</small></a>`).join('')}</div>${porRevisar.length > 30 ? `<p class="tenue chico">Y ${porRevisar.length - 30} personas más.</p>` : ''}</section>`);
   }
   const pinta = () => {
     const q = consultaBusca(uiAr.q);
