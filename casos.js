@@ -172,6 +172,15 @@ function camposDelCaso(c) {
 /** El paso de formulario usa el mismo texto que «Falta enviar el formulario» de Mensajes (ya con servicio, link y vigencia llenos por el servidor); los demás pasos usan el texto vigente del flujo (el que se edita en Mensajes), no la copia que el caso guardó al crearse. */
 const esPasoForm = (c) => nombrePaso(pasoDe(c).clave) === 'form';
 const tokenDeLink = (c) => ((/[?&]t=([a-f0-9]{40})/.exec(String((c.datos || {}).formLink || '')) || [])[1] || '');
+/** Cierre de cada mensaje del caso: el folio con el que el cliente consulta su avance en /estatus. La consulta pide los últimos 4 dígitos del WhatsApp del caso: sin él no se agrega, porque no le serviría. */
+function lineaSeguimiento(c, texto, ct) {
+  const ult4 = (t) => String(t || '').replace(/\D/g, '').slice(-4);
+  const suyo = ult4(c.whatsapp);
+  if (suyo.length < 4 || !/^K\d+$/.test(c.id || '') || texto.includes(c.id)) return '';
+  const nombre = String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').split(' ')[0];
+  const deQuien = ct && ct.whatsapp && ult4(ct.whatsapp) !== suyo ? `del WhatsApp de ${nombre}` : 'de tu WhatsApp';
+  return `\n\nTu folio de seguimiento es ${c.id}. Puedes ver cómo va tu trámite en https://tramitefacilmexico.net/estatus con ese folio y los últimos 4 dígitos ${deQuien}.`;
+}
 function llenarMensaje(c, ctx) {
   ctx = ctx || {};
   const vivo = ctx.flujo && (ctx.flujo.pasos || []).find((x) => x.clave === pasoDe(c).clave);
@@ -184,10 +193,11 @@ function llenarMensaje(c, ctx) {
   const etiquetas = { llegaPas: 'fecha estimada de entrega', llegaDocs: 'fecha estimada de llegada', cita: 'fecha de la cita', biometricos: 'fecha de biométricos', horaBio: 'hora', sedeBio: 'sede', horaCita: 'hora', sedeCita: 'sede', faltante: 'lo que falta', link: 'link del formulario', proveedor: 'proveedor de guías', guia: 'guía', rastreo: 'link de rastreo', guiaReg: 'guía de regreso' };
   const texto = msg.replace(/\{(\w+)\}/g, (_, k) => (valores[k] ? valores[k] : `[${etiquetas[k] || k}]`));
   const ct = contactoDe(c.cliente);
-  if (!ct) return texto;
+  const cierre = lineaSeguimiento(c, texto, ct);
+  if (!ct) return texto + cierre;
   // Si quien nos escribe es otra persona, el mensaje va dirigido a ella y dice de quién es el trámite.
   const sinSaludo = texto.replace(/^\s*Hola\s+[^,\n.!]*[,.!]?\s*/i, '');
-  return `Hola ${String(ct.contacto).split(' ')[0]}, te escribimos por el trámite de ${valores.nombre}.\n\n${sinSaludo.charAt(0).toUpperCase()}${sinSaludo.slice(1)}`;
+  return `Hola ${String(ct.contacto).split(' ')[0]}, te escribimos por el trámite de ${valores.nombre}.\n\n${sinSaludo.charAt(0).toUpperCase()}${sinSaludo.slice(1)}${cierre}`;
 }
 /** El WhatsApp al que se escribe por este caso: el del contacto si lo hay; si no, el del caso. */
 const telDeCaso = (c) => { const ct = contactoDe(c.cliente); return (ct && ct.whatsapp) || c.whatsapp || ''; };

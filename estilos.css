@@ -380,6 +380,8 @@ tr.guardado td { animation: destello 1.2s ease; }
   .tabla-movil tr { display: grid; grid-template-columns: 1fr auto; gap: .25rem .8rem; padding: .8rem 1rem; border-bottom: 1px solid var(--linea); }
   .tabla-movil td { padding: 0; border: 0; }
   .tabla-movil td.ocultar-movil { display: none; }
+  .tabla-rotulos td[data-l]:not(:first-child) { display: flex; justify-content: space-between; gap: .8rem; }
+  .tabla-rotulos td[data-l]:not(:first-child)::before { content: attr(data-l); color: var(--texto-2, #5a6b80); font-weight: 400; }
   .tabla-movil td.ancha { grid-column: 1 / -1; }
   .tabla-movil td.ancha > * { width: 100%; }
   .renglon { grid-template-columns: 1fr auto; }

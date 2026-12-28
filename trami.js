@@ -7,7 +7,7 @@
   const MIN = 60000;
   const INACTIVO_MS = 15 * MIN, SIN_GUARDAR_MS = 3 * MIN, REPETIR_VERSION_MS = 30 * MIN, DIAS_PENDIENTE = 3;
   // Qué cambió en esta versión (una frase para el equipo). Si no coincide con VERSION_APP, solo dice que ya quedó al día.
-  const NOVEDAD = { version: 'tfms-app-173', texto: 'Nuevo: cada fecha especial tiene su tema. Si te estorbo, toca «No molestar hoy».' };
+  const NOVEDAD = { version: 'tfms-app-175', texto: 'Nuevo: los mensajes de cada caso ya le mandan al cliente su folio para consultar cómo va.' };
 
   const leer = (k, def) => { try { const v = localStorage.getItem('tfm-trami-' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } };
   const guardar = (k, v) => { try { localStorage.setItem('tfm-trami-' + k, JSON.stringify(v)); } catch (e) { /* sin espacio */ } };

@@ -1088,7 +1088,7 @@ async function vistaAdministracion(sub, ajustes) {
 }
 
 const kpiAdm = (t, v, sub = '') => `<section class="tarjeta" style="padding:.8rem 1rem;flex:1;min-width:10rem"><small class="tenue">${h(t)}</small><div style="font-size:1.45rem;font-weight:700">${h(v)}</div>${sub ? `<small class="tenue">${h(sub)}</small>` : ''}</section>`;
-const tablaAdm = (enc, filas, der = () => false) => `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr>${enc.map((e, i) => `<th style="${der(i) ? 'text-align:right' : ''}">${h(e)}</th>`).join('')}</tr></thead><tbody>${filas.join('')}</tbody></table></div>`;
+const tablaAdm = (enc, filas, der = () => false, clase = '') => `<div class="tabla-envoltura"><table class="tabla-movil ${clase}"><thead><tr>${enc.map((e, i) => `<th style="${der(i) ? 'text-align:right' : ''}">${h(e)}</th>`).join('')}</tr></thead><tbody>${filas.join('')}</tbody></table></div>`;
 
 // Corte de pago: lo «No Pagado» de Trámites; al cerrar, lo elegido pasa a «Pagado» con la fecha de hoy (opCorteCierra).
 async function admCorte(cuerpo, dado) { return dado ? admCortePinta(cuerpo, dado) : leerOp('opCorte', [], (r) => admCortePinta(cuerpo, r)); }
@@ -1275,13 +1275,61 @@ function admResumenPinta(cuerpo, r) {
     ${(r.tiles || []).length ? `<div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:.8rem">${r.tiles.map((t) => /^año a revisar$/i.test(t.k)
       ? `<section class="tarjeta" style="padding:.8rem 1rem;flex:1;min-width:10rem"><small class="tenue">${h(t.k)}</small><select id="rs-anio" style="font-size:1.2rem;font-weight:700;width:auto;display:block">${listaA.map((a) => `<option ${a === t.v ? 'selected' : ''}>${a}</option>`).join('')}</select></section>`
       : kpiAdm(t.k, t.v)).join('')}</div>` : ''}
-    ${(r.tablas || []).map((tb) => `<section class="tarjeta" style="margin-bottom:.8rem"><div style="padding:.8rem 1rem 0"><b>${h(tb.t)}</b></div>${tablaAdm(tb.enc, tb.filas.map((f) => `<tr style="${/^total/i.test(String(f[0])) ? 'font-weight:700' : ''}">${f.map((c, i) => `<td style="${i ? 'text-align:right' : ''}">${h(c)}</td>`).join('')}</tr>`), (i) => i > 0)}</section>`).join('')}
+    ${(r.tablas || []).map((tb) => `<section class="tarjeta" style="margin-bottom:.8rem"><div style="padding:.8rem 1rem 0"><b>${h(tb.t)}</b></div>${tablaAdm(tb.enc, tb.filas.map((f) => `<tr style="${/^total/i.test(String(f[0])) ? 'font-weight:700' : ''}">${f.map((c, i) => `<td data-l="${h(tb.enc[i] || '')}" style="${i ? 'text-align:right' : ''}">${h(c)}</td>`).join('')}</tr>`), (i) => i > 0, 'tabla-rotulos')}</section>`).join('')}
     ${!(r.tiles || []).length && !(r.tablas || []).length ? '<section class="tarjeta"><div class="vacio">La pestaña Resumen no tiene datos.</div></section>' : ''}`;
+  resumenClientes_(cuerpo);
   $('#rs-anio')?.addEventListener('change', async (e) => {
     const s = e.target, nuevo = s.value; s.disabled = true;
     try { const z = await Datos.operacion('opResumenAnio', nuevo); toast('Año a revisar: ' + nuevo); admResumen(cuerpo, z && z.resumen); }
     catch (err) { errorOp(err); s.disabled = false; }
   });
+}
+
+// ---- Resumen: prospectos que terminan pagando y cuánto tarda cada trámite (sale de lo que la app ya tiene cargado) ----
+const RS_DESDE = '2026-12-09';          // la app empezó a usarse ese día; lo anterior se importó y no dice cuándo llegó ni cuánto tardó
+const RS_NO_PROSPECTO = ['App', 'Odoo', 'Histórico', 'Operación']; // fichas que la app crea o importa de quien ya era cliente
+const RS_PAGARON = ['Trámite pagado', 'En trámite', 'Trámite finalizado'];
+function rsEmbudo_(personas, clave) {
+  const g = {};
+  personas.filter((p) => !p.esEmpresa && !RS_NO_PROSPECTO.includes(p.origen) && String(p.creado || '').slice(0, 10) >= RS_DESDE).forEach((p) => {
+    const x = (g[clave(p)] = g[clave(p)] || { n: 0, pag: 0, per: 0 });
+    x.n++; if (RS_PAGARON.includes(p.estado)) x.pag++; else if (p.estado === 'Perdido') x.per++;
+  });
+  return g;
+}
+/** Días de cada trámite: solo casos que alguien terminó en la app (con su anotación), no los cerrados al importar. */
+function rsTiempos_(casos) {
+  const g = {};
+  casos.filter((c) => c.estado === 'Terminado' && c.cerrado && String(c.cerrado).slice(0, 10) > RS_DESDE && (c.bitacora || []).some((b) => /^Caso (terminado|finalizado)/.test(b.que || ''))).forEach((c) => {
+    const dias = Math.round((Date.parse(String(c.cerrado).slice(0, 10)) - Date.parse(String(c.creado || '').slice(0, 10))) / 864e5);
+    if (dias >= 0) (g[c.tramite || c.tramiteId] = g[c.tramite || c.tramiteId] || []).push(dias);
+  });
+  return Object.entries(g).map(([tramite, d]) => { d.sort((a, b) => a - b); const m = d.length >> 1;
+    return { tramite, n: d.length, tipico: Math.round(d.length % 2 ? d[m] : (d[m - 1] + d[m]) / 2), min: d[0], max: d[d.length - 1] }; }).sort((a, b) => b.n - a.n);
+}
+async function resumenClientes_(cuerpo) {
+  const marca = document.createElement('div'); cuerpo.appendChild(marca);
+  let personas, casos;
+  try { [personas, casos] = await Promise.all([Datos.listar('personas'), Datos.listar('casos')]); } catch (e) { return; }
+  if (!marca.isConnected) return;
+  const pct = (a, t) => (t ? Math.round((a / t) * 100) + ' %' : '—');
+  const tabla = (titulo, nota, enc, filas) => `<section class="tarjeta" style="margin-bottom:.8rem"><div style="padding:.8rem 1rem 0"><b>${h(titulo)}</b><p class="tenue chico" style="margin:.2rem 0 .4rem">${h(nota)}</p></div>${filas.length
+    ? tablaAdm(enc, filas.map((f) => `<tr style="${f[0] === 'Total' ? 'font-weight:700' : ''}">${f.map((v, i) => `<td data-l="${h(enc[i])}" style="${i ? 'text-align:right' : ''}">${h(String(v))}</td>`).join('')}</tr>`), (i) => i > 0, 'tabla-rotulos')
+    : '<div class="vacio">Todavía no hay datos.</div>'}</section>`;
+  const embudo = (g, orden) => {
+    const filas = Object.keys(g).sort(orden(g)).map((k) => [k, g[k].n, g[k].pag, g[k].n - g[k].pag - g[k].per, g[k].per, pct(g[k].pag, g[k].n)]);
+    const t = Object.values(g).reduce((a, x) => ({ n: a.n + x.n, pag: a.pag + x.pag, per: a.per + x.per }), { n: 0, pag: 0, per: 0 });
+    return filas.length ? filas.concat([['Total', t.n, t.pag, t.n - t.pag - t.per, t.per, pct(t.pag, t.n)]]) : [];
+  };
+  const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const porOrigen = rsEmbudo_(personas, (p) => p.origen || 'Sin origen');
+  const porMes = rsEmbudo_(personas, (p) => `${MES[+String(p.creado).slice(5, 7) - 1]} ${String(p.creado).slice(0, 4)}`);
+  const claveMes = (k) => k.slice(4) + String(MES.indexOf(k.slice(0, 3))).padStart(2, '0');
+  const columnas = (primera) => [primera, 'Prospectos', 'Pagaron', 'Aún sin pagar', 'Perdidos', '% que paga'];
+  marca.innerHTML =
+    tabla('Prospectos que terminan pagando, por origen', 'Desde el 9 de diciembre. No cuenta las fichas que se crean solas al hacer un link o un caso, ni las importadas.', columnas('Origen'), embudo(porOrigen, (g) => (a, b) => g[b].n - g[a].n))
+    + tabla('Prospectos que terminan pagando, por mes en que llegaron', 'Un mes reciente puede subir cuando más de ellos paguen.', columnas('Mes'), embudo(porMes, () => (a, b) => claveMes(a).localeCompare(claveMes(b))))
+    + tabla('Cuánto tarda cada trámite', 'Días desde que se creó el caso hasta que se terminó en la app. «Típico» es el valor de en medio.', ['Trámite', 'Casos terminados', 'Días (típico)', 'Más rápido', 'Más lento'], rsTiempos_(casos).map((x) => [x.tramite, x.n, x.tipico, x.min, x.max]));
 }
 
 async function admTarifas(cuerpo) { return leerOp('opTarifas', [], (r) => admTarifasPinta(cuerpo, r)); }
