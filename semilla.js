@@ -145,6 +145,7 @@ function flujosLocales_(tramites) {
 /** Crea los casos de una cotización pagada (modo local). Devuelve cuántos creó. */
 function crearCasosLocal(db, c, quien) {
   const persona = db.personas.find((x) => x.id === c.personaId) || {};
+  const empresa = persona.esEmpresa ? persona : db.personas.find((x) => x.esEmpresa && x.id === (c.empresaId !== undefined ? c.empresaId : persona.empresaId));
   let n = 0;
   (c.renglones || []).forEach((r) => {
     const f = db.flujos.find((x) => x.id === r.tramiteId);
@@ -152,8 +153,10 @@ function crearCasosLocal(db, c, quien) {
     for (let i = 0; i < (r.personas || 1); i++) {
       const num = db.casos.reduce((m, x) => Math.max(m, parseInt(String(x.id).replace(/\D/g, ''), 10) || 0), 0) + 1;
       const ahora = new Date().toISOString();
-      db.casos.push({ id: 'K' + String(num).padStart(4, '0'), version: 1, cotizacionId: c.id, folio: c.folio, personaId: c.personaId, whatsapp: persona.whatsapp || '',
-        tramiteId: r.tramiteId, tramite: r.nombre, cliente: (persona.nombre || 'Cliente') + (r.personas > 1 ? ` (persona ${i + 1} de ${r.personas})` : ''),
+      const v = persona.esEmpresa && (r.viajeros || [])[i], via = v ? db.personas.find((x) => x.id === v.id && !x.esEmpresa) : null;
+      db.casos.push({ id: 'K' + String(num).padStart(4, '0'), version: 1, cotizacionId: c.id, folio: c.folio, personaId: via ? via.id : c.personaId, whatsapp: (via && via.whatsapp) || persona.whatsapp || '',
+        empresaId: empresa ? empresa.id : '', empresa: empresa ? empresa.nombre : '',
+        tramiteId: r.tramiteId, tramite: r.nombre, cliente: via ? via.nombre : (persona.nombre || 'Cliente') + (r.personas > 1 ? ` (persona ${i + 1} de ${r.personas})` : ''),
         pasos: JSON.parse(JSON.stringify(f.pasos)), paso: 0, pila: [], estado: 'Abierto', inicioPaso: ahora, limite: '', datos: {}, creado: ahora,
         bitacora: [{ fecha: ahora, quien, que: `Caso creado por el pago de ${c.folio}` }] });
       n++;

@@ -243,6 +243,8 @@ const atrasado = (c) => { const l = limiteDe(c); return !!l && new Date(l) < new
 // ---------- Lista de casos ----------
 ui.casoFiltro = 'Abiertos'; ui.casoTexto = ''; ui.casoTramite = '';
 async function vistaCasos(_, ajustes) {
+  const gente = await Datos.listar('personas');
+  const empresaCaso = (c) => empresaDe(c, gente.find((p) => p.id === c.personaId), gente)?.nombre || '';
   titulo(['Casos']);
   const casos = await Datos.listar('casos');
   await cargaContactos();
@@ -282,12 +284,12 @@ async function vistaCasos(_, ajustes) {
     }).join('');
     const q = consultaBusca(ui.casoTexto);
     const lista = base
-      .filter((c) => coincide([c.cliente, c.id, c.folio, c.tramite, (contactoDe(c.cliente) || {}).contacto, (contactoDe(c.cliente) || {}).whatsapp].join(' '), q) || (ui.casoGrupo && ui.casoGrupo.has(normal(String(c.cliente || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim()))))
+      .filter((c) => coincide([c.cliente, empresaCaso(c), c.id, c.folio, c.tramite, (contactoDe(c.cliente) || {}).contacto, (contactoDe(c.cliente) || {}).whatsapp].join(' '), q) || (ui.casoGrupo && ui.casoGrupo.has(normal(String(c.cliente || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim()))))
       .sort((a, b) => (limiteDe(a) || '9999').localeCompare(limiteDe(b) || '9999'));
     $('#tabla-casos').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Caso</th><th>Cliente</th><th>Paso actual</th><th>Responsable</th><th>Límite</th>${esAdmin(ajustes.rol) ? '<th></th>' : ''}</tr></thead><tbody>
       ${lista.map((c) => `<tr class="clic" data-ir="#caso/${c.id}">
         <td><b>${h(c.id)}</b><br><small class="tenue">${h(c.tramite)}</small></td>
-        <td><div class="persona-celda">${avatar(c.cliente, 'chico')}<div><b>${h(c.cliente)}</b><small>${h([c.folio, textoContacto(contactoDe(c.cliente))].filter(Boolean).join(' · '))}</small></div></div></td>
+        <td><div class="persona-celda">${avatar(c.cliente, 'chico')}<div><b>${h(c.cliente)}</b><small>${h([empresaCaso(c), c.folio, textoContacto(contactoDe(c.cliente))].filter(Boolean).join(' · '))}</small></div></div></td>
         <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="paso-num">${c.paso + 1}/${c.pasos.length}</span> ${h(pasoDe(c).que)}` : `<span class="tenue">${h(c.estado)}</span>`}</td>
         <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="pildora ${tocaA(pasoDe(c).resp, yos) ? 'mio' : ''}">${h(nombreResp(pasoDe(c).resp))}</span>` : ''}</td>
         <td>${pildoraLimite(c)}</td>${esAdmin(ajustes.rol) ? `<td><button class="boton chico peligro fantasma" data-elimina="${h(c.id)}" title="Eliminar el caso y todo lo que se creó con él">Eliminar</button></td>` : ''}</tr>`).join('')}
@@ -363,6 +365,7 @@ const SIN_FORMULARIO_PROPIO = []; // todos los trámites con formulario crean su
 async function vistaCaso(id, ajustes) {
   let c = await Datos.obtener('casos', id);
   await cargaContactos();
+  const personas = await Datos.listar('personas');
   if (!c) { titulo(['Casos', '#casos'], ['No encontrado']); main().innerHTML = `<div class="tarjeta vacio">${ic('cotizacion')}<div>Ese caso no existe.</div></div>`; return; }
   titulo(['Casos', '#casos'], [`${c.id} · ${c.cliente}`]);
   const yo = quienSoy(ajustes);
@@ -397,6 +400,7 @@ async function vistaCaso(id, ajustes) {
     main().innerHTML = `
       <div class="pagina-cab">
         <div><h1>${h(c.cliente)} ${c.estado === 'Abierto' ? '' : pildoraCierre(c.estado)}</h1>${contactoDe(c.cliente) ? `<p style="margin:0 0 .2rem"><b>${h(textoContacto(contactoDe(c.cliente)))}</b> · <a href="${h(hrefPersona(c.cliente))}">ver o cambiar</a></p>` : ''}
+          ${(() => { const e = empresaDe(c, personas.find((x) => x.id === c.personaId), personas); return e ? `<p style="margin:0 0 .2rem">${ic('maletin')} <a href="#persona/${h(e.id)}"><b>${h(e.nombre)}</b></a></p>` : ''; })()}
           <p>${h(c.id)} · ${h(c.tramite)}${esUSA(c) ? ` · ${tipoCaso(c)}` : ''}${c.cotizacionId ? ` · <a href="#cotizacion/${h(c.cotizacionId)}">${h(c.folio)}</a>` : c.folio ? ` · ${h(c.folio)} (borrada)` : ''} · <a href="#persona/${h(c.personaId)}">ficha del prospecto</a>${Datos.operacionGuardada ? ` · <a href="${h(hrefPersona(String(c.cliente).replace(/\s*\(persona.*\)$/, '')))}">ficha del cliente</a>` : ''}</p></div>
         <div class="acciones"><a class="boton fantasma" href="#casos">${ic('atras')} Casos</a>
           ${puedeCorreo(ajustes.rol) && Datos.operacionGuardada ? `<button type="button" class="boton" data-correo="${h(c.cliente)}" data-caso="${h(c.id)}">${ic('correo')} Correo</button>` : ''}

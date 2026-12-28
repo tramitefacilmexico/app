@@ -47,7 +47,7 @@ function mensajePago(c, persona, ajustes) {
     else if (p.tipo === 'anticipo') total[total.length - 1] = `Anticipo con tarjeta: ${dinero(p.base)}`;
   }
   if (p.tipo === 'anticipo') total.push(`Saldo pendiente: ${dinero(p.pendiente)}`);
-  const v = { nombre: corto(ct ? ct.contacto : persona?.nombre), folio: c.folio + (ct ? ` (${persona.nombre})` : ''), tramites: lineasTramites(c, t).join('\n'), total: total.join('\n'),
+  const v = { nombre: ct ? corto(ct.contacto) : persona?.esEmpresa ? persona.nombre : corto(persona?.nombre), folio: c.folio + (ct ? ` (${persona.nombre})` : ''), tramites: lineasTramites(c, t).join('\n'), total: total.join('\n'),
     vigencia: `Vigencia: hasta el ${fechaLarga(sumarDias(c.fecha, c.vigenciaDias))}.`, monto: comoPesos(p.total), saldo: comoPesos(porCobrar(c)), link: p.url };
   return textoPago(ajustes, claveMensajePago(c)).replace(/\{([a-z]+)\}/g, (x, k) => (k in v ? v[k] : x));
 }
@@ -130,7 +130,7 @@ function htmlPorVerificar(c, admin) {
     ${admin ? `<button type="button" class="boton exito bloque" id="pg-si">${ic('dinero')} Confirmar pago</button><button type="button" class="boton bloque" id="pg-no">No llegó</button>` : ''}`;
 }
 /** Conecta los botones del link. `leer` guarda lo que esté escrito; `trasCambio(c)` repinta con la cotización nueva. */
-function conectarPago({ cot, persona, ajustes, antes, trasCambio }) {
+function conectarPago({ cot, persona, ajustes, antes, antesDeConfirmar, trasCambio }) {
   const ocupado = async (b, fn) => { b.disabled = true; try { await fn(); } catch (e) { toast(e.message, 'error'); } finally { b.disabled = false; } };
   const crear = (b) => ocupado(b, async () => {
     if (antes && (await antes()) === null) return;
@@ -143,6 +143,7 @@ function conectarPago({ cot, persona, ajustes, antes, trasCambio }) {
   $('#pg-copiar')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(cot().pago.url); toast('Link copiado'); } catch (e) { toast('No se pudo copiar', 'error'); } });
   $('#pg-si')?.addEventListener('click', (e) => { const b = e.currentTarget; ocupado(b, async () => {
     const c = cot(), p = c.pago;
+    if (antesDeConfirmar && !(await antesDeConfirmar())) return;
     if (!(await confirmar({ titulo: `¿Ya viste ${dinero(p.total)} en ${p.banco}?`, texto: p.tipo === 'anticipo' ? `Se registra el anticipo y quedan pendientes ${dinero(p.pendiente)}.` : 'Se registra el pago.', boton: 'Sí, confirmar pago' }))) return;
     const r = await Datos.pago('opPagoConfirmar', c.id); toast('Pago confirmado. Avísale al cliente por WhatsApp.'); await trasCambio(r.cotizacion, '');
   }); });

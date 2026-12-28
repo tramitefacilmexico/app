@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-165';
+const VERSION_APP = 'tfms-app-166';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -202,12 +202,12 @@ function elegirPersona(personas) {
     <div class="dialogo-pie"><button class="boton fantasma" data-cerrar>Cerrar</button></div>`,
   (d, cerrar) => {
     const input = $('#dlg-buscar', d); const lista = $('#dlg-lista', d); let vis = []; let sel = 0;
-    const indice = personas.map((p) => ({ p, t: normal(`${p.nombre} ${p.whatsapp || ''} ${p.correo || ''} ${textoBuscaContacto(p.nombre)}`) })).sort((a, b) => String(b.p.creado || '').localeCompare(String(a.p.creado || '')));
+    const indice = personas.map((p) => ({ p, t: normal(`${p.nombre} ${empresaDe(null, p, personas)?.nombre || ''} ${p.whatsapp || ''} ${p.correo || ''} ${textoBuscaContacto(p.nombre)}`) })).sort((a, b) => String(b.p.creado || '').localeCompare(String(a.p.creado || '')));
     const pinta = () => {
       const cq = consultaBusca(input.value);
       const todas = indice.filter((x) => coincide(x.t, cq, true));
       vis = todas.slice(0, 30).map((x) => x.p); sel = Math.min(sel, Math.max(0, vis.length - 1));
-      lista.innerHTML = vis.map((p, i) => `<li data-i="${i}" class="${i === sel ? 'sel' : ''}"><span><b>${h(p.nombre)}</b><small>${h([p.whatsapp, p.estado, motivoContacto(p.nombre, `${p.nombre} ${p.whatsapp || ''} ${p.correo || ''}`, normal(input.value.trim()))].filter(Boolean).join(' · '))}</small></span></li>`).join('')
+      lista.innerHTML = vis.map((p, i) => `<li data-i="${i}" class="${i === sel ? 'sel' : ''}"><span><b>${h(p.nombre)}</b><small>${h([p.esEmpresa ? 'Empresa' : empresaDe(null, p, personas)?.nombre, p.whatsapp, p.estado, motivoContacto(p.nombre, `${p.nombre} ${p.whatsapp || ''} ${p.correo || ''}`, normal(input.value.trim()))].filter(Boolean).join(' · '))}</small></span></li>`).join('')
         + (todas.length > 30 ? `<li style="pointer-events:none"><span><small>Hay ${todas.length}; escribe más para afinar.</small></span></li>` : todas.length ? '' : '<li style="pointer-events:none"><span><small>Nadie coincide. Usa «Persona nueva».</small></span></li>');
     };
     input.addEventListener('input', () => { sel = 0; pinta(); });
@@ -219,6 +219,38 @@ function elegirPersona(personas) {
     lista.addEventListener('click', (e) => { const li = e.target.closest('li[data-i]'); if (li) cerrar(vis[+li.dataset.i]); });
     pinta(); input.focus();
   });
+}
+
+// ---------- Empresas y agencias (como en Odoo: cada contacto es persona o empresa, y la persona puede tener empresa) ----------
+const listaEmpresas = (personas) => personas.filter((p) => p.esEmpresa).sort((a, b) => a.nombre.localeCompare(b.nombre));
+/** La empresa de una cotización o caso: la que quedó guardada en él ('' = personal) o, si no dice, la de su persona. */
+function empresaDe(registro, persona, personas) {
+  if (persona && persona.esEmpresa) return persona;
+  const id = registro && registro.empresaId !== undefined ? registro.empresaId : persona && persona.empresaId;
+  return (id && personas.find((p) => p.id === id && p.esEmpresa)) || null;
+}
+/** «Empresa, Persona», como lo muestra Odoo. */
+function conEmpresa(registro, persona, personas) {
+  if (!persona) return '';
+  const e = empresaDe(registro, persona, personas);
+  return e && e.id !== persona.id ? `${e.nombre}, ${persona.nombre}` : persona.nombre;
+}
+/** La empresa con ese nombre; si no existe, pregunta y la crea. null = cancelado. */
+async function empresaPorNombre(nombre, personas) {
+  const n = String(nombre || '').replace(/\s+/g, ' ').trim();
+  const ya = listaEmpresas(personas).find((p) => normal(p.nombre) === normal(n));
+  if (ya) return ya;
+  if (!(await confirmar({ titulo: 'Empresa nueva', texto: `«${n}» no está en la lista. ¿Crearla?`, boton: 'Crear empresa' }))) return null;
+  const g = await Datos.guardar('personas', { nombre: n, esEmpresa: true, whatsapp: '', correo: '', origen: 'WhatsApp', estado: 'Prospecto', siguiente: '', motivo: '', notas: [], creado: hoyISO() }, `Creó la empresa ${n}`);
+  personas.push(g); return g;
+}
+const opcionesEmpresa = (personas) => `<datalist id="lista-empresas">${listaEmpresas(personas).map((e) => `<option value="${h(e.nombre)}"></option>`).join('')}</datalist>`;
+/** Cotización a nombre de una empresa: cuántos nombres de viajeros faltan. */
+const sinViajero = (c) => c.renglones.reduce((s, r) => s + (r.libre ? 0 : Array.from({ length: r.personas }, (_, i) => (r.viajeros || [])[i]).filter((v) => !v).length), 0);
+async function seguirSinViajeros(c, persona) {
+  const n = persona && persona.esEmpresa ? sinViajero(c) : 0;
+  if (!n) return true;
+  return confirmar({ titulo: n === 1 ? 'Falta un viajero' : `Faltan ${n} viajeros`, texto: `Sus casos saldrían a nombre de ${persona.nombre}. Puedes ponerlos en «Quiénes viajan» antes de registrar el pago.`, boton: 'Registrar así' });
 }
 
 // ---------- Cálculos de cotización ----------
@@ -272,7 +304,11 @@ function mensajeWhatsApp(c, persona) {
   const t = totales(c);
   const nombre = (persona?.nombre || '').split(' ')[0];
   const ct = persona && contactoDe(persona.nombre);
-  const l = [ct ? `Hola ${String(ct.contacto).split(' ')[0]}, te compartimos la cotización de ${nombre} de Trámite Fácil México.` : `Hola ${nombre}, te compartimos tu cotización de Trámite Fácil México.`, `Folio: ${c.folio}`, ''];
+  const emp = persona?.esEmpresa ? persona.nombre : c.empresa || '';
+  const saludo = persona?.esEmpresa ? `Hola, te compartimos la cotización de Trámite Fácil México para ${emp}.`
+    : ct ? `Hola ${String(ct.contacto).split(' ')[0]}, te compartimos la cotización de ${nombre}${emp ? ` (${emp})` : ''} de Trámite Fácil México.`
+    : `Hola ${nombre}, te compartimos tu cotización de Trámite Fácil México${emp ? ` para ${emp}` : ''}.`;
+  const l = [saludo, `Folio: ${c.folio}`, ''];
   l.push(...lineasTramites(c, t), '', ...lineasTotal(c, t));
   if (c.conNota && String(c.notaPdf || '').trim()) l.push('');
   l.push(`Vigencia: hasta el ${fechaLarga(sumarDias(c.fecha, c.vigenciaDias))}.`, 'Pago por transferencia bancaria; te enviamos los datos al confirmar.');
@@ -282,7 +318,7 @@ function mensajeWhatsApp(c, persona) {
 const DIAS_SIN_RESPUESTA = 2;
 const ultimoToque = (c) => (c.seguimientos || []).slice(-1)[0] || c.enviadaEl || c.fecha;
 function mensajeSeguimiento(c, persona) {
-  const nombre = (persona?.nombre || '').split(' ')[0];
+  const nombre = persona?.esEmpresa ? '' : (persona?.nombre || '').split(' ')[0];
   const que = c.renglones.map((r) => r.nombre).join(', ');
   const ct = persona && contactoDe(persona.nombre);
   return [`Hola${ct ? ' ' + String(ct.contacto).split(' ')[0] : nombre ? ' ' + nombre : ''}, ¿cómo estás? Te escribo de Trámite Fácil México por la cotización ${c.folio}${ct && nombre ? ` de ${nombre}` : ''}${que ? ` (${que})` : ''}.`,
@@ -574,7 +610,7 @@ async function vistaProspectos() {
 
   const filtrados = () => {
     const t = consultaBusca(ui.crmTexto);
-    return personas.filter((p) => coincide([p.nombre, p.whatsapp, p.correo, textoBuscaContacto(p.nombre)].join(' '), t));
+    return personas.filter((p) => coincide([p.nombre, empresaDe(null, p, personas)?.nombre, p.whatsapp, p.correo, textoBuscaContacto(p.nombre)].join(' '), t));
   };
   const motivoCrm = (p) => motivoContacto(p.nombre, [p.nombre, p.whatsapp, p.correo].join(' '), normal(ui.crmTexto));
   const topes = {}; // cuántas se muestran por columna (o en la lista); «Ver más» suma
@@ -590,7 +626,7 @@ async function vistaProspectos() {
       $('#contenido-crm').innerHTML = `<div class="tablero">${ESTADOS_CRM.map((e) => { const col = base.filter((p) => p.estado === e).sort(orden);
         return `<div class="columna" data-estado="${e}"><div class="columna-cab">${etiqueta(e)}<small>${col.length}</small></div>
           ${col.slice(0, tope(e, 40)).map((p) => { const v = valorAbierto(p.id); return `<a class="ficha" draggable="true" data-id="${p.id}" href="#persona/${p.id}">
-            <div class="ficha-cab">${avatar(p.nombre, 'chico')}<b>${h(p.nombre)}</b></div>${motivoCrm(p) ? `<small class="tenue">${h(motivoCrm(p))}</small>` : ''}
+            <div class="ficha-cab">${avatar(p.nombre, 'chico')}<b>${h(p.nombre)}</b></div>${p.esEmpresa ? '<small class="tenue">Empresa</small>' : p.empresaId ? `<small class="tenue">${h(empresaDe(null, p, personas)?.nombre || '')}</small>` : ''}${motivoCrm(p) ? `<small class="tenue">${h(motivoCrm(p))}</small>` : ''}
             <div class="ficha-pie">${CERRADOS_CRM.includes(p.estado) ? '' : pildoraSeguimiento(p)}<span class="pildora">${h(p.origen)}</span>${v ? `<span class="pildora">${dinero(v)}</span>` : ''}</div></a>`; }).join('')}
           ${botonMas(e, 40, col.length)}
         </div>`; }).join('')}</div>
@@ -602,7 +638,7 @@ async function vistaProspectos() {
       $('#contenido-crm').innerHTML = `<section class="tarjeta">${lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil">
         <thead><tr><th>Persona</th><th>WhatsApp</th><th>Origen</th><th>Estado</th><th>Seguimiento</th></tr></thead><tbody>
         ${lista.slice(0, tope('lista', 100)).map((p) => `<tr class="clic" data-ir="#persona/${p.id}">
-          <td><div class="persona-celda">${avatar(p.nombre)}<div><b>${h(p.nombre)}</b><small>${h([p.correo || 'Sin correo', motivoCrm(p)].filter(Boolean).join(' · '))}</small></div></div></td>
+          <td><div class="persona-celda">${avatar(p.nombre)}<div><b>${h(p.nombre)}</b><small>${h([p.esEmpresa ? 'Empresa' : empresaDe(null, p, personas)?.nombre, p.correo || 'Sin correo', motivoCrm(p)].filter(Boolean).join(' · '))}</small></div></div></td>
           <td class="ocultar-movil">${h(p.whatsapp)}</td><td class="ocultar-movil">${h(p.origen)}</td><td>${etiqueta(p.estado)}</td>
           <td class="ocultar-movil">${pildoraSeguimiento(p)} <span class="tenue chico">${h(p.motivo || '')}</span></td></tr>`).join('')}
         </tbody></table></div>` : `<div class="vacio">${ic('buscar')}<div>No hay prospectos con ese filtro.</div></div>`}</section>
@@ -655,20 +691,32 @@ async function propagaNombre(p, nombreNuevo, casosP) {
   return fallos.length ? 'Se guardó el prospecto, pero en sus casos/links: ' + fallos.join(' | ') : '';
 }
 
-async function vistaPersona(id, ajustes) {
+async function vistaPersona(idCrudo, ajustes) {
+  const [id, query] = String(idCrudo).split('?');
   const nuevo = id === 'nuevo';
   const p = nuevo ? { nombre: '', whatsapp: '', correo: '', origen: 'WhatsApp', estado: 'Prospecto', siguiente: hoyISO(), motivo: 'Primer contacto', notas: [], creado: hoyISO() } : await Datos.obtener('personas', id);
   if (!p) { titulo(['Prospectos', '#prospectos'], ['No encontrado']); main().innerHTML = `<div class="tarjeta vacio">${ic('personas')}<div>Ese prospecto no existe.</div></div>`; return; }
   titulo(['Prospectos', '#prospectos'], [nuevo ? 'Nuevo' : p.nombre]);
-  const cots = nuevo ? [] : (await Datos.listar('cotizaciones')).filter((c) => c.personaId === id);
-  const casosP = nuevo ? [] : (await Datos.listar('casos')).filter((k) => k.personaId === id);
+  const personas = await Datos.listar('personas');
+  if (nuevo) p.empresaId = new URLSearchParams(query || '').get('empresa') || '';
+  const porId = (x) => personas.find((q) => q.id === x);
+  // En una empresa entra lo suyo y lo de su gente que quedó a nombre de ella.
+  const suyo = (r) => r.personaId === id || (p.esEmpresa && empresaDe(r, porId(r.personaId), personas)?.id === id);
+  const cots = nuevo ? [] : (await Datos.listar('cotizaciones')).filter(suyo);
+  const todosK = nuevo ? [] : await Datos.listar('casos');
+  const casosP = todosK.filter((k) => k.personaId === id);
+  const casosE = p.esEmpresa ? todosK.filter(suyo) : [];
+  const gente = p.esEmpresa ? personas.filter((q) => q.empresaId === id).sort((a, b) => a.nombre.localeCompare(b.nombre)) : [];
+  const empresa = p.esEmpresa ? null : porId(p.empresaId);
   if (!nuevo) await cargaContactos();
 
   const formulario = `
     <form id="f-persona" class="tarjeta">
       <div class="tarjeta-cab"><h2>${nuevo ? 'Datos del prospecto' : 'Datos'}</h2></div>
       <div class="tarjeta-cuerpo rejilla">
-        <label class="campo ancho"><span>Nombre completo</span><input name="nombre" required value="${h(p.nombre)}" placeholder="Nombre y apellidos" ${nuevo ? 'autofocus' : ''}></label>
+        <label class="campo"><span>Tipo</span><select name="tipo"><option value="persona">Persona</option><option value="empresa" ${p.esEmpresa ? 'selected' : ''}>Empresa o agencia</option></select></label>
+        <label class="campo" id="campo-empresa" ${p.esEmpresa ? 'style="display:none"' : ''}><span>Empresa o agencia (opcional)</span><input name="empresa" list="lista-empresas" autocomplete="off" value="${h(empresa?.nombre || '')}" placeholder="Escribe para buscar o crear">${opcionesEmpresa(personas)}</label>
+        <label class="campo ancho"><span id="rotulo-nombre">${p.esEmpresa ? 'Nombre de la empresa' : 'Nombre completo'}</span><input name="nombre" required value="${h(p.nombre)}" ${nuevo ? 'autofocus' : ''}></label>
         <label class="campo"><span>WhatsApp</span><input name="whatsapp" inputmode="tel" pattern="[0-9 ]{10,14}" value="${h(p.whatsapp)}" placeholder="10 dígitos"></label>
         <label class="campo"><span>Correo</span><input name="correo" type="email" value="${h(p.correo)}" placeholder="nombre@correo.com"></label>
         <label class="campo"><span>Origen</span><select name="origen">${ORIGENES.map((o) => `<option ${o === p.origen ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
@@ -686,7 +734,7 @@ async function vistaPersona(id, ajustes) {
     const idx = ESTADOS_CRM.indexOf(p.estado);
     const eventos = [
       ...p.notas.map((n) => ({ fecha: n.fecha, html: h(n.texto), tipo: '' })),
-      ...cots.map((c) => ({ fecha: c.fecha, html: `<a href="#cotizacion/${c.id}">${h(c.folio)}</a> · ${dinero(totales(c).total)} ${etiqueta(estadoEfectivo(c))}`, tipo: 'cot' })),
+      ...cots.map((c) => ({ fecha: c.fecha, html: `<a href="#cotizacion/${c.id}">${h(c.folio)}</a>${c.personaId !== id ? ` · ${h(porId(c.personaId)?.nombre || '')}` : ''} · ${dinero(totales(c).total)} ${etiqueta(estadoEfectivo(c))}`, tipo: 'cot' })),
       ...casosP.map((k) => ({ fecha: String(k.creado || '').slice(0, 10), html: `Caso <a href="#caso/${k.id}">${h(k.id)}</a> · ${h(k.tramite)} · ${k.estado === 'Abierto' ? `paso ${k.paso + 1}/${k.pasos.length}` : h(k.estado)}`, tipo: 'cot' })),
       { fecha: p.creado, html: `Se registró como prospecto (${h(p.origen)})`, tipo: '' },
     ].sort((a, b) => b.fecha.localeCompare(a.fecha));
@@ -707,6 +755,7 @@ async function vistaPersona(id, ajustes) {
             <div class="perfil">${avatar(p.nombre, 'grande')}
               <div><h1>${h(p.nombre)}</h1>
                 <div class="contactos">
+                  ${p.esEmpresa ? '<span class="pildora">Empresa</span>' : empresa ? `<a class="pildora" href="#persona/${empresa.id}">${ic('maletin')}${h(empresa.nombre)}</a>` : ''}
                   ${p.whatsapp ? `<span class="pildora">${ic('tel')}${h(p.whatsapp)}</span>` : ''}
                   ${p.correo ? `<span class="pildora">${ic('correo')}${h(p.correo)}</span>` : ''}
                   <span class="pildora">${ic('origen')}${h(p.origen)}</span>
@@ -715,6 +764,18 @@ async function vistaPersona(id, ajustes) {
             <div id="p-ct" style="margin-top:.7rem"></div>
             <div class="etapas">${ESTADOS_CRM.map((e, i) => `<button data-etapa="${e}" class="${e === p.estado ? 'actual' : ''} ${i < idx && p.estado !== 'Perdido' && e !== 'Perdido' ? 'pasada' : ''} ${e === 'Perdido' ? 'perdido' : ''}">${e}</button>`).join('')}</div>
           </section>
+          ${p.esEmpresa ? `<section class="tarjeta">
+            <div class="tarjeta-cab"><h2>Sus personas <small class="tenue">${gente.length}</small></h2><a class="boton chico" href="#persona/nuevo?empresa=${id}">${ic('mas')} Agregar persona</a></div>
+            <ul class="filas">${gente.map((q) => `<li class="fila">${avatar(q.nombre, 'chico')}<div class="fila-texto"><a href="#persona/${q.id}"><b>${h(q.nombre)}</b></a><small>${h([q.whatsapp, q.estado].filter(Boolean).join(' · '))}</small></div></li>`).join('') || '<li class="fila"><span class="tenue">Todavía no hay nadie. Agrégalas aquí o elige esta empresa en su ficha.</span></li>'}</ul>
+          </section>
+          <section class="tarjeta">
+            <div class="tarjeta-cab"><h2>Trámites <small class="tenue">${casosE.length}</small></h2></div>
+            <ul class="filas">${casosE.map((k) => `<li class="fila"><div class="fila-texto"><a href="#caso/${h(k.id)}"><b>${h(k.cliente)}</b></a><small>${h(k.tramite)} · ${k.estado === 'Abierto' ? `paso ${k.paso + 1}/${k.pasos.length}: ${h(k.pasoActual || (k.pasos[k.paso] || {}).que || '')}` : h(k.estado)}</small></div></li>`).join('') || '<li class="fila"><span class="tenue">Sin trámites todavía.</span></li>'}</ul>
+          </section>
+          <section class="tarjeta">
+            <div class="tarjeta-cab"><h2>Cotizaciones <small class="tenue">${cots.length}</small></h2>${cots.some((c) => c.estado === 'Pagada' && porCobrar(c) > 0) ? `<span class="pildora ambar">Por cobrar ${dinero(cots.filter((c) => c.estado === 'Pagada').reduce((s, c) => s + porCobrar(c), 0))}</span>` : ''}</div>
+            <ul class="filas">${cots.map((c) => `<li class="fila"><div class="fila-texto"><a href="#cotizacion/${c.id}"><b>${h(c.folio)}</b></a><small>${h([porId(c.personaId)?.nombre, dinero(totales(c).total)].filter(Boolean).join(' · '))}</small></div>${etiqueta(estadoEfectivo(c))}</li>`).join('') || '<li class="fila"><span class="tenue">Sin cotizaciones todavía.</span></li>'}</ul>
+          </section>` : ''}
           ${formulario}
         </div>
         <div class="pila pegajoso">
@@ -727,11 +788,20 @@ async function vistaPersona(id, ajustes) {
       </div>`;
   }
 
+  const tipo = $('#f-persona [name=tipo]');
+  tipo.addEventListener('change', () => { const emp = tipo.value === 'empresa'; $('#campo-empresa').style.display = emp ? 'none' : ''; $('#rotulo-nombre').textContent = emp ? 'Nombre de la empresa' : 'Nombre completo'; });
   $('#f-persona').addEventListener('submit', async (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(e.target));
     d.whatsapp = d.whatsapp.replace(/\D/g, '');
-    const otros = (await Datos.listar('personas')).filter((x) => x.id !== p.id && ((d.whatsapp && x.whatsapp === d.whatsapp) || (d.correo && x.correo.toLowerCase() === d.correo.toLowerCase())));
+    const esEmpresa = d.tipo === 'empresa', nombreEmpresa = esEmpresa ? '' : d.empresa.trim();
+    delete d.tipo; delete d.empresa;
+    if (p.esEmpresa && !esEmpresa && gente.length) return toast(`Tiene ${gente.length} persona(s): quítales la empresa antes de cambiar el tipo.`, 'error');
+    const otraE = nombreEmpresa ? await empresaPorNombre(nombreEmpresa, personas) : null;
+    if (nombreEmpresa && !otraE) return;
+    d.esEmpresa = esEmpresa; d.empresaId = otraE && otraE.id !== p.id ? otraE.id : '';
+    // Una persona y su empresa pueden compartir WhatsApp o correo: no cuenta como duplicado.
+    const otros = (await Datos.listar('personas')).filter((x) => x.id !== p.id && x.id !== d.empresaId && !(esEmpresa && x.empresaId === p.id) && ((d.whatsapp && x.whatsapp === d.whatsapp) || (d.correo && String(x.correo || '').toLowerCase() === d.correo.toLowerCase())));
     if (otros.length && !e.target.dataset.confirmado) {
       const dup = $('#duplicado'); dup.hidden = false;
       dup.innerHTML = `${ic('info')}<div>Ya existe alguien con ese WhatsApp o correo: ${otros.map((o) => `<a href="#persona/${o.id}"><b>${h(o.nombre)}</b></a>`).join(', ')}. Si de verdad es otra persona, pulsa Guardar otra vez.</div>`;
@@ -770,22 +840,26 @@ async function vistaPersona(id, ajustes) {
 }
 
 // ---------- Persona nueva desde una cotización (todavía no ha mandado nada) ----------
-async function personaNueva(personas) {
+async function personaNueva(personas, empresaFija = '') {
   const d = await abrirDialogo(`
     <form class="dialogo-forma" id="f-pn">
       <div class="dialogo-cab"><h2>Persona nueva</h2><p>Se guarda en Prospectos y queda elegida en la cotización.</p></div>
       <div class="dialogo-cuerpo pila" style="gap:.8rem">
+        <label class="campo"><span>Tipo</span><select name="tipo"><option value="persona">Persona</option><option value="empresa">Empresa o agencia</option></select></label>
         <label class="campo"><span>Nombre</span><input name="nombre" required maxlength="120" autocomplete="off"></label>
+        <label class="campo"><span>Empresa o agencia (opcional, si es persona)</span><input name="empresa" list="lista-empresas" autocomplete="off" value="${h(empresaFija)}">${opcionesEmpresa(personas)}</label>
         <label class="campo"><span>WhatsApp (opcional)</span><input name="whatsapp" inputmode="tel" pattern="[0-9 ]{10,14}" title="10 dígitos" autocomplete="off"></label>
         <label class="campo"><span>Origen</span><select name="origen">${ORIGENES.map((o) => `<option ${o === 'WhatsApp' ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
       </div>
       <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button type="submit" class="boton primario">Guardar</button></div>
     </form>`,
-  (dlg, cerrar) => { $('[name=nombre]', dlg).focus(); $('#f-pn', dlg).addEventListener('submit', (e) => { e.preventDefault(); const x = e.target.elements; if (x.nombre.value.trim()) cerrar({ nombre: x.nombre.value.trim(), whatsapp: x.whatsapp.value.replace(/\D/g, ''), origen: x.origen.value }); }); });
+  (dlg, cerrar) => { $('[name=nombre]', dlg).focus(); $('#f-pn', dlg).addEventListener('submit', (e) => { e.preventDefault(); const x = e.target.elements; if (x.nombre.value.trim()) cerrar({ nombre: x.nombre.value.trim(), whatsapp: x.whatsapp.value.replace(/\D/g, ''), origen: x.origen.value, esEmpresa: x.tipo.value === 'empresa', empresa: x.empresa.value.trim() }); }); });
   if (!d) return null;
   const ya = personas.find((p) => (d.whatsapp && String(p.whatsapp || '').replace(/\D/g, '') === d.whatsapp) || normal(p.nombre) === normal(d.nombre));
   if (ya && (await confirmar({ titulo: 'Ya está registrada', texto: `Existe ${ya.nombre} con ese nombre o WhatsApp. ¿Usar ese registro?`, boton: 'Usar ese registro' }))) return ya;
   if (ya && !(await confirmar({ titulo: '¿Crear otra persona?', texto: `Quedarán dos registros parecidos a ${ya.nombre}.`, boton: 'Crear otra' }))) return null;
+  const nombreEmpresa = d.esEmpresa ? '' : d.empresa; delete d.empresa;
+  if (nombreEmpresa) { const e = await empresaPorNombre(nombreEmpresa, personas); if (!e) return null; d.empresaId = e.id; }
   try { return await Datos.guardar('personas', { ...d, correo: '', estado: 'Prospecto', siguiente: hoyISO(), motivo: 'Primer contacto', notas: [], creado: hoyISO() }, `Creó prospecto ${d.nombre}`); }
   catch (e) { toast(e.message, 'error'); return null; }
 }
@@ -901,13 +975,13 @@ async function vistaCotizaciones(_, ajustes) {
     $$('#filtro button').forEach((b) => b.classList.toggle('activo', b.dataset.e === ui.cotEstado));
     const t = consultaBusca(ui.cotTexto);
     const lista = cots.filter((c) => { const e = estadoEfectivo(c); return ui.cotEstado === 'Todas' || (ui.cotEstado === 'Abiertas' ? ['Borrador', 'Enviada', 'Aceptada', 'Por verificar'].includes(e) : e === ui.cotEstado); })
-      .filter((c) => coincide([c.folio, persona(c.personaId)?.nombre, textoBuscaContacto(persona(c.personaId)?.nombre), ...c.renglones.map((r) => r.nombre)].join(' '), t))
+      .filter((c) => coincide([c.folio, conEmpresa(c, persona(c.personaId), personas), textoBuscaContacto(persona(c.personaId)?.nombre), ...c.renglones.map((r) => r.nombre)].join(' '), t))
       .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.folio.localeCompare(a.folio));
     $('#tabla-cot').innerHTML = lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil"><thead><tr><th>Folio</th><th>Persona</th><th>Trámites</th><th class="num">Honorarios</th><th>Estado</th><th>Vigencia</th>${puedeBorrar ? '<th></th>' : ''}</tr></thead><tbody>
       ${lista.map((c) => { const p = persona(c.personaId); const ef = estadoEfectivo(c); const vence = sumarDias(c.fecha, c.vigenciaDias);
         return `<tr class="clic" data-ir="#cotizacion/${c.id}">
           <td><b>${h(c.folio)}</b><br><small class="tenue">${fechaLarga(c.fecha)}</small></td>
-          <td><div class="persona-celda">${avatar(p?.nombre, 'chico')}<span>${h(p?.nombre || '—')}${p ? (() => { const m = motivoContacto(p.nombre, [c.folio, p.nombre, ...c.renglones.map((r) => r.nombre)].join(' '), t); return m ? `<br><small class="tenue">${h(m)}</small>` : ''; })() : ''}</span></div></td>
+          <td><div class="persona-celda">${avatar(p?.nombre, 'chico')}<span>${h(conEmpresa(c, p, personas) || '—')}${p ? (() => { const m = motivoContacto(p.nombre, [c.folio, p.nombre, ...c.renglones.map((r) => r.nombre)].join(' '), t); return m ? `<br><small class="tenue">${h(m)}</small>` : ''; })() : ''}</span></div></td>
           <td class="ocultar-movil">${h(c.renglones.map((r) => `${r.nombre}${r.personas > 1 ? ` ×${r.personas}` : ''}`).join(', '))}</td>
           <td class="num"><b>${dinero(totales(c).total)}</b></td><td>${etiqueta(ef)}${porCobrar(c) > 0 && c.estado === 'Pagada' ? `<br><small class="tenue">Faltan ${dinero(porCobrar(c))}</small>` : ''}</td>
           <td class="ocultar-movil">${['Borrador', 'Enviada'].includes(ef) ? `<span class="pildora ${difDias(vence) <= 2 ? 'ambar' : ''}">${ic('reloj')}${relativo(vence)}</span>` : ef === 'Vencida' ? `<span class="pildora rojo">${ic('reloj')}Venció ${fechaCorta(vence)}</span>` : '<span class="tenue chico">—</span>'}</td>${puedeBorrar ? `<td><button type="button" class="boton icono chico peligro" data-borrar="${c.id}" title="Eliminar ${h(c.folio)}" aria-label="Eliminar ${h(c.folio)}">${ic('basura')}</button></td>` : ''}</tr>`; }).join('')}
@@ -968,7 +1042,7 @@ function htmlPdf(c, persona, t, datosPago, emisor) { // emisor: datos fiscales (
       </div>
       ${c.iva && emisor && emisor.rfc ? `<p class="pdf-emisor"><b>Emisor: ${h(emisor.nombre)}</b> · RFC ${h(emisor.rfc)} · C.P. ${h(emisor.cp)}<br>Régimen fiscal: ${h(emisor.regimen)}</p>` : ''}
       <div class="pdf-datos">
-        <div class="pdf-dato"><small>Para</small><b>${h(persona?.nombre || '—')}</b>${[persona?.whatsapp, persona?.correo].filter(Boolean).map((x) => `<span>${h(x)}</span>`).join('')}</div>
+        <div class="pdf-dato"><small>Para</small><b>${h((c.empresa && persona && !persona.esEmpresa ? `${c.empresa}, ${persona.nombre}` : persona?.nombre) || '—')}</b>${[persona?.whatsapp, persona?.correo].filter(Boolean).map((x) => `<span>${h(x)}</span>`).join('')}</div>
         <div class="pdf-dato"><small>Fecha</small><b>${fechaLarga(c.fecha)}</b></div>
         <div class="pdf-dato"><small>Vigente hasta</small><b>${vence}</b></div>
       </div>
@@ -1031,6 +1105,8 @@ async function vistaCotizacion(idCrudo, ajustes) {
   };
   // El mensaje para el cliente va justo abajo del link de pago; si no hay link a la vista, en su propia tarjeta.
   const conLinkArriba = (ef) => conLinkDePago() && ['Enviada', 'Aceptada', 'Pagada'].includes(ef) && (ef !== 'Pagada' || porCobrar(c) > 0) && !!htmlLinkPago(c);
+  /** Deja en la cotización el nombre de su empresa, para el PDF y los mensajes. */
+  const ponEmpresa = () => { const e = empresaDe(c, personas.find((p) => p.id === c.personaId), personas); c.empresa = e ? e.nombre : ''; };
   const htmlMensajePago = () => {
     const persona = personas.find((p) => p.id === c.personaId), texto = mensajePago(c, persona, ajustes), tel = telDePersona(persona);
     return `<div class="tarjeta-cab"><h2>${c.pago.estado === 'Activo' ? 'Mensaje de WhatsApp' : 'Avísale por WhatsApp'}</h2><a class="sub" href="#administracion/plantillas">Editar plantilla</a></div>
@@ -1068,13 +1144,16 @@ async function vistaCotizacion(idCrudo, ajustes) {
   };
 
   const pinta = () => {
+    ponEmpresa();
     const ef = estadoEfectivo(c); const t = totales(c); const persona = personas.find((p) => p.id === c.personaId);
+    const suEmpresa = persona && !persona.esEmpresa ? personas.find((p) => p.id === persona.empresaId && p.esEmpresa) : null;
+    const porPoner = persona?.esEmpresa && c.renglones.some((r) => !r.libre);
     const casosDeCot = todosCasos.filter((k) => k.cotizacionId === c.id);
     const vence = sumarDias(c.fecha, c.vigenciaDias);
     main().innerHTML = `
     <div class="pantalla">
       <div class="pagina-cab">
-        <div><h1>${h(c.folio)} ${etiqueta(ef)}</h1><p>${persona ? `Para <a href="#persona/${persona.id}">${h(persona.nombre)}</a> · ` : ''}${fechaLarga(c.fecha)} · vence ${fechaLarga(vence)}</p></div>
+        <div><h1>${h(c.folio)} ${etiqueta(ef)}</h1><p>${persona ? `Para <a href="#persona/${persona.id}">${h(conEmpresa(c, persona, personas))}</a> · ` : ''}${fechaLarga(c.fecha)} · vence ${fechaLarga(vence)}</p></div>
         <div class="acciones"><a class="boton fantasma" href="#cotizaciones">${ic('atras')} Cotizaciones</a>${c.id ? `<button id="imprimir" class="boton">${ic('imprimir')} PDF</button>${c.id && puedePrecios ? `<button type="button" id="borrar-cot" class="boton icono peligro" title="Eliminar cotización" aria-label="Eliminar cotización">${ic('basura')}</button>` : ''}` : ''}</div>
       </div>
       <div class="columnas">
@@ -1082,7 +1161,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
           <section class="tarjeta">
             <div class="tarjeta-cab"><h2>Cliente y vigencia</h2>${editable ? '' : `<span class="sub">${ic('candado')}</span>`}</div>
             <div class="tarjeta-cuerpo rejilla tres">
-              <div class="pila" style="gap:.35rem"><div class="campo"><span>Persona</span><input type="hidden" id="c-persona" value="${h(c.personaId || '')}"><button type="button" class="boton bloque" id="elegir-persona" ${dis}>${ic('buscar')} ${h(persona ? persona.nombre : 'Elige a la persona…')}</button></div>${editable ? `<div><button type="button" class="boton chico fantasma" id="persona-nueva">${ic('mas')} Persona nueva</button></div>` : ''}</div>
+              <div class="pila" style="gap:.35rem"><div class="campo"><span>Persona</span><input type="hidden" id="c-persona" value="${h(c.personaId || '')}"><button type="button" class="boton bloque" id="elegir-persona" ${dis}>${ic('buscar')} ${h(persona ? persona.nombre : 'Elige a la persona…')}</button></div>${suEmpresa ? `<label class="extra-op ${c.empresa ? 'activo' : ''}" style="align-self:flex-start"><input type="checkbox" id="c-empresa" ${c.empresa ? 'checked' : ''} ${dis}> A nombre de ${h(suEmpresa.nombre)}</label>` : ''}${editable ? `<div><button type="button" class="boton chico fantasma" id="persona-nueva">${ic('mas')} Persona nueva</button></div>` : ''}</div>
               <label class="campo"><span>Fecha</span><input type="date" id="c-fecha" value="${h(c.fecha)}" ${dis}></label>
               <label class="campo"><span>Vigencia (días)</span><input type="number" min="1" id="c-vig" value="${c.vigenciaDias}" ${dis}></label>
             </div>
@@ -1111,6 +1190,12 @@ async function vistaCotizacion(idCrudo, ajustes) {
             </div>` : ''}
             <div class="tarjeta-cuerpo">${editable ? `<button class="agregar" id="agregar">${ic('mas')} Agregar trámite</button>` : c.renglones.length ? '' : '<p class="tenue">Sin trámites.</p>'}</div>
           </section>
+          ${porPoner ? `<section class="tarjeta">
+            <div class="tarjeta-cab"><h2>Quiénes viajan</h2><span class="sub">Cada quien tendrá su propio caso</span></div>
+            <div class="tarjeta-cuerpo pila" style="gap:.4rem">
+              ${c.renglones.map((r, i) => (r.libre ? '' : Array.from({ length: r.personas }, (_, n) => { const v = (r.viajeros || [])[n]; return `<div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap"><span class="chico tenue" style="flex:1;min-width:9rem">${h(r.nombre)}${r.personas > 1 ? ` · ${n + 1} de ${r.personas}` : ''}</span><button type="button" class="boton chico viajero" data-i="${i}" data-n="${n}" ${c.estado === 'Pagada' ? 'disabled' : ''}>${v ? h(v.nombre) : `${ic('buscar')} Elegir`}</button>${c.estado === 'Pagada' ? '' : `<button type="button" class="boton chico fantasma viajero-nuevo" data-i="${i}" data-n="${n}">${ic('mas')} Nueva</button>`}</div>`; }).join(''))).join('')}
+            </div>
+          </section>` : ''}
           <section class="tarjeta">
             <div class="tarjeta-cab"><h2>Nota para el cliente</h2><span class="sub">Opcional · sale en el PDF y en el mensaje</span></div>
             <div class="tarjeta-cuerpo pila" style="gap:.5rem">
@@ -1234,6 +1319,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
     if (!c.personaId) { toast('Elige a la persona.', 'error'); $('#elegir-persona')?.focus(); return null; }
     if (!c.renglones.length) { toast('Agrega al menos un trámite.', 'error'); return null; }
     const nuevo = !c.id;
+    ponEmpresa(); c.empresaId = empresaDe(c, personas.find((p) => p.id === c.personaId), personas)?.id || '';
     c = await Datos.guardar('cotizaciones', c, descripcion || `${nuevo ? 'Creó' : 'Editó'} cotización ${c.folio}`);
     return nuevo;
   }
@@ -1260,7 +1346,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
   };
 
   function conectar() {
-    if (conLinkDePago()) conectarPago({ cot: () => c, persona: () => personas.find((p) => p.id === c.personaId), ajustes, antes: editable ? guardar : null,
+    if (conLinkDePago()) conectarPago({ antesDeConfirmar: () => seguirSinViajeros(c, personas.find((p) => p.id === c.personaId)), cot: () => c, persona: () => personas.find((p) => p.id === c.personaId), ajustes, antes: editable ? guardar : null,
       trasCambio: async (nueva, estado) => { const abierta = location.hash === '#cotizacion/' + nueva.id; c = nueva; if (estado) await moverPersona(estado); if (abierta) render(); else location.hash = '#cotizacion/' + nueva.id; } });
     $('#msg.pago-msg')?.addEventListener('input', (e) => { const a = $('#pg-wa'); if (a) a.href = linkWhatsApp(telDePersona(personas.find((p) => p.id === c.personaId)), e.target.value); });
     $('#pn-nueva')?.addEventListener('click', () => editarPlantilla(null));
@@ -1286,15 +1372,42 @@ async function vistaCotizacion(idCrudo, ajustes) {
     $('#elegir-persona')?.addEventListener('click', async () => {
       leerCampos();
       const p = await elegirPersona(personas.filter((x) => x.estado !== 'Perdido' || x.id === c.personaId));
-      if (p) { c.personaId = p.id; pinta(); }
+      if (p) { c.personaId = p.id; delete c.empresaId; pinta(); }
     });
     $('#persona-nueva')?.addEventListener('click', async () => {
       leerCampos();
       const p = await personaNueva(personas);
       if (!p) return;
       if (!personas.some((x) => x.id === p.id)) personas.push(p);
-      c.personaId = p.id; pinta(); toast(`Cotización para ${p.nombre}`);
+      c.personaId = p.id; delete c.empresaId; pinta(); toast(`Cotización para ${p.nombre}`);
     });
+    $('#c-empresa')?.addEventListener('change', (e) => { leerCampos(); c.empresaId = e.target.checked ? personas.find((p) => p.id === c.personaId).empresaId : ''; pinta(); });
+    const ponViajero = async (b, p) => {
+      const r = c.renglones[+b.dataset.i], n = +b.dataset.n;
+      if (p.esEmpresa) return toast('Elige a una persona, no a una empresa.', 'error');
+      if (c.renglones[+b.dataset.i].viajeros?.some((v, k) => k !== n && v && v.id === p.id)) return toast(`${p.nombre} ya está en este trámite.`, 'error');
+      if (p.empresaId !== c.personaId) {
+        if (p.empresaId && !(await confirmar({ titulo: 'Es de otra empresa', texto: `${p.nombre} está en otra empresa. ¿Pasarla a ${c.empresa}?`, boton: 'Pasarla' }))) return;
+        p = await Datos.guardar('personas', { ...p, empresaId: c.personaId }, `${p.nombre} pasó a la empresa ${c.empresa}`);
+        const k = personas.findIndex((x) => x.id === p.id); if (k >= 0) personas[k] = p; else personas.push(p);
+      }
+      r.viajeros = Array.from({ length: r.personas }, (_, k) => (r.viajeros || [])[k] || null);
+      r.viajeros[n] = { id: p.id, nombre: p.nombre };
+      // Ya enviada o aceptada: la cotización no está en edición, el viajero se guarda al momento.
+      if (!editable) c = await Datos.guardar('cotizaciones', c, `${c.folio}: viajero ${p.nombre}`);
+      pinta();
+    };
+    $$('.viajero').forEach((b) => b.addEventListener('click', async () => {
+      leerCampos();
+      const lista = personas.filter((x) => !x.esEmpresa).sort((x, y) => (y.empresaId === c.personaId) - (x.empresaId === c.personaId));
+      const p = await elegirPersona(lista); if (p) try { await ponViajero(b, p); } catch (e) { toast(e.message, 'error'); }
+    }));
+    $$('.viajero-nuevo').forEach((b) => b.addEventListener('click', async () => {
+      leerCampos();
+      const p = await personaNueva(personas, c.empresa); if (!p) return;
+      if (!personas.some((x) => x.id === p.id)) personas.push(p);
+      try { await ponViajero(b, p); } catch (e) { toast(e.message, 'error'); }
+    }));
     ['#c-fecha', '#c-vig', '#c-desc', '#c-iva', '#c-con-nota'].forEach((s) => $(s)?.addEventListener('change', () => { leerCampos(); pinta(); }));
     $('#c-quita-envio')?.addEventListener('click', () => { leerCampos(); c.conEnvio = false; c.envio = 0; pinta(); });
     $('#agregar')?.addEventListener('click', async () => {
@@ -1323,6 +1436,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
     $$('[data-estado]', main()).forEach((b) => b.addEventListener('click', async () => {
       const estado = b.dataset.estado;
       if (editable && (await guardar()) === null) return;
+      if (estado === 'Pagada' && !(await seguirSinViajeros(c, personas.find((p) => p.id === c.personaId)))) return;
       if (estado === 'Por verificar') { // Lisette y Amelia: reportan monto y referencia; Roxana o Iván confirman
         const datos = await pedirPago(totales(c).total);
         if (!datos) return;
@@ -1751,9 +1865,9 @@ async function abrirPaleta() {
     ...MENU.map(([r, t, i]) => ({ g: 'Ir a', t, i, ir: '#' + r })),
   ];
   const datos0 = [
-    ...personas.map((p) => ({ g: 'Prospectos', t: p.nombre, sub: [p.estado, p.whatsapp, p.correo].filter(Boolean).join(' · '), av: p.nombre, ir: '#persona/' + p.id, busca: [p.nombre, p.whatsapp, p.correo, textoBuscaContacto(p.nombre)].join(' '), prop: [p.nombre, p.whatsapp, p.correo].join(' '), ct: p.nombre })),
+    ...personas.map((p) => ({ g: 'Prospectos', t: p.nombre, sub: [p.esEmpresa ? 'Empresa' : empresaDe(null, p, personas)?.nombre, p.estado, p.whatsapp, p.correo].filter(Boolean).join(' · '), av: p.nombre, ir: '#persona/' + p.id, busca: [p.nombre, p.whatsapp, p.correo, textoBuscaContacto(p.nombre)].join(' '), prop: [p.nombre, p.whatsapp, p.correo].join(' '), ct: p.nombre })),
     ...(await Datos.listar('casos')).map((k) => ({ g: 'Casos', t: `${k.id} · ${k.cliente}`, sub: k.estado === 'Abierto' ? `${k.tramite} · paso ${k.paso + 1}` : k.estado, i: 'maletin', ir: '#caso/' + k.id, busca: [k.id, k.cliente, k.tramite, k.folio, textoBuscaContacto(k.cliente)].join(' '), prop: [k.id, k.cliente, k.tramite, k.folio].join(' '), ct: k.cliente })),
-    ...cots.map((c) => { const p = personas.find((x) => x.id === c.personaId); return { g: 'Cotizaciones', t: `${c.folio} · ${p?.nombre || ''}`, sub: estadoEfectivo(c), i: 'cotizacion', ir: '#cotizacion/' + c.id, busca: [c.folio, p?.nombre, textoBuscaContacto(p?.nombre), ...c.renglones.map((r) => r.nombre)].join(' '), prop: [c.folio, p?.nombre, ...c.renglones.map((r) => r.nombre)].join(' '), ct: p?.nombre }; }),
+    ...cots.map((c) => { const p = personas.find((x) => x.id === c.personaId); return { g: 'Cotizaciones', t: `${c.folio} · ${conEmpresa(c, p, personas)}`, sub: estadoEfectivo(c), i: 'cotizacion', ir: '#cotizacion/' + c.id, busca: [c.folio, p?.nombre, textoBuscaContacto(p?.nombre), ...c.renglones.map((r) => r.nombre)].join(' '), prop: [c.folio, p?.nombre, ...c.renglones.map((r) => r.nombre)].join(' '), ct: p?.nombre }; }),
   ];
   const datos = datos0.map((d) => ({ ...d, busca: normal(d.busca), dig: String(d.busca).replace(/\D/g, '') }));
   const input = $('#paleta-input'); input.value = ''; fondo.hidden = false; input.focus();

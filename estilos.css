@@ -1070,3 +1070,5 @@ a.av-persona { text-decoration: none; }
 .ar-revisar a:hover { background: var(--hover); }
 .ar-revisar a b, .ar-revisar a small { display: block; }
 .ar-revisar a small { color: var(--tenue); }
+
+.aviso-linea[hidden] { display: none; }
