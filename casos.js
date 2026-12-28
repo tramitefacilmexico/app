@@ -300,6 +300,8 @@ async function vistaCasos(_, ajustes) {
   $('#f-tramite').addEventListener('change', (e) => { ui.casoTramite = e.target.value; pinta(); });
   $('#filtro').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; ui.casoFiltro = b.dataset.e; pinta(); });
   pinta();
+  // Al volver a entrar o repintarse con una búsqueda puesta, los nombres del grupo se piden de nuevo (pudo corregirse alguno).
+  if (ui.casoTexto) { const t = ui.casoTexto, campo = $('#buscar'); nombresPorGrupo(t).then((n) => { if (t === ui.casoTexto && campo.isConnected) { ui.casoGrupo = n.size ? n : null; pinta(); } }); }
 }
 
 // ---------- Eliminar un caso por completo (solo Roxana e Iván) ----------

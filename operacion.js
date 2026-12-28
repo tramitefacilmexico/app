@@ -148,20 +148,23 @@ async function barraIdCorreo(bar, nombre, getPerfil, opts) {
 const chipGrupo = (cod) => { if (!cod) return ''; const c = String(cod); let n = 0; for (let i = 0; i < c.length; i++) n = (n * 31 + c.charCodeAt(i)) % 360; return `<span class="chip-grupo" style="--gh:${n}" title="Grupo ${h(c)}: las personas con este código van juntas">👥 ${/^[MS]\d{3,8}$/i.test(c) ? 'Grupo ' : ''}${h(c)}</span>`; };
 /** Buscar por grupo en Fichas y Casos: pregunta a Trámites (misma búsqueda por código o nombre de grupo) y devuelve los nombres (sin acentos) de quienes lo tienen. */
 const _gruposBusq = new Map();
-let _enlGrupo = null, _enlGrupoT = 0;
-const enlacesParaGrupo = () => { if (!_enlGrupo || Date.now() - _enlGrupoT > 60000) { _enlGrupoT = Date.now(); _enlGrupo = Datos.operacion('opEnlaces', {}).catch((e) => { _enlGrupo = null; throw e; }); } return _enlGrupo; };
+let _enlGrupo = null, _enlGrupoT = 0, _enlGrupoG;
+/** Lo guardado de un grupo deja de valer tras cualquier cambio (corregir un nombre, mover de grupo) o al minuto (cambios hechos en otro equipo). */
+const vigenteGrupo = (cuando, gen) => gen === Datos.generacionOp && Date.now() - cuando < 60000;
+const enlacesParaGrupo = () => { if (!_enlGrupo || !vigenteGrupo(_enlGrupoT, _enlGrupoG)) { _enlGrupoT = Date.now(); _enlGrupoG = Datos.generacionOp; _enlGrupo = Datos.operacion('opEnlaces', {}).catch((e) => { _enlGrupo = null; throw e; }); } return _enlGrupo; };
 async function nombresPorGrupo(q) {
   const t = normal(q).trim();
   if (t.length < 3) return new Set();
-  if (_gruposBusq.has(t)) return _gruposBusq.get(t);
-  const nombres = new Set();
+  const g = _gruposBusq.get(t);
+  if (g && vigenteGrupo(g.cuando, g.gen)) return g.nombres;
+  const nombres = new Set(), cuando = Date.now(), gen = Datos.generacionOp;
   try {
     let pag = 1, tot = 1;
     do { const z = await Datos.operacion('opTramites', { q: String(q).trim(), pais: '', estatus: '', pagina: pag }); (z.filas || []).forEach((x) => { if (x.grupo && normal(x.grupo).includes(t)) nombres.add(normal(String(x.nombre || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim())); }); tot = Math.min(z.paginas || 1, 6); pag++; } while (pag <= tot);
   } catch (e) { return nombres; } // sin conexión: queda la búsqueda normal
   // Quien se sumó desde el link del grupo puede no estar aún en Trámites: el código también está en Enlaces.
   try { (await enlacesParaGrupo()).forEach((x) => { if (x.grupo && normal(x.grupo).includes(t)) nombres.add(normal(String(x.nombre || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim())); }); } catch (e) { /* solo Trámites */ }
-  _gruposBusq.set(t, nombres);
+  _gruposBusq.set(t, { nombres, cuando, gen });
   return nombres;
 }
 /** Trámites y Carpetas buscan en el servidor una frase seguida. Para que también encuentren las palabras en desorden («garza juan»):
