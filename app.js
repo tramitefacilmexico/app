@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-166';
+const VERSION_APP = 'tfms-app-167';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -587,7 +587,7 @@ const coincide = (texto, q, yaNormal) => {
 
 async function vistaProspectos() {
   titulo(['Prospectos']);
-  const [personas, cots] = await Promise.all([Datos.listar('personas'), Datos.listar('cotizaciones')]);
+  const [personas, cots] = await Promise.all([Datos.listar('personas'), Datos.listar('cotizaciones'), cargaContactos()]);
   const hoy = hoyISO();
   const activos = personas.filter((p) => !CERRADOS_CRM.includes(p.estado));
   const conteo = (e) => (e === 'Todos' ? personas.length : e === 'Activos' ? activos.length : personas.filter((p) => p.estado === e).length);
@@ -606,6 +606,7 @@ async function vistaProspectos() {
       <div class="campo-busqueda">${ic('buscar')}<input id="buscar" type="search" placeholder="Nombre, WhatsApp o correo" value="${h(ui.crmTexto)}"></div>
       <div class="segmentos" id="filtro-estado">${[...ESTADOS_CRM, 'Todos'].map((e) => `<button data-e="${e}">${e} <small>${conteo(e)}</small></button>`).join('')}</div>
     </div>
+    <div id="contactos-crm"></div>
     <div id="contenido-crm"></div>`;
 
   const filtrados = () => {
@@ -616,12 +617,27 @@ async function vistaProspectos() {
   const topes = {}; // cuántas se muestran por columna (o en la lista); «Ver más» suma
   const tope = (k, base) => topes[k] || base;
   const orden = (a, b) => (a.siguiente || '9999').localeCompare(b.siguiente || '9999') || String(b.creado || '').localeCompare(String(a.creado || ''));
+  /** Quien es solo contacto (no tiene ficha) también sale al buscar, aparte: no es un prospecto. */
+  const pintaContactos = () => {
+    const t = consultaBusca(ui.crmTexto), grupos = new Map(), conFicha = new Set(personas.map((p) => claveContacto(p.nombre)));
+    if (ui.crmTexto.trim()) for (const c of CONTACTOS.values()) {
+      const k = claveContacto(c.contacto);
+      if (!k || conFicha.has(k) || !coincide([c.contacto, c.whatsapp].join(' '), t)) continue;
+      const g = grupos.get(k) || { nombre: c.contacto, tel: '', de: [] };
+      g.tel = g.tel || c.whatsapp || ''; g.de.push(c.solicitante); grupos.set(k, g);
+    }
+    const ficha = (n) => personas.find((p) => claveContacto(p.nombre) === claveContacto(n));
+    $('#contactos-crm').innerHTML = grupos.size ? `<section class="tarjeta" style="margin-bottom:.7rem">
+      <div class="tarjeta-cab"><h2>Contactos</h2><span class="sub">Nos escriben por otras personas; no son prospectos</span></div>
+      <ul class="filas">${[...grupos.values()].slice(0, 20).map((g) => `<li class="fila">${avatar(g.nombre, 'chico')}<div class="fila-texto"><b>${h(g.nombre)}</b><small>Contacto de: ${g.de.map((n) => (ficha(n) ? `<a href="#persona/${ficha(n).id}">${h(n)}</a>` : h(n))).join(' · ')}</small></div>${g.tel ? `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(g.tel)}">${ic('chat')} ${h(g.tel)}</a>` : ''}</li>`).join('')}</ul></section>` : '';
+  };
   const botonMas = (k, base, total) => (total > tope(k, base) ? `<button type="button" class="boton chico fantasma" data-mas="${h(k)}" data-base="${base}">Ver más (${total - tope(k, base)})</button>` : '');
   const pinta = () => {
     $$('#cambiar-vista button').forEach((b) => b.classList.toggle('activo', b.dataset.v === ui.crmVista));
     $('#filtro-estado').style.display = ui.crmVista === 'lista' ? '' : 'none';
     $$('#filtro-estado button').forEach((b) => b.classList.toggle('activo', b.dataset.e === ui.crmEstado));
     const base = filtrados();
+    pintaContactos();
     if (ui.crmVista === 'tablero') {
       $('#contenido-crm').innerHTML = `<div class="tablero">${ESTADOS_CRM.map((e) => { const col = base.filter((p) => p.estado === e).sort(orden);
         return `<div class="columna" data-estado="${e}"><div class="columna-cab">${etiqueta(e)}<small>${col.length}</small></div>
