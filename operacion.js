@@ -2371,6 +2371,8 @@ async function pintaArchivos(c, nombre, recarga) {
   }
   const cambia = demo ? null : async (id, cambios) => (await Datos.operacion('opArchivoCambia', id, cambios)).doc;
   const casos = await Datos.listar('casos');
+  const suyos = casos.filter((k) => k.estado === 'Abierto' && normal(k.cliente).trim() === normal(nombre).trim());
+  await cargaDocsFormulario(suyos);
   c.innerHTML = '<div id="av-acc"></div><div id="av-visor"></div>';
   const acc = $('#av-acc', c), visor = $('#av-visor', c);
   const noAplica = async (x) => {
@@ -2381,15 +2383,14 @@ async function pintaArchivos(c, nombre, recarga) {
   };
   /* Lo que piden sus casos abiertos y no está: ni marcado Recibido / No aplica en el caso, ni hay un archivo de ese tipo. */
   const faltantes = (docs) => {
-    const mios = casos.filter((k) => k.estado === 'Abierto' && normal(k.cliente).trim() === normal(nombre).trim());
     const faltan = [], hay = new Set(docs.map((d) => d.tipo));
-    mios.forEach((k) => {
+    suyos.forEach((k) => {
       const est = (k.datos && k.datos.docs) || {};
       documentosDelCaso(k).forEach((d) => {
         const marcado = est[d.doc], tipo = tipoDeDoc(d.doc);
         if (marcado === 'Recibido' || marcado === 'No aplica') return;
         // La CURP no tiene tipo propio (se reconoce por el nombre del archivo) y como identificación también sirve otra.
-        const ya = hay.has(tipo) || (d.doc === 'CURP' && docs.some((x) => /curp/i.test(`${x.n} ${x.orig || ''}`))) || (d.doc === 'Identificación oficial' && hay.has('Otra identificación'));
+        const ya = d.subido || hay.has(tipo) || (d.doc === 'CURP' && docs.some((x) => /curp/i.test(`${x.n} ${x.orig || ''}`))) || (d.doc === 'Identificación oficial' && hay.has('Otra identificación'));
         if (marcado !== 'Falta' && (!d.obligatorio || d.depende || ya)) return;
         faltan.push({ id: k.id, tramite: k.tramite, doc: d.doc, tipo });
       });
@@ -2409,6 +2410,26 @@ async function pintaArchivos(c, nombre, recarga) {
   const pinta = (docs) => window.VisorArchivos.pinta(visor, nombre, docs, null, { historial, faltan: faltantes(docs), noAplica, cambia, recarga, acciones, tipos: visorDatos.tipos, tramites: visorDatos.tramites });
   pinta(ligados);
   accionesArchivos(acc, c, visor, nombre, ligados, recarga);
+  if (!demo) sigueSubidas(visor, nombre, ligados, pinta);
+}
+
+/** Un archivo recién subido tarda unos segundos en acomodarse («Subiendo…», sin miniatura): se vuelve a preguntar solo hasta que ya esté. */
+async function sigueSubidas(visor, nombre, docs, pinta) {
+  const faltan = (l) => l.filter((d) => d.enCamino).length;
+  for (const segundos of [2, 3, 3, 4, 5, 8, 10, 15, 20, 30, 30, 30]) {
+    if (!faltan(docs)) return;
+    await new Promise((ok) => setTimeout(ok, segundos * 1000));
+    if (!visor.isConnected) return;
+    let nuevos;
+    try { nuevos = (await Datos.operacionDetras('opArchivosVisor', nombre)).docs || []; } catch (e) { continue; }
+    if (!visor.isConnected) return;
+    if (faltan(nuevos) === faltan(docs) && nuevos.length === docs.length) continue;
+    // Si está escribiendo en el visor, no se repinta encima: se intenta en la siguiente vuelta.
+    const foco = document.activeElement;
+    if (foco && visor.contains(foco) && /^(INPUT|SELECT|TEXTAREA)$/.test(foco.tagName)) continue;
+    docs.splice(0, docs.length, ...nuevos); // el mismo arreglo que usan «Descargar todo» y el visor
+    pinta(docs);
+  }
 }
 
 /** Subir (botón o arrastrando; el tipo sale del nombre o de la carpeta donde se suelta), ZIP y link de subida del cliente. */
@@ -2478,7 +2499,7 @@ async function accionesArchivos(el, zona, visor, nombre, docs, recarga) {
 /** Tipo de archivo (tabla tipos_documento) que cubre un documento pedido por el formulario; '' si no hay equivalente. */
 function tipoDeDoc(doc) {
   const t = [[/^pasaporte( vigente del menor)?$/i, 'Pasaporte'], [/^visa anterior/i, 'Visa anterior'], [/^visa de (usa|estados unidos)/i, 'Visa USA'], [/^foto/i, 'Foto'], [/^ine/i, 'INE'],
-    [/^estados? de cuenta/i, 'Estado de cuenta'], [/^comprobantes de ingresos/i, 'Comprobantes de ingresos'], [/^boletos de avi/i, 'Vuelos'], [/^reservas? de hotel/i, 'Hotel'], [/^acta de nacimiento/i, 'Acta de nacimiento'], [/^acta de matrimonio/i, 'Acta de matrimonio'], [/^licencia de conducir/i, 'Licencia de conducir'], [/^identificaci[oó]n oficial$/i, 'INE']].find(([re]) => re.test(doc));
+    [/^estados? de cuenta/i, 'Estado de cuenta'], [/^comprobantes de ingresos/i, 'Comprobantes de ingresos'], [/^boletos de avi/i, 'Vuelos'], [/^reservas? de hotel/i, 'Hotel'], [/^acta de nacimiento/i, 'Acta de nacimiento'], [/^carta de (invitaci|admisi)/i, 'Carta'], [/^acta de matrimonio/i, 'Acta de matrimonio'], [/^licencia de conducir/i, 'Licencia de conducir'], [/^identificaci[oó]n oficial$/i, 'INE']].find(([re]) => re.test(doc));
   return t ? t[1] : '';
 }
 

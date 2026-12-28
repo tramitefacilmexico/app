@@ -213,8 +213,8 @@
     /* Vista previa: primero la miniatura (pesa poco); el archivo completo solo se baja al acercar o si no hay miniatura. */
     function previa(p, d, u) {
       const hueco = p.querySelector('.av-p-doc');
-      if (c._previa && c._previa.id === d.id) { hueco.replaceWith(c._previa.nodo); return; }
-      const v = c._previa = { id: d.id, nodo: hueco, z: 1, r: 0, x: 0, y: 0 }, pdf = /\.pdf$/i.test(d.orig || d.n) || d.mime === 'application/pdf', img = /\.(jpe?g|png|webp|gif|bmp)$/i.test(d.orig || d.n) || /^image\/(jpeg|png|webp|gif|bmp)$/.test(d.mime || '');
+      if (c._previa && c._previa.id === d.id && c._previa.u === u) { hueco.replaceWith(c._previa.nodo); return; }
+      const v = c._previa = { id: d.id, u, nodo: hueco, z: 1, r: 0, x: 0, y: 0 }, pdf = /\.pdf$/i.test(d.orig || d.n) || d.mime === 'application/pdf', img = /\.(jpe?g|png|webp|gif|bmp)$/i.test(d.orig || d.n) || /^image\/(jpeg|png|webp|gif|bmp)$/.test(d.mime || '');
       let hoja = null, completa = !d.copia || !u || !(pdf || img) || (d.tam || 0) > 30e6;   // completa: ya no hay nada mejor que bajar
       const mueve = () => { if (v.z <= 1) v.x = v.y = 0; if (hoja) hoja.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z}) rotate(${v.r}deg)`; hueco.classList.toggle('acercado', v.z > 1); };
       const pon = (el) => { hoja = el; hoja.classList.add('av-p-hoja'); hueco.replaceChildren(hoja); mueve(); };

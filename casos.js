@@ -233,6 +233,24 @@ const REQUISITOS_SIEMPRE = {
   Tailandia: ['Reservas de hotel'],
   Pasaporte: ['Acta de nacimiento', 'CURP', 'Identificación oficial'],
 };
+/* Cuando el cliente ya envió su formulario, el servidor sabe qué documentos le pidió según sus respuestas (p. ej. visa de negocios no lleva
+   la carta de autorización de periodista). Se guarda por link; sin respuestas (o sin conexión) queda la lista completa. */
+const docsForm = new Map(); // token -> { en, docs: Map(nombre -> { obligatorio, subido }) | null }
+async function cargaDocsFormulario(casos) {
+  const cfg = window.TFM_CONFIG || {};
+  if (Datos.modo === 'local' || !cfg.url) return;
+  await Promise.all(casos.map(async (c) => {
+    const t = tokenDeLink(c), ya = docsForm.get(t);
+    if (!t || (ya && Date.now() - ya.en < 15000)) return;
+    try {
+      const corta = new AbortController(), reloj = setTimeout(() => corta.abort(), 4000);
+      const r = await fetch(`${cfg.url.replace(/\/app$/, '/formulario')}?t=${t}`, { signal: corta.signal, headers: cfg.apikey ? { apikey: cfg.apikey, Authorization: 'Bearer ' + cfg.apikey } : {} });
+      const j = await r.json(); clearTimeout(reloj);
+      if (!j || !j.ok) return;
+      docsForm.set(t, { en: Date.now(), docs: j.data.docs ? new Map(j.data.docs.map((d) => [d.label, { obligatorio: !!d.req, subido: !!d.subido }])) : null });
+    } catch (e) { /* se queda con lo que ya se sabía */ }
+  }));
+}
 function documentosDelCaso(c) {
   const f = typeof FORMULARIO_DE_TRAMITE !== 'undefined' ? FORMULARIO_DE_TRAMITE[c.tramiteId] : null;
   if (!f) return [];
@@ -240,7 +258,17 @@ function documentosDelCaso(c) {
   const docs = (DOCUMENTOS_POR_FORMULARIO[f] || []).map((d) => (siempre.includes(d.doc) ? { ...d, obligatorio: true, depende: false } : d));
   // Lo que el formulario no pide va al final, para no mover las posiciones de los demás.
   siempre.filter((n) => !docs.some((d) => d.doc === n)).forEach((n) => docs.push({ doc: n, obligatorio: true, depende: false, nota: '' }));
-  return docs;
+  const pedidos = (docsForm.get(tokenDeLink(c)) || {}).docs;
+  if (!pedidos) return docs;
+  const est = (c.datos && c.datos.docs) || {};
+  // Lo que sus respuestas no piden no se muestra (salvo que ya se haya marcado Recibido); lo que sí piden deja de ser «según sus respuestas».
+  const suyos = docs.flatMap((d) => {
+    const p = pedidos.get(d.doc);
+    if (p) return [{ ...d, obligatorio: p.obligatorio || siempre.includes(d.doc), depende: false, subido: p.subido }];
+    return d.depende && est[d.doc] !== 'Recibido' ? [] : [d];
+  });
+  pedidos.forEach((p, doc) => { if (!docs.some((d) => d.doc === doc)) suyos.push({ doc, ...p, depende: false, nota: '' }); });
+  return suyos;
 }
 function avanceDocumentos(c) {
   const docs = documentosDelCaso(c); const est = (c.datos && c.datos.docs) || {};
@@ -380,6 +408,7 @@ async function vistaCaso(id, ajustes) {
   titulo(['Casos', '#casos'], [`${c.id} · ${c.cliente}`]);
   const yo = quienSoy(ajustes);
   c.datos = c.datos || {}; c.pila = c.pila || []; c.bitacora = c.bitacora || [];
+  await cargaDocsFormulario([c]);
   let sucio = false;
   let perfilId = null;
   const ctxMsg = { flujo: null, textoForm: '', pedido: '' };
