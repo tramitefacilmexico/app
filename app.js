@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-168';
+const VERSION_APP = 'tfms-app-169';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1966,10 +1966,8 @@ document.addEventListener('keydown', (e) => {
 });
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  // La copia guardada abre al instante; cuando llega una versión nueva (VERSION en sw.js) se recarga una vez para mostrarla.
-  const habiaControl = !!navigator.serviceWorker.controller;
-  let recargado = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!habiaControl || recargado) return; recargado = true; location.reload(); });
+  // La copia guardada abre al instante. La página nunca se recarga sola (se podría perder lo que se está escribiendo):
+  // cuando hay versión nueva lo avisa el botón «Actualizar app» y cada quien decide cuándo.
   navigator.serviceWorker.register('sw.js').then((r) => { r.update().catch(() => {}); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); }); }).catch(() => {});
 }
 
@@ -1983,17 +1981,14 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   b.innerHTML = '<span class="ba-txt">Actualizar app</span>';
   document.body.appendChild(b);
   const txt = b.querySelector('.ba-txt');
-  // Versión de referencia: la que había al abrir la página. (No se compara con VERSION_APP: otros cambios a veces solo suben VERSION en sw.js.)
+  // Se compara la versión publicada (sw.js) con la de esta página (VERSION_APP): por eso las dos se suben siempre juntas.
   const leerVersion = async () => { const t = await (await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' })).text(); const m = t.match(/const VERSION = '([^']+)'/); return m && m[1]; };
-  let base = null;
   async function hayNueva() {
     try {
       const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
       if (reg) await reg.update().catch(() => {});
       const v = await leerVersion();
-      if (!v) return;
-      if (!base) { base = v; return; }
-      if (v !== base || (reg && reg.waiting)) { b.classList.add('nueva'); txt.textContent = 'Hay versión nueva · Actualizar'; }
+      if (v && v !== VERSION_APP) { b.classList.add('nueva'); txt.textContent = 'Hay versión nueva · Actualizar'; }
     } catch (e) { /* sin conexión */ }
   }
   // Nunca se queda trabado: cada paso tiene tiempo máximo y, pase lo que pase, a los 10 s se recarga.
@@ -2013,6 +2008,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     recargar();
   });
   hayNueva();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('controllerchange', hayNueva);
   setInterval(hayNueva, 5 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') hayNueva(); });
 })();
