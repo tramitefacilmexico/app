@@ -7,7 +7,12 @@
   const MIN = 60000;
   const INACTIVO_MS = 15 * MIN, SIN_GUARDAR_MS = 3 * MIN, REPETIR_VERSION_MS = 30 * MIN, DIAS_PENDIENTE = 3;
   // Qué cambió en esta versión (una frase para el equipo). Si no coincide con VERSION_APP, solo dice que ya quedó al día.
-  const NOVEDAD = { version: 'tfms-app-180', texto: 'Nuevo: al tocar a una persona se abre encima con todo lo suyo (y su grupo). Cierras y sigues donde estabas.' };
+  // Escribir en cada versión con cambios visibles: específico (qué cambió y dónde) y en tono formal, de usted.
+  const NOVEDAD = { version: 'tfms-app-181', texto: 'Se incorporaron las siguientes mejoras:', lista: [
+    'La ficha, el prospecto y el caso de una persona se abren en una ventana sobre la lista.',
+    'Desde la ficha puede crear, renovar, cancelar y reactivar su link.',
+    'En el buscador (Ctrl K), cada persona aparece una sola vez.'
+  ] };
 
   const leer = (k, def) => { try { const v = localStorage.getItem('tfm-trami-' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } };
   const guardar = (k, v) => { try { localStorage.setItem('tfm-trami-' + k, JSON.stringify(v)); } catch (e) { /* sin espacio */ } };
@@ -226,7 +231,8 @@
     const vista = leer('version', '');
     if (vista === VERSION_APP) return;
     guardar('version', VERSION_APP);
-    avisar({ tipo: 'novedades', titulo: '¡Ya quedaste al día!', texto: NOVEDAD.version === VERSION_APP ? NOVEDAD.texto : 'Ya tienes la versión más nueva.', si: 'Entendido' });
+    const n = NOVEDAD.version === VERSION_APP ? NOVEDAD : null;
+    avisar({ tipo: 'novedades', titulo: 'Aplicación actualizada', texto: n ? n.texto : 'Ya cuenta con la versión más reciente.', lista: n ? n.lista.map((t) => ({ n: '•', t })) : null, si: 'Entendido' });
   }
 
   async function delDia(ajustes) {
