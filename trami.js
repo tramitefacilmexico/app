@@ -7,7 +7,7 @@
   const MIN = 60000;
   const INACTIVO_MS = 15 * MIN, SIN_GUARDAR_MS = 3 * MIN, REPETIR_VERSION_MS = 30 * MIN, DIAS_PENDIENTE = 3;
   // Qué cambió en esta versión (una frase para el equipo). Si no coincide con VERSION_APP, solo dice que ya quedó al día.
-  const NOVEDAD = { version: 'tfms-app-171', texto: 'Nuevo: cada fecha especial tiene su tema. Si te estorbo, toca «No molestar hoy».' };
+  const NOVEDAD = { version: 'tfms-app-172', texto: 'Nuevo: cada fecha especial tiene su tema. Si te estorbo, toca «No molestar hoy».' };
 
   const leer = (k, def) => { try { const v = localStorage.getItem('tfm-trami-' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } };
   const guardar = (k, v) => { try { localStorage.setItem('tfm-trami-' + k, JSON.stringify(v)); } catch (e) { /* sin espacio */ } };
@@ -268,12 +268,17 @@
   };
   const cumple = (nombre, propio) => ({ tema: 'cumple', titulo: propio ? `¡Feliz cumpleaños, ${nombre}!` : `¡Feliz cumple, ${nombre}!`, texto: propio ? 'Que lo pases increíble hoy.' : 'Hoy hay pastel. No olvides felicitar.' });
   const parecido = (a, b) => { const x = normal(primerNombre(a)), y = normal(primerNombre(b)); return !!x && !!y && (x.startsWith(y) || y.startsWith(x)); };
+  /** Lisette y Alex son la misma persona (la app la muestra como «Alex»): un solo renglón, el que tenga fecha. */
+  const cumpleaneros = (f) => {
+    const lista = (f.cumples || []).map((c) => ({ ...c, nombre: nombreResp(c.nombre) }));
+    return lista.filter((c, i) => !lista.some((o, k) => k !== i && o.nombre === c.nombre && o.fecha && (!c.fecha || k < i)));
+  };
   function fechas(ajustes) {
     const dia = hoy().slice(5), f = ajustes.tramiFechas || {}, yo = quienSoy(ajustes);
     const fiestas = [];
     if (dia === '12-24' || dia === '12-25') fiestas.push(FIESTAS.navidad);
     if (dia === '12-31' || dia === '01-01') fiestas.push(FIESTAS.nuevo);
-    (f.cumples || []).filter((c) => c.fecha === dia).forEach((c) => fiestas.push(cumple(c.nombre, parecido(c.nombre, yo))));
+    cumpleaneros(f).filter((c) => c.fecha === dia).forEach((c) => fiestas.push(cumple(c.nombre, parecido(c.nombre, yo))));
     if (f.aniversario === dia) fiestas.push(FIESTAS.aniversario);
     fiestas.forEach((x, i) => avisar({ tipo: 'fecha' + i, ...x, si: '¡Gracias, Trami!' }));
   }
@@ -295,7 +300,7 @@
         <h2>Fechas de Trami</h2>
         <p class="tenue chico">Ese día Trami felicita a todo el equipo. Navidad y año nuevo salen solos.</p>
         <h3>Cumpleaños</h3>
-        <div id="tf-lista">${(f.cumples || []).map(filaCumple).join('')}</div>
+        <div id="tf-lista">${cumpleaneros(f).map(filaCumple).join('')}</div>
         <p><button type="button" class="boton chico" id="tf-mas">${ic('mas')} Agregar persona</button></p>
         <h3>Aniversario de Trámite Fácil México</h3>
         <div class="tf-fila" id="tf-aniv">${selects(f.aniversario)}</div>
