@@ -1062,19 +1062,22 @@ function segAusenciasPinta(cuerpo, r) {
 
 // ---------- Fase 3: administración (todo solo Roxana e Iván; el servidor lo exige con opSoloAdmin_) ----------
 MENU.splice(MENU.findIndex((m) => m[0] === 'seguimiento') + 1, 0, ['administracion', 'Administración', 'escudo', true]);
-Object.assign(uiOp, { encPer: 'todo', encTram: '', adm: 'corte', msgQ: '', plaQ: '', plaFac: null, plaGrupo: '', actDias: 7, actSel: '' });
-const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['mensajes', 'Mensajes'], ['plantillas', 'Plantillas'], ['correos', 'Correos'], ['encuestas', 'Encuestas'], ['trami', 'Trami']];
+Object.assign(uiOp, { encPer: 'todo', encTram: '', adm: 'corte', txt: 'mensajes', txtQ: '', txtAbrir: null, msgQ: '', plaQ: '', plaFac: null, plaGrupo: '', actDias: 7, actSel: '' });
+const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['textos', 'Mensajes y plantillas'], ['encuestas', 'Encuestas'], ['trami', 'Trami']];
 
 const pesos = (n) => { const x = Number(n || 0); return '$' + x.toLocaleString('en-US', Number.isInteger(x) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 
 // Alex y Amelia: estas pestañas, solo ver (y enviar correos). El servidor (app v93) lo exige igual.
-const VISTAS_ADM_EQUIPO = ['mensajes', 'plantillas', 'correos', 'encuestas'];
+const VISTAS_ADM_EQUIPO = ['textos', 'encuestas'];
+// «Mensajes y plantillas»: un apartado con un buscador para todo y tres filtros. Las direcciones de antes (#administracion/correos…) siguen abriendo su filtro.
+const TXT_FILTROS = [['mensajes', 'Automáticos (WhatsApp)'], ['plantillas', 'Para copiar'], ['correos', 'Correos']];
 let admSoloVer = true;
 async function vistaAdministracion(sub, ajustes) {
   titulo(['Administración']);
   if (!puedeAdministracion(ajustes.rol)) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${ic('candado')}<div>Tu cuenta no puede ver esta sección.</div></div></section>`; return; }
   admSoloVer = !esAdmin(ajustes.rol);
   const vistas = VISTAS_ADM.filter((v) => !admSoloVer || VISTAS_ADM_EQUIPO.includes(v[0]));
+  if (TXT_FILTROS.some((f) => f[0] === sub)) { uiOp.txt = sub; sub = 'textos'; }
   if (sub && vistas.some((v) => v[0] === sub)) uiOp.adm = sub;
   if (!vistas.some((v) => v[0] === uiOp.adm)) uiOp.adm = vistas[0][0];
   main().innerHTML = `
@@ -1083,7 +1086,7 @@ async function vistaAdministracion(sub, ajustes) {
     <div id="adm-cuerpo"><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>`;
   $$('#adm-vistas [data-v]').forEach((b) => b.addEventListener('click', () => { location.hash = '#administracion/' + b.dataset.v; }));
   const cuerpo = $('#adm-cuerpo');
-  try { await ({ corte: admCorte, resumen: admResumen, tarifas: admTarifas, actividad: admActividad, mensajes: admMensajes, plantillas: admPlantillas, correos: admCorreos, encuestas: admEncuestas, trami: admTrami })[uiOp.adm](cuerpo); }
+  try { await ({ corte: admCorte, resumen: admResumen, tarifas: admTarifas, actividad: admActividad, textos: admTextos, encuestas: admEncuestas, trami: admTrami })[uiOp.adm](cuerpo); }
   catch (e) { cuerpo.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message || String(e))}</div></section>`; }
 }
 
@@ -1437,12 +1440,67 @@ function tarjetaTextoVer_(x, filas, precios) {
   return d;
 }
 
+async function admTextos(cuerpo) {
+  uiOp.txt = uiOp.txt || 'mensajes';
+  cuerpo.innerHTML = `
+    <div class="herramientas"><div class="campo-busqueda">${ic('buscar')}<input id="txt-q" type="search" autocomplete="off" placeholder="Buscar en mensajes, plantillas y correos" value="${h(uiOp.txtQ || '')}"></div></div>
+    <div class="herramientas"><div class="segmentos" id="txt-filtros">${TXT_FILTROS.map(([k, t]) => `<button type="button" data-f="${k}">${h(t)}</button>`).join('')}</div></div>
+    <div id="txt-res"></div><div id="txt-cuerpo"></div>`;
+  const q = $('#txt-q', cuerpo), res = $('#txt-res', cuerpo), dentro = $('#txt-cuerpo', cuerpo);
+  let todo = null, espera;
+  const marca = (buscando) => $$('[data-f]', cuerpo).forEach((b) => b.classList.toggle('activo', !buscando && b.dataset.f === uiOp.txt));
+  const abreFiltro = async (filtro) => {
+    uiOp.txt = filtro; uiOp.txtQ = q.value = ''; res.innerHTML = ''; dentro.hidden = false; marca(false);
+    dentro.innerHTML = '<div><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>';
+    history.replaceState(null, '', '#administracion/' + filtro);
+    const caja = dentro.firstChild;
+    try { await ({ mensajes: admMensajes, plantillas: admPlantillas, correos: admCorreos })[filtro](caja); } catch (e) { caja.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message || String(e))}</div></section>`; }
+  };
+  const junta = async () => {
+    const [m, p, c, a] = await Promise.all([Datos.operacion('opMensajes'), Datos.operacion('opPlantillas'), Datos.operacion('opCorreoDatos', ''), Datos.ajustes()]);
+    const correos = c.plantillas || [];
+    return {
+      mensajes: (m.secciones || []).flatMap((s) => s.items.map((x) => ({ id: x.id, sec: s.tit, nombre: `${s.tit} · ${x.titulo}`, texto: x.texto, buscar: x.desc || '' }))),
+      plantillas: Object.entries(MENSAJES_PAGO).map(([k, [nombre]]) => ({ pago: k, nombre: 'Link de pago · ' + nombre, texto: textoPago(a, k) }))
+        .concat((p.plantillas || []).map((x) => ({ id: x.id, nombre: x.nombre, texto: x.texto }))),
+      correos: correos.concat(PLANTILLAS_CITA_.filter((d) => !correos.some((x) => x.nombre === d.nombre))).map((x) => ({ nombre: x.nombre, texto: x.texto, buscar: x.asunto })),
+    };
+  };
+  const busca = async () => {
+    uiOp.txtQ = q.value;
+    if (!consultaBusca(q.value).pals.length) { todo = null; if (dentro.hidden) abreFiltro(uiOp.txt); return; }
+    dentro.hidden = true; marca(true);
+    if (!todo) { res.innerHTML = '<section class="tarjeta"><div class="vacio">Buscando…</div></section>'; todo = junta(); }
+    let d;
+    try { d = await todo; } catch (e) { todo = null; res.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message || String(e))}</div></section>`; return; }
+    if (!dentro.hidden) return;
+    const b = consultaBusca(q.value);
+    const hallados = TXT_FILTROS.map(([k, t]) => [k, t, d[k].filter((x) => coincide(`${x.nombre} ${x.buscar || ''} ${x.texto}`, b))]);
+    res.innerHTML = hallados.filter((g) => g[2].length).map(([k, t, l]) => `<h3 class="chico tenue" style="margin:1rem 0 .4rem">${h(t)} (${l.length})</h3>${l.map((x, i) => `<button type="button" class="tarjeta" data-k="${k}" data-i="${i}" style="display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;padding:.6rem .9rem;margin-bottom:.5rem"><b>${h(x.nombre)}</b><span class="tenue chico" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${h(x.texto)}</span></button>`).join('')}`).join('')
+      || '<section class="tarjeta"><div class="vacio">Sin resultados.</div></section>';
+    $$('[data-k]', res).forEach((el) => el.addEventListener('click', () => {
+      uiOp.txtAbrir = hallados.find((g) => g[0] === el.dataset.k)[2][el.dataset.i];
+      uiOp.plaFac = []; uiOp.plaGrupo = ''; uiOp.plaQ = ''; todo = null;
+      abreFiltro(el.dataset.k);
+    }));
+  };
+  q.addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(busca, 150); });
+  $$('[data-f]', cuerpo).forEach((b) => b.addEventListener('click', () => abreFiltro(b.dataset.f)));
+  if (uiOp.txtQ) busca(); else abreFiltro(uiOp.txt);
+}
+
+/** Abre y muestra lo elegido en el buscador, cuando su filtro ya se pintó. */
+function txtMuestra(el) {
+  if (!el) return;
+  uiOp.txtAbrir = null; el.open = true;
+  setTimeout(() => el.scrollIntoView({ block: 'center' }), 60);
+}
+
 // Mensajes de WhatsApp que genera Operación (links, Seguimiento, tableros): opMensajes / opMensajeGuarda.
 async function admMensajes(cuerpo) { await cargaPrecios(); return leerOp('opMensajes', [], (r) => admMensajesPinta(cuerpo, r)); }
 function admMensajesPinta(cuerpo, r) {
   cuerpo.innerHTML = `
     <p class="tenue chico" style="margin:0 0 .7rem">Todos los mensajes de WhatsApp que genera la app. ${admSoloVer ? 'Aquí los consultas y los copias.' : 'Edita el texto y pulsa «Guardar»: se usa desde ese momento en los links, el Seguimiento y los tableros.'} Lo que va entre llaves, como {nombre}, se llena solo.</p>
-    <div class="herramientas"><div class="campo-busqueda">${ic('buscar')}<input id="msg-q" type="search" placeholder="Buscar en los mensajes" value="${h(uiOp.msgQ)}"></div></div>
     <div id="msg-l"></div>`;
   const pinta = () => {
     const q = consultaBusca(uiOp.msgQ), el = $('#msg-l', cuerpo); let grp = '';
@@ -1462,11 +1520,11 @@ function admMensajesPinta(cuerpo, r) {
       det.addEventListener('toggle', () => { if (det.open) arma(); });
       if (q.pals.length) { det.open = true; arma(); }
       el.appendChild(det);
+      const ab = uiOp.txtAbrir;
+      if (ab && ab.sec === s.tit) { arma(); txtMuestra(det); setTimeout(() => det.children[1 + items.findIndex((x) => x.id === ab.id)]?.scrollIntoView({ block: 'center' }), 90); }
     });
     if (!el.firstChild) el.innerHTML = '<section class="tarjeta"><div class="vacio">Sin resultados.</div></section>';
   };
-  let espera;
-  $('#msg-q', cuerpo).addEventListener('input', (e) => { uiOp.msgQ = e.target.value; clearTimeout(espera); espera = setTimeout(pinta, 150); });
   pinta();
 }
 
@@ -1556,6 +1614,7 @@ async function admPlantillas(cuerpo) {
   await cargaPrecios();
   cuerpo.innerHTML = '<div id="pla-pago" style="margin-bottom:1.2rem"></div><div id="pla-resto"></div>';
   pintaMensajesPago($('#pla-pago', cuerpo), await Datos.ajustes());
+  if (uiOp.txtAbrir && uiOp.txtAbrir.pago) txtMuestra($(`#pla-pago details[data-k="${uiOp.txtAbrir.pago}"]`, cuerpo));
   return leerOp('opPlantillas', [], (r) => { const resto = $('#pla-resto', cuerpo); if (resto) admPlantillasPinta(resto, r); });
 }
 function admPlantillasPinta(cuerpo, r) {
@@ -1606,7 +1665,10 @@ function admPlantillasPinta(cuerpo, r) {
     const el = $('#pla-l', cuerpo);
     el.innerHTML = `<p class="tenue chico">${lista.length} de ${todas.length} plantillas</p>`;
     if (!lista.length) { el.innerHTML += '<section class="tarjeta"><div class="vacio">Sin resultados.</div></section>'; return; }
-    if (!uiOp.plaGrupo) { lista.forEach((x) => el.appendChild(tarjeta(x))); return; }
+    if (!uiOp.plaGrupo) {
+      lista.forEach((x) => { const t = tarjeta(x); el.appendChild(t); if (uiOp.txtAbrir && uiOp.txtAbrir.id === x.id) txtMuestra(t); });
+      return;
+    }
     const grupos = new Map();
     lista.forEach((x) => { const k = PLA_CAMPOS[uiOp.plaGrupo][1](x) || 'Ninguno'; (grupos.get(k) || grupos.set(k, []).get(k)).push(x); });
     [...grupos].sort((a, b) => a[0].localeCompare(b[0])).forEach(([k, l]) => {
@@ -2959,7 +3021,7 @@ async function admCorreos(cuerpo) {
         <button class="boton chico primario" id="pc-firma-ok" style="margin-top:.5rem">Guardar firma</button></section>`}
       <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem" id="pc-cola"><b>Cola de envío</b><p class="tenue chico">Cargando…</p></section>
       ${admSoloVer ? '<b style="display:block;margin-bottom:.5rem">Plantillas de correo</b>' : `<div style="margin-bottom:.7rem"><button class="boton primario" id="pc-nueva">${ic('mas')} Nueva plantilla</button></div>`}
-      ${lista.length ? lista.map((p, i) => `<details class="tarjeta" style="padding:.6rem .9rem;margin-bottom:.5rem">
+      ${lista.length ? lista.map((p, i) => `<details class="tarjeta" data-correo="${h(p.nombre)}" style="padding:.6rem .9rem;margin-bottom:.5rem">
         <summary style="cursor:pointer"><b>${h(p.nombre)}</b>${admSoloVer ? '' : botonPapelera(p.nombre).replace('pl-borra"', `pl-borra" data-pc-quitar="${i}"`)}</summary>
         <p class="chico" style="margin:.6rem 0 .2rem"><b>Asunto:</b> ${h(p.asunto)}</p>
         <p class="chico tenue" style="margin:0 0 .6rem;white-space:pre-wrap">${h(admSoloVer ? ponPrecios(p.texto) : p.texto)}</p>
@@ -2991,6 +3053,7 @@ async function admCorreos(cuerpo) {
         } catch (err) { errorOp(err); b.disabled = false; }
       });
     });
+    if (uiOp.txtAbrir) txtMuestra($$('[data-correo]', cuerpo).find((d) => d.dataset.correo === uiOp.txtAbrir.nombre));
     pintaColaCorreos($('#pc-cola', cuerpo));
     // La firma guardada ya viene limpia del servidor.
     $('#pc-firma', cuerpo).innerHTML = firma;

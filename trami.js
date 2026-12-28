@@ -8,8 +8,8 @@
   const INACTIVO_MS = 15 * MIN, SIN_GUARDAR_MS = 3 * MIN, REPETIR_VERSION_MS = 30 * MIN, DIAS_PENDIENTE = 3;
   // Qué cambió en esta versión (una frase para el equipo). Si no coincide con VERSION_APP, solo dice que ya quedó al día.
   // Escribir en cada versión con cambios visibles: específico (qué cambió y dónde) y en tono formal, de usted.
-  const NOVEDAD = { version: 'tfms-app-183', texto: 'Se realizó el siguiente cambio:', lista: [
-    'En Precios se retiró el recuadro «Tipo de cambio consular». Los mensajes y plantillas muestran el pago oficial únicamente en su moneda (por ejemplo, $185 USD), sin convertirlo a pesos.',
+  const NOVEDAD = { version: 'tfms-app-184', texto: 'Se realizó el siguiente cambio:', lista: [
+    'En Administración, los apartados Mensajes, Plantillas y Correos se reunieron en uno solo, «Mensajes y plantillas», con un buscador para todo y tres filtros: Automáticos (WhatsApp), Para copiar y Correos.',
   ] };
 
   const leer = (k, def) => { try { const v = localStorage.getItem('tfm-trami-' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } };
