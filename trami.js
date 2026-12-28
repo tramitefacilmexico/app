@@ -7,7 +7,7 @@
   const MIN = 60000;
   const INACTIVO_MS = 15 * MIN, SIN_GUARDAR_MS = 3 * MIN, REPETIR_VERSION_MS = 30 * MIN, DIAS_PENDIENTE = 3;
   // Qué cambió en esta versión (una frase para el equipo). Si no coincide con VERSION_APP, solo dice que ya quedó al día.
-  const NOVEDAD = { version: 'tfms-app-172', texto: 'Nuevo: cada fecha especial tiene su tema. Si te estorbo, toca «No molestar hoy».' };
+  const NOVEDAD = { version: 'tfms-app-173', texto: 'Nuevo: cada fecha especial tiene su tema. Si te estorbo, toca «No molestar hoy».' };
 
   const leer = (k, def) => { try { const v = localStorage.getItem('tfm-trami-' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } };
   const guardar = (k, v) => { try { localStorage.setItem('tfm-trami-' + k, JSON.stringify(v)); } catch (e) { /* sin espacio */ } };
@@ -96,13 +96,13 @@
 
   /** aviso: { tipo, titulo, texto, lista, si, no, alSi, alNo, tema, sinCallar, urgente, ya } */
   function avisar(a) {
-    if (callado() && !a.urgente) return;
+    if (callado() && !a.urgente && !a.primero) return;
     if (fuera() || (ocupado() && !a.urgente)) { // nunca tapa lo que se está escribiendo: espera su turno
       if (!cola.some((x) => x.tipo === a.tipo)) cola.push(a);
       return;
     }
     if (actual) {
-      if (!a.urgente) { if (actual.tipo !== a.tipo && !cola.some((x) => x.tipo === a.tipo)) cola.push(a); return; }
+      if (!a.urgente && !(a.primero && actual.tipo !== 'guardar' && actual.tipo !== a.tipo)) { if (actual.tipo !== a.tipo && !cola.some((x) => x.tipo === a.tipo)) cola.push(a); return; }
       relojes.forEach(clearTimeout); relojes = []; caja.remove();
     }
     actual = a;
@@ -133,7 +133,7 @@
   function versionNueva() {
     if (Date.now() < versionPospuesta || actual?.tipo === 'version' || cola.some((x) => x.tipo === 'version')) return;
     avisar({ tipo: 'version', titulo: '¡No te olvides de recargar la app, porfa!', texto: 'Acaba de salir una versión nueva.', si: 'Actualizar', no: 'Al rato', sinCallar: true,
-      alSi: () => $('#btn-actualizar')?.click(), alNo: () => { versionPospuesta = Date.now() + REPETIR_VERSION_MS; } });
+      alSi: () => $('#btn-actualizar')?.click(), alNo: () => { versionPospuesta = Date.now() + REPETIR_VERSION_MS; }, primero: true });
   }
   window.addEventListener('tfm-version-nueva', versionNueva);
 
