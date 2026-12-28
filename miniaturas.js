@@ -38,7 +38,7 @@
 
   // Una sola creación por archivo, aunque la pantalla se vuelva a pintar mientras tanto. Si falla, no se reintenta hasta recargar la app.
   async function crea(el) {
-    const de = el.dataset.de, id = Number(el.dataset.id), llave = de + ':' + id;
+    const de = el.dataset.de, id = el.dataset.id, llave = de + ':' + id;
     if (!hechas.has(llave)) hechas.set(llave, lienzo(el).then((b) => {
       guarda(de, id, b).catch(() => {});
       return URL.createObjectURL(b);
