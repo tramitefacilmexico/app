@@ -115,7 +115,7 @@
       const etiquetas = (d.nuevo ? '<span class="av-etq av-nuevo">Nuevo</span>' : '') + (d.etiquetas || []).map((t) => `<span class="av-etq">${esc(t)}</span>`).join('');
       const botones = edita ? `${d.estado === 'Aprobado' ? '' : `<button class="av-bt" data-ok="${i}" title="Marcar como revisado" aria-label="Marcar como revisado">${IC.palomita}</button>`}<button class="av-bt" data-editar="${i}" title="Editar: nombre, tipo, revisión y etiquetas" aria-label="Editar archivo">${IC.lapiz}</button>` : '';
       const mini = `<span class="av-mini" data-de="doc" data-id="${esc(d.id || '')}" data-n="${esc(d.n)}" data-tam="${esc(d.tam || 0)}" data-mini="${esc(segura(d.mini))}" data-url="${d.copia ? esc(u) : ''}">${IC.archivo}</span>`;
-      return `<div class="av-archivo" data-i="${i}">${mini}<span class="av-nom">${nombreHtml}<small>${esc([d.tipo, d.pais, d.f, tam(d.tam), aviso].filter(Boolean).join(' · '))}</small>${d.estado === 'Rechazado' && d.motivo ? `<small class="av-aviso">${esc(d.motivo)}</small>` : ''}${etiquetas ? `<span class="av-etqs">${etiquetas}</span>` : ''}</span><span class="av-estado av-${esc(d.estado)}" title="${esc(d.revisado || '')}">${esc(CHIP[d.estado] || d.estado)}</span>${botones}${casos && casos.acciones && d.id ? '<button type="button" class="av-bt av-mas" title="Mover o eliminar" aria-label="Más acciones">⋯</button>' : ''}</div>`;
+      return `<div class="av-archivo${S.sel && S.sel === d.id ? ' av-abierto' : ''}" data-i="${i}">${mini}<span class="av-nom">${nombreHtml}<small>${esc([d.tipo, d.pais, d.f, tam(d.tam), aviso].filter(Boolean).join(' · '))}</small>${d.estado === 'Rechazado' && d.motivo ? `<small class="av-aviso">${esc(d.motivo)}</small>` : ''}${etiquetas ? `<span class="av-etqs">${etiquetas}</span>` : ''}</span><span class="av-estado av-${esc(d.estado)}" title="${esc(d.revisado || '')}">${esc(CHIP[d.estado] || d.estado)}</span>${botones}${casos && casos.acciones && d.id ? '<button type="button" class="av-bt av-mas" title="Mover o eliminar" aria-label="Más acciones">⋯</button>' : ''}</div>`;
     };
     function cuerpo() {
       if (S.q || S.f) {
@@ -144,6 +144,92 @@
       if (!S.f && !marcas.some((m) => m !== CHIP.Pendiente)) return '';
       return `<div class="av-filtros">${marcas.sort((a, b) => a.localeCompare(b, 'es')).map((m) => `<button class="av-filtro${S.f === m ? ' activo' : ''}" data-f="${esc(m)}">${esc(m)} <small>${docs.filter((d) => marca(d).includes(m)).length}</small></button>`).join('')}</div>`;
     }
+    /* Panel del archivo seleccionado: vista previa, revisión, tipo, nombre, etiquetas, mover y borrar. */
+    const elegidoDoc = () => (S.sel ? docs.find((d) => d.id === S.sel) : null);
+    function abrePanel(d) {
+      if (!d) return;
+      S.sel = d.id;
+      c.querySelectorAll('.av-archivo').forEach((f) => f.classList.toggle('av-abierto', docs[+f.dataset.i] === d));
+      pintaPanel(true);
+    }
+    function pintaPanel(nuevo) {
+      const p = c.querySelector('.av-panel'), d = elegidoDoc(), arriba = nuevo ? 0 : c._panelArriba || 0;
+      p.parentNode.classList.toggle('abierto', !!d); p.hidden = !d;
+      if (!d) { S.sel = null; p.replaceChildren(); return; }
+      const u = segura(d.url), edita = puede && d.id, acc = edita && casos.acciones ? casos.acciones(d).filter((x) => Array.isArray(x)) : [];
+      const accion = (t) => (acc.find((x) => x[0].startsWith(t)) || [])[1], mover = accion('Mover a otra persona'), borrar = accion('Eliminar');
+      const tipos = edita ? (casos.tipos || tiposDocs()) : [];
+      const escrito = c._escrito && c._escrito.id === d.id ? c._escrito.campos : [];
+      c._escrito = null; c._campoUsado = ''; p.dataset.id = d.id;
+      p.innerHTML = `<div class="av-p-cab"><b>${esc(d.n)}</b><button type="button" class="boton chico" data-p="cerrar">Cerrar</button></div>
+        <div class="av-p-doc"></div>
+        <div class="av-p-fila"><button type="button" class="boton chico" data-p="mas">Acercar</button><button type="button" class="boton chico" data-p="menos">Alejar</button><button type="button" class="boton chico" data-p="girar">Girar</button><button type="button" class="boton chico" data-p="ant">‹ Anterior</button><button type="button" class="boton chico" data-p="sig">Siguiente ›</button>${u ? '<button type="button" class="boton chico" data-p="bajar">Descargar</button>' : ''}</div>
+        ${u ? `<a class="boton primario bloque" href="${esc(u)}" target="_blank" rel="noopener">Abrir en pestaña nueva</a>` : ''}
+        <p class="tenue chico">${esc([d.tipo, d.pais, tam(d.tam), d.f ? 'subido el ' + d.f : ''].filter(Boolean).join(' · '))}</p>
+        <p class="av-p-est"><span class="av-estado av-${esc(d.estado)}">${esc(CHIP[d.estado] || d.estado)}</span>${d.revisado ? ` <small class="tenue">por ${esc(d.revisado)}</small>` : ''}${d.estado === 'Rechazado' && d.motivo ? `<br><small class="av-aviso">${esc(d.motivo)}</small>` : ''}</p>
+        ${edita ? `<h5>Revisión</h5><input data-c="nota" maxlength="280" placeholder="Qué problema tiene, por ejemplo: foto borrosa" aria-label="Nota del problema" value="${esc(d.estado === 'Rechazado' ? String(d.motivo || '').replace(/^Pedir de nuevo(: )?/, '') : '')}" autocomplete="off">
+        <div class="av-p-fila"><button type="button" class="boton chico av-p-ok" data-est="ok">Revisado</button><button type="button" class="boton chico av-p-mal" data-est="mal">Con problema</button><button type="button" class="boton chico av-p-otra" data-est="otra">Pedir de nuevo</button>${d.estado === 'Aprobado' || d.estado === 'Rechazado' ? '<button type="button" class="boton chico fantasma" data-est="sin">Quitar revisión</button>' : ''}</div>
+        <h5>Tipo de documento</h5><div class="av-p-tipos">${(tipos.includes(d.tipo) ? tipos : [d.tipo, ...tipos]).map((t) => `<button type="button" class="av-filtro${t === d.tipo ? ' elegido' : ''}" data-tp="${esc(t)}" aria-pressed="${t === d.tipo}">${esc(t)}</button>`).join('')}</div>
+        <form data-g="nombre"><h5>Nombre</h5><div class="con-boton"><input data-c="nombre" maxlength="150" aria-label="Nombre" value="${esc(d.n)}" autocomplete="off"><button class="boton chico">Guardar</button></div></form>
+        <form data-g="etiquetas"><h5>Etiquetas</h5>${(d.etiquetas || []).length ? `<div class="av-etqs">${d.etiquetas.map((t, i) => `<button type="button" class="av-etq" data-qe="${i}" title="Quitar etiqueta">${esc(t)} ×</button>`).join('')}</div>` : ''}<div class="con-boton"><input data-c="etiqueta" maxlength="30" aria-label="Nueva etiqueta" placeholder="Escribe una etiqueta" autocomplete="off"><button class="boton chico">Agregar</button></div></form>
+        ${d.alcance !== 'persona' && tramites.length ? `<h5>Trámite</h5><select data-c="tramite" aria-label="Trámite"><option value="">Automático (por país y fecha)</option>${tramites.map((t) => `<option value="${esc(t.fila)}"${String(t.fila) === String(d.fija || '') ? ' selected' : ''}>${esc(nombres[t.fila] + (t.estatus ? ' · ' + t.estatus : ''))}</option>`).join('')}</select>` : ''}
+        ${mover ? '<h5>Mover a otra persona</h5><button type="button" class="boton bloque" data-p="mover">Elegir persona…</button>' : ''}
+        ${casos.historial ? '<button type="button" class="boton chico fantasma av-p-hist" data-p="historial">Ver historial</button>' : ''}
+        ${borrar ? '<button type="button" class="boton peligro bloque" data-p="borrar">Borrar (va a la papelera)</button><p class="tenue chico">Queda en el historial quién lo hizo y se puede restaurar desde la papelera de Archivos.</p>' : ''}` : ''}`;
+      previa(p, d, u);
+      p.scrollTop = arriba;
+      p.onscroll = () => { c._panelArriba = p.scrollTop; };
+      const campo = (n) => p.querySelector(`[data-c="${n}"]`);
+      escrito.forEach(([n, v]) => { if (campo(n)) campo(n).value = v; });
+      const vecino = (paso) => {
+        const l = [...c.querySelectorAll('.av-cuerpo .av-archivo[data-i]')].map((f) => docs[+f.dataset.i]).filter((x) => x.id), i = l.indexOf(d);
+        if (l.length) abrePanel(i < 0 ? l[0] : l[(i + paso + l.length) % l.length]);
+      };
+      const hace = {
+        cerrar: () => { S.sel = null; pintaPanel(); c.querySelectorAll('.av-abierto').forEach((f) => f.classList.remove('av-abierto')); },
+        mas: () => c._previa.acerca(1.35), menos: () => c._previa.acerca(1 / 1.35), girar: () => c._previa.gira(),
+        ant: () => vecino(-1), sig: () => vecino(1), bajar: () => window.VisorArchivos.baja(u, d.n), mover, borrar, historial: () => casos.historial(d),
+      };
+      p.onclick = (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.p) { hace[b.dataset.p](); return; }
+        if (b.dataset.tp) { if (b.dataset.tp !== d.tipo) guarda(d, { tipo: b.dataset.tp }, b); return; }
+        if (b.dataset.qe) { guarda(d, { etiquetas: d.etiquetas.filter((x, i) => i !== +b.dataset.qe) }, b); return; }
+        if (!b.dataset.est) return;
+        const nota = campo('nota').value.trim(); c._campoUsado = 'nota';
+        guarda(d, { ok: { estado: 'Aprobado' }, sin: { estado: 'Pendiente' }, mal: { estado: 'Rechazado', motivo: nota || 'Con problema' }, otra: { estado: 'Rechazado', motivo: 'Pedir de nuevo' + (nota ? ': ' + nota : '') } }[b.dataset.est], b);
+      };
+      p.onsubmit = (e) => {
+        e.preventDefault();
+        const b = e.target.querySelector('button.boton'), v = e.target.querySelector('input').value.trim();
+        c._campoUsado = e.target.querySelector('input').dataset.c;
+        if (v) guarda(d, e.target.dataset.g === 'nombre' ? { nombre: v } : { etiquetas: [...(d.etiquetas || []), v] }, b);
+      };
+      const tr = campo('tramite'); if (tr) tr.onchange = () => guarda(d, { tramite: tr.value }, tr);
+    }
+    /* Vista previa: primero la miniatura (pesa poco); el archivo completo solo se baja al acercar o si no hay miniatura. */
+    function previa(p, d, u) {
+      const hueco = p.querySelector('.av-p-doc');
+      if (c._previa && c._previa.id === d.id) { hueco.replaceWith(c._previa.nodo); return; }
+      const v = c._previa = { id: d.id, nodo: hueco, z: 1, r: 0, x: 0, y: 0 }, pdf = /\.pdf$/i.test(d.orig || d.n) || d.mime === 'application/pdf', img = /\.(jpe?g|png|webp|gif|bmp)$/i.test(d.orig || d.n) || /^image\/(jpeg|png|webp|gif|bmp)$/.test(d.mime || '');
+      let hoja = null, completa = !d.copia || !u || !(pdf || img) || (d.tam || 0) > 30e6;   // completa: ya no hay nada mejor que bajar
+      const mueve = () => { if (v.z <= 1) v.x = v.y = 0; if (hoja) hoja.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z}) rotate(${v.r}deg)`; hueco.classList.toggle('acercado', v.z > 1); };
+      const pon = (el) => { hoja = el; hoja.classList.add('av-p-hoja'); hueco.replaceChildren(hoja); mueve(); };
+      const nada = () => { if (!hoja) hueco.innerHTML = `${IC.archivo}<small>${d.enCamino ? 'Subiendo…' : 'Sin vista previa'}</small>`; };
+      const imagen = (src) => new Promise((ok, mal) => { const i = new Image(); i.alt = 'Vista previa de ' + d.n; i.draggable = false; i.onload = () => ok(i); i.onerror = mal; i.src = src; });
+      const llena = async () => {
+        if (completa) return nada();
+        completa = true;
+        try { pon(img ? await imagen(u) : await window.VisorArchivos.primeraHoja(u)); } catch (e) { nada(); }
+      };
+      v.acerca = (f) => { v.z = Math.min(6, Math.max(0.5, v.z * f)); if (Math.abs(v.z - 1) < 0.05) v.z = 1; mueve(); if (v.z > 1 && !completa) llena(); };
+      v.gira = () => { v.r += 90; mueve(); };
+      hueco.innerHTML = `${IC.archivo}<small>Cargando…</small>`;
+      const mini = segura(d.mini);
+      if (mini) imagen(mini).then((i) => { if (!hoja) pon(i); }, llena); else llena();
+      hueco.onpointerdown = (e) => { if (v.z <= 1) return; const x = e.clientX - v.x, y = e.clientY - v.y; hueco.setPointerCapture(e.pointerId); hueco.onpointermove = (m) => { v.x = m.clientX - x; v.y = m.clientY - y; mueve(); }; };
+      hueco.onpointerup = hueco.onpointercancel = () => { hueco.onpointermove = null; };
+    }
     // «Falta algo» y el historial: salen en el clic derecho de cada archivo.
     c._falta = (d) => {
       const marcado = d.estado === 'Rechazado';
@@ -170,10 +256,14 @@
       if (S.ruta[0] && !listaDe(S.ruta).length) S.ruta = [];
       const barraFiltros = filtros();
       c.dataset.tipo = S.ruta[1] || '';
-      c.innerHTML = `<section class="tarjeta av-caja"><p class="av-resumen"><b>${docs.length} archivo${docs.length === 1 ? '' : 's'}</b> · ${grupos} trámite${grupos === 1 ? '' : 's'} · ${personales} documento${personales === 1 ? '' : 's'} personal${personales === 1 ? '' : 'es'}</p>${faltan.length ? `<p class="av-faltan">Faltan documentos: ${esc([...new Set(faltan.map((f) => f.doc))].join(', '))}</p>` : ''}<div class="av-barra"><div class="av-migas">${migas()}</div>
+      // Lo escrito a medias en el panel sobrevive cuando se guarda otro dato del mismo archivo.
+      const panel = c.querySelector('.av-panel');
+      if (panel && panel.dataset.id) c._escrito = { id: panel.dataset.id, campos: [...panel.querySelectorAll('input[data-c]')].filter((x) => x.value !== x.defaultValue && x.dataset.c !== c._campoUsado).map((x) => [x.dataset.c, x.value]) };
+      c.innerHTML = `<div class="av-con-panel"><section class="tarjeta av-caja"><p class="av-resumen"><b>${docs.length} archivo${docs.length === 1 ? '' : 's'}</b> · ${grupos} trámite${grupos === 1 ? '' : 's'} · ${personales} documento${personales === 1 ? '' : 's'} personal${personales === 1 ? '' : 'es'}</p>${faltan.length ? `<p class="av-faltan">Faltan documentos: ${esc([...new Set(faltan.map((f) => f.doc))].join(', '))}</p>` : ''}<div class="av-barra"><div class="av-migas">${migas()}</div>
         <label class="av-busca">${IC.lupa}<input type="search" placeholder="Buscar archivos" value="${esc(S.q)}" aria-label="Buscar archivos" autocomplete="off"></label>
         <span class="av-vistas"><button class="boton chico ${S.vista === 'carpetas' ? '' : 'fantasma'}" data-v="carpetas">Carpetas</button><button class="boton chico ${S.vista === 'lista' ? '' : 'fantasma'}" data-v="lista">Lista</button><button class="boton chico ${S.vista === 'cuad' ? '' : 'fantasma'}" data-v="cuad">Cuadrícula</button></span></div>
-        ${barraFiltros}<div class="av-cuerpo">${cuerpo()}</div></section><div id="av-drive"></div>`;
+        ${barraFiltros}<div class="av-cuerpo">${cuerpo()}</div></section><aside class="tarjeta av-panel" aria-label="Archivo seleccionado" hidden></aside></div><div id="av-drive"></div>`;
+      pintaPanel();
       c.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { S.f = S.f === b.dataset.f ? '' : b.dataset.f; dibuja(); }));
       c.querySelector('.av-migas').addEventListener('click', (e) => { if (e.target.closest('[data-ruta]')) { S.ruta = []; S.q = S.f = ''; dibuja(); } });
       c.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => { S.vista = b.dataset.v; dibuja(); }));
@@ -186,7 +276,16 @@
         const ed = e.target.closest('[data-editar]');
         if (ed) { const d = docs[+ed.dataset.editar], cambios = await editar(d, casos.tipos || tiposDocs(), tramites); if (cambios) guarda(d, cambios); return; }
         const b = e.target.closest('[data-noaplica]');
-        if (b) { b.disabled = true; try { await casos.noAplica(faltan[+b.dataset.noaplica]); } catch (err) { b.disabled = false; toast(err.message, 'error'); } }
+        if (b) { b.disabled = true; try { await casos.noAplica(faltan[+b.dataset.noaplica]); } catch (err) { b.disabled = false; toast(err.message, 'error'); } return; }
+        // Un clic en el archivo abre el panel. «Abrir» del menú (clic simulado) y Ctrl+clic siguen abriendo el archivo.
+        const fila = e.target.closest('.av-archivo[data-i]');
+        if (!fila || e.target.closest('button') || !e.isTrusted || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault(); e.stopPropagation();
+        abrePanel(docs[+fila.dataset.i]);
+      });
+      c.querySelector('.av-cuerpo').addEventListener('dblclick', (e) => {
+        const fila = e.target.closest('.av-archivo[data-i]'), u = fila && !e.target.closest('button') && segura(docs[+fila.dataset.i].url);
+        if (u) window.open(u, '_blank', 'noopener');
       });
       const inp = c.querySelector('.av-busca input');
       inp.addEventListener('input', () => { S.q = inp.value; const pos = inp.selectionStart; c.querySelector('.av-cuerpo').innerHTML = cuerpo(); }); // solo repinta la lista: el cuadro conserva el foco
@@ -195,7 +294,20 @@
     dibuja();
   }
 
-  window.VisorArchivos = { pinta };
+  /** Primera hoja de un PDF, en un lienzo. */
+  async function primeraHoja(url) {
+    const m = await import('./pdf.min.mjs'); m.GlobalWorkerOptions.workerSrc = './pdf.worker.min.mjs';
+    const r = await fetch(url); if (!r.ok) throw new Error('sin archivo');
+    const tarea = m.getDocument({ data: await r.arrayBuffer(), isEvalSupported: false }), c = document.createElement('canvas');
+    try {
+      const p = await (await tarea.promise).getPage(1), v = p.getViewport({ scale: 1 }), w = p.getViewport({ scale: Math.min(4, 1600 / Math.max(v.width, v.height)) });
+      c.width = Math.ceil(w.width); c.height = Math.ceil(w.height);
+      await p.render({ canvasContext: c.getContext('2d'), viewport: w }).promise;
+    } finally { tarea.destroy(); }
+    return c;
+  }
+
+  window.VisorArchivos = { pinta, primeraHoja };
 })();
 
 /* Clic derecho: un menú como el de Windows, con las acciones que ya existen en la pantalla.
@@ -212,6 +324,7 @@
     a.href = url.includes('/object/sign/') && !/[?&]download=/.test(url) ? url + '&download=' + encodeURIComponent(nombre) : url;
     a.rel = 'noopener'; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove();
   }
+  window.VisorArchivos.baja = baja;
   function deArchivo(fila) {
     const nom = fila.querySelector('.av-nom > a, .av-nom > span'), liga = fila.querySelector('.av-nom > a'), boton = fila.querySelector(':scope > a.boton');
     const ok = fila.querySelector('[data-ok]'), editar = fila.querySelector('[data-editar]'), n = nombreDe(nom);
