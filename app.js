@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-167';
+const VERSION_APP = 'tfms-app-168';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -346,7 +346,7 @@ const textoContacto = (c) => (c && (c.nombre || c.contacto) ? `contacto: ${c.nom
 const linkWhatsApp = (tel, texto) => `https://wa.me/52${String(tel || '').replace(/\D/g, '').slice(-10)}${texto ? '?text=' + encodeURIComponent(texto) : ''}`;
 
 // ---------- Marco: menú, título, rol ----------
-const MENU = [['inicio', 'Inicio', 'inicio'], ['prospectos', 'Prospectos', 'personas'], ['cotizaciones', 'Cotizaciones', 'cotizacion'], ['casos', 'Casos', 'maletin'], ['precios', 'Precios', 'precio'], ['ajustes', 'Ajustes', 'ajustes']];
+const MENU = [['inicio', 'Inicio', 'inicio'], ['prospectos', 'Prospectos y contactos', 'personas'], ['cotizaciones', 'Cotizaciones', 'cotizacion'], ['casos', 'Casos', 'maletin'], ['precios', 'Precios', 'precio'], ['ajustes', 'Ajustes', 'ajustes']];
 function titulo(...migas) {
   $('#barra-titulo').innerHTML = migas.map((m, i) => (i < migas.length - 1 && m[1] ? `<a href="${m[1]}">${h(m[0])}</a><span class="sep">/</span>` : `<span>${h(m[0])}</span>`)).join('');
   document.title = `${migas[migas.length - 1][0]} · Trámite Fácil México`;
@@ -363,7 +363,7 @@ async function pintarMarco(seccion, ajustes) {
   const claveGrupo = (r) => { const g = GRUPOS_MENU.find((x) => x[1].includes(r)); return g ? GRUPOS_MENU.indexOf(g) : GRUPOS_MENU.length; };
   const menuAgrupado = menuVisible.slice().sort((a, b) => claveGrupo(a[0]) - claveGrupo(b[0]));
   $('#menu').innerHTML = menuAgrupado.map(([r, t, i], n) => `${n === 0 || claveGrupo(r) !== claveGrupo(menuAgrupado[n - 1][0]) ? (GRUPOS_MENU[claveGrupo(r)] && GRUPOS_MENU[claveGrupo(r)][0] ? `<div class="menu-grupo">${GRUPOS_MENU[claveGrupo(r)][0]}</div>` : '') : ''}<a href="#${r}" class="${r === seccion ? 'activo' : ''}">${ic(i)}<span>${t}</span>${r === 'prospectos' && pend ? `<span class="contador" title="Seguimientos pendientes">${pend}</span>` : ''}${r === 'casos' && casosAtrasados ? `<span class="contador rojo" title="Casos atrasados">${casosAtrasados}</span>` : ''}</a>`).join('');
-  $('#tabbar').innerHTML = menuVisible.map(([r, t, i]) => `<a href="#${r}" class="${r === seccion ? 'activo' : ''}">${ic(i)}<span>${t}</span></a>`).join('');
+  $('#tabbar').innerHTML = menuVisible.map(([r, t, i]) => `<a href="#${r}" class="${r === seccion ? 'activo' : ''}">${ic(i)}<span>${r === 'prospectos' ? 'Prospectos' : t}</span></a>`).join('');
   const pie = $('#lateral-pie');
   if (Datos.modo === 'local') {
     pie.innerHTML = `<div class="ficticio"><span class="punto"></span> Prototipo local · datos ficticios</div>
@@ -586,16 +586,26 @@ const coincide = (texto, q, yaNormal) => {
 };
 
 async function vistaProspectos() {
-  titulo(['Prospectos']);
+  titulo(['Prospectos y contactos']);
   const [personas, cots] = await Promise.all([Datos.listar('personas'), Datos.listar('cotizaciones'), cargaContactos()]);
   const hoy = hoyISO();
   const activos = personas.filter((p) => !CERRADOS_CRM.includes(p.estado));
   const conteo = (e) => (e === 'Todos' ? personas.length : e === 'Activos' ? activos.length : personas.filter((p) => p.estado === e).length);
+  /** Quienes nos escriben por otras personas, una vez cada uno. */
+  const contactos = () => {
+    const g = new Map();
+    for (const c of CONTACTOS.values()) {
+      const k = claveContacto(c.contacto); if (!k) continue;
+      const x = g.get(k) || { clave: k, nombre: c.contacto, tel: '', de: [] };
+      x.tel = x.tel || c.whatsapp || ''; x.de.push(c.solicitante); g.set(k, x);
+    }
+    return [...g.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
+  };
   const valorAbierto = (pid) => cots.filter((c) => c.personaId === pid && ['Enviada', 'Aceptada'].includes(estadoEfectivo(c))).reduce((s, c) => s + totales(c).total, 0);
 
   main().innerHTML = `
     <div class="pagina-cab">
-      <div><h1>Prospectos</h1><p>${activos.length} activos · ${activos.filter((p) => p.siguiente && p.siguiente <= hoy).length} con seguimiento pendiente</p></div>
+      <div><h1>Prospectos y contactos</h1><p>${activos.length} activos · ${activos.filter((p) => p.siguiente && p.siguiente <= hoy).length} con seguimiento pendiente</p></div>
       <div class="acciones">
         <div class="segmentos" id="cambiar-vista"><button data-v="lista">${ic('lista')} Lista</button><button data-v="tablero">${ic('tablero')} Tablero</button></div>
         <button class="boton" id="del-chatbot">${ic('chat')} Del chatbot</button>
@@ -604,7 +614,7 @@ async function vistaProspectos() {
     </div>
     <div class="herramientas">
       <div class="campo-busqueda">${ic('buscar')}<input id="buscar" type="search" placeholder="Nombre, WhatsApp o correo" value="${h(ui.crmTexto)}"></div>
-      <div class="segmentos" id="filtro-estado">${[...ESTADOS_CRM, 'Todos'].map((e) => `<button data-e="${e}">${e} <small>${conteo(e)}</small></button>`).join('')}</div>
+      <div class="segmentos" id="filtro-estado" style="flex-wrap:wrap">${[...ESTADOS_CRM, 'Todos', 'Contactos'].map((e) => `<button data-e="${e}">${e} <small>${e === 'Contactos' ? contactos().length : conteo(e)}</small></button>`).join('')}</div>
     </div>
     <div id="contactos-crm"></div>
     <div id="contenido-crm"></div>`;
@@ -617,19 +627,19 @@ async function vistaProspectos() {
   const topes = {}; // cuántas se muestran por columna (o en la lista); «Ver más» suma
   const tope = (k, base) => topes[k] || base;
   const orden = (a, b) => (a.siguiente || '9999').localeCompare(b.siguiente || '9999') || String(b.creado || '').localeCompare(String(a.creado || ''));
-  /** Quien es solo contacto (no tiene ficha) también sale al buscar, aparte: no es un prospecto. */
+  /** La categoría «Contactos» los lista todos; en las demás, al buscar salen aparte los que no tienen ficha. */
   const pintaContactos = () => {
-    const t = consultaBusca(ui.crmTexto), grupos = new Map(), conFicha = new Set(personas.map((p) => claveContacto(p.nombre)));
-    if (ui.crmTexto.trim()) for (const c of CONTACTOS.values()) {
-      const k = claveContacto(c.contacto);
-      if (!k || conFicha.has(k) || !coincide([c.contacto, c.whatsapp].join(' '), t)) continue;
-      const g = grupos.get(k) || { nombre: c.contacto, tel: '', de: [] };
-      g.tel = g.tel || c.whatsapp || ''; g.de.push(c.solicitante); grupos.set(k, g);
-    }
-    const ficha = (n) => personas.find((p) => claveContacto(p.nombre) === claveContacto(n));
-    $('#contactos-crm').innerHTML = grupos.size ? `<section class="tarjeta" style="margin-bottom:.7rem">
+    const todos = ui.crmVista === 'lista' && ui.crmEstado === 'Contactos';
+    const t = consultaBusca(ui.crmTexto), fichas = new Map(personas.map((p) => [claveContacto(p.nombre), p]));
+    const lista = todos || ui.crmTexto.trim()
+      ? contactos().filter((c) => (todos || !fichas.has(c.clave)) && coincide([c.nombre, c.tel, ...(todos ? c.de : [])].join(' '), t)) : [];
+    const enlace = (n) => { const p = fichas.get(claveContacto(n)); return p ? `<a href="#persona/${p.id}">${h(n)}</a>` : h(n); };
+    const ver = todos ? tope('contactos', 100) : 20;
+    $('#contactos-crm').innerHTML = lista.length ? `<section class="tarjeta" style="margin-bottom:.7rem">
       <div class="tarjeta-cab"><h2>Contactos</h2><span class="sub">Nos escriben por otras personas; no son prospectos</span></div>
-      <ul class="filas">${[...grupos.values()].slice(0, 20).map((g) => `<li class="fila">${avatar(g.nombre, 'chico')}<div class="fila-texto"><b>${h(g.nombre)}</b><small>Contacto de: ${g.de.map((n) => (ficha(n) ? `<a href="#persona/${ficha(n).id}">${h(n)}</a>` : h(n))).join(' · ')}</small></div>${g.tel ? `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(g.tel)}">${ic('chat')} ${h(g.tel)}</a>` : ''}</li>`).join('')}</ul></section>` : '';
+      <ul class="filas">${lista.slice(0, ver).map((c) => `<li class="fila">${avatar(c.nombre, 'chico')}<div class="fila-texto"><b>${enlace(c.nombre)}</b><small>Contacto de: ${c.de.map(enlace).join(' · ')}</small></div>${c.tel ? `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(c.tel)}">${ic('chat')} ${h(c.tel)}</a>` : ''}</li>`).join('')}</ul></section>
+      ${todos && lista.length > ver ? `<div class="acciones" style="justify-content:center"><button type="button" class="boton chico fantasma" data-mas="contactos" data-base="100">Ver más (${lista.length - ver})</button></div>` : ''}`
+      : todos ? `<section class="tarjeta"><div class="vacio">${ic('buscar')}<div>No hay contactos con ese filtro.</div></div></section>` : '';
   };
   const botonMas = (k, base, total) => (total > tope(k, base) ? `<button type="button" class="boton chico fantasma" data-mas="${h(k)}" data-base="${base}">Ver más (${total - tope(k, base)})</button>` : '');
   const pinta = () => {
@@ -648,6 +658,8 @@ async function vistaProspectos() {
         </div>`; }).join('')}</div>
         <p class="tenue chico" style="margin-top:.6rem">Arrastra una tarjeta a otra columna para cambiar su estado.</p>`;
       conectarTablero();
+    } else if (ui.crmEstado === 'Contactos') {
+      $('#contenido-crm').innerHTML = '';
     } else {
       const lista = base.filter((p) => ui.crmEstado === 'Todos' || (ui.crmEstado === 'Activos' ? !CERRADOS_CRM.includes(p.estado) : p.estado === ui.crmEstado))
         .sort(orden);
@@ -662,10 +674,12 @@ async function vistaProspectos() {
       $$('#contenido-crm tr[data-ir]').forEach((tr) => tr.addEventListener('click', () => (location.hash = tr.dataset.ir)));
     }
   };
-  $('#contenido-crm').addEventListener('click', (e) => {
+  const verMas = (e) => {
     const b = e.target.closest('[data-mas]'); if (!b) return;
     topes[b.dataset.mas] = tope(b.dataset.mas, +b.dataset.base) + 100; pinta();
-  });
+  };
+  $('#contenido-crm').addEventListener('click', verMas);
+  $('#contactos-crm').addEventListener('click', verMas);
   function conectarTablero() {
     let arrastrado = null;
     $$('.ficha').forEach((f) => {
