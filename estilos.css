@@ -1027,6 +1027,7 @@ a.av-persona { text-decoration: none; }
 .pago-op .apagada { opacity: .6; cursor: not-allowed; } .pago-mal { color: var(--rojo) !important; }
 .pago-link { border: 1px solid var(--linea); border-radius: 10px; padding: .7rem .8rem; } .pago-link p { margin: .5rem 0; font-size: .9rem; }
 .pago-caja { display: flex; gap: .5rem; align-items: center; margin-top: .3rem; } .pago-caja b { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.pago-mensaje { padding: 0; } .pago-mensaje .tarjeta-cab, .pago-mensaje .tarjeta-cuerpo { padding-left: .8rem; padding-right: .8rem; }
 .pago-msg { background: #dcf8c6; color: #14281a; border-radius: 10px; line-height: 1.45; } .pago-foto { max-width: 100%; max-height: 22rem; border: 1px solid var(--linea); border-radius: 8px; display: block; }
 .pago-cuenta { display: flex; gap: .7rem; align-items: center; justify-content: space-between; border-top: 1px solid var(--linea); padding-top: .6rem; } .pago-cuenta small { display: block; overflow-wrap: anywhere; } .pago-cuenta .boton { flex: none; }
 .pago-dlg [hidden] { display: none; }

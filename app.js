@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-158';
+const VERSION_APP = 'tfms-app-159';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1029,6 +1029,20 @@ async function vistaCotizacion(idCrudo, ajustes) {
     const i = ef === 'Vencida' ? 1 : orden.indexOf(ef);
     return `<div class="pasos">${orden.map((o, k) => `<div class="paso ${k < i || ef === 'Pagada' ? 'hecho' : ''} ${k === i && ef !== 'Pagada' ? (ef === 'Vencida' ? 'actual vencida' : 'actual') : ''}"><i>${k < i || ef === 'Pagada' ? ic('check') : ''}</i>${ef === 'Vencida' && k === 1 ? 'Vencida' : o}</div>`).join('')}</div>`;
   };
+  // El mensaje para el cliente va justo abajo del link de pago; si no hay link a la vista, en su propia tarjeta.
+  const conLinkArriba = (ef) => conLinkDePago() && ['Enviada', 'Aceptada', 'Pagada'].includes(ef) && (ef !== 'Pagada' || porCobrar(c) > 0) && !!htmlLinkPago(c);
+  const htmlMensajePago = () => {
+    const persona = personas.find((p) => p.id === c.personaId), texto = mensajePago(c, persona, ajustes), tel = telDePersona(persona);
+    return `<div class="tarjeta-cab"><h2>${c.pago.estado === 'Activo' ? 'Mensaje de WhatsApp' : 'Avísale por WhatsApp'}</h2><a class="sub" href="#administracion/plantillas">Editar plantilla</a></div>
+      <div class="tarjeta-cuerpo">
+        <textarea id="msg" class="pago-msg" rows="12" aria-label="Mensaje para el cliente">${h(texto)}</textarea>
+        <div class="acciones" style="margin-top:.8rem">
+          ${tel ? `<a class="boton primario" id="pg-wa" target="_blank" rel="noopener" href="${h(linkWhatsApp(tel, texto))}">${ic('chat')} Abrir en WhatsApp</a>` : ''}
+          <button id="copiar" class="boton">${ic('copiar')} Copiar</button>
+        </div>
+        <p class="tenue chico" style="margin:.6rem 0 0">Puedes ajustarlo solo para este cliente. Abrir WhatsApp no envía nada: el texto solo queda escrito.</p>
+      </div>`;
+  };
   const botonesEstado = (ef) => {
     const b = [], conLink = conLinkDePago(), vivo = pagoVivo(c);
     if (conLink && editable) b.push(`<button type="button" class="boton primario bloque" id="pg-crear">${ic('enviar')} Enviar y crear link de pago</button>`);
@@ -1049,6 +1063,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
     }
     if (ef === 'Vencida') b.push(`<button id="renovar" class="boton primario bloque">${ic('renovar')} Renovar con precios de hoy</button>`);
     if (editable && c.id) b.push(`<button id="precios-hoy" class="boton fantasma bloque">${ic('renovar')} Actualizar a precios de hoy</button>`);
+    if (c.id && conLinkArriba(ef) && claveMensajePago(c)) b.splice(b.indexOf(htmlLinkPago(c)) + 1, 0, `<div class="pago-link pago-mensaje">${htmlMensajePago()}</div>`);
     return b.join('');
   };
 
@@ -1140,16 +1155,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
               </div>
             </div></section>` : ''}
           ${ef === 'Por verificar' && c.pago?.estado === 'En revisión' && c.pago.forma === 'cuenta' ? `<section class="tarjeta"><div class="tarjeta-cab"><h2>Comprobante del cliente</h2></div><div class="tarjeta-cuerpo pila" id="pg-comprobante" style="gap:.6rem"><p class="tenue chico" style="margin:0">Cargando…</p></div></section>` : ''}
-          ${c.id && conLinkDePago() && claveMensajePago(c) && ef !== 'Vencida' ? `<section class="tarjeta">
-            <div class="tarjeta-cab"><h2>${['Activo'].includes(c.pago.estado) ? 'Mensaje de WhatsApp' : 'Avísale por WhatsApp'}</h2><a class="sub" href="#administracion/plantillas">Editar plantilla</a></div>
-            <div class="tarjeta-cuerpo">
-              <textarea id="msg" class="pago-msg" rows="12" aria-label="Mensaje para el cliente">${h(mensajePago(c, persona, ajustes))}</textarea>
-              <div class="acciones" style="margin-top:.8rem">
-                ${telDePersona(persona) ? `<a class="boton primario" id="pg-wa" target="_blank" rel="noopener" href="${h(linkWhatsApp(telDePersona(persona), mensajePago(c, persona, ajustes)))}">${ic('chat')} Abrir en WhatsApp</a>` : ''}
-                <button id="copiar" class="boton">${ic('copiar')} Copiar</button>
-              </div>
-              <p class="tenue chico" style="margin:.6rem 0 0">Puedes ajustarlo solo para este cliente. Abrir WhatsApp no envía nada: el texto solo queda escrito.</p>
-            </div></section>` : c.id && !(c.pago && ef === 'Por verificar') ? `<section class="tarjeta">
+          ${c.id && conLinkDePago() && claveMensajePago(c) && ef !== 'Vencida' ? (conLinkArriba(ef) ? '' : `<section class="tarjeta">${htmlMensajePago()}</section>`) : c.id && !(c.pago && ef === 'Por verificar') ? `<section class="tarjeta">
             <div class="tarjeta-cab"><h2>Mensaje de WhatsApp</h2><span class="sub">Vista previa</span></div>
             <div class="tarjeta-cuerpo">
               <div class="chat-fondo"><div class="burbuja-chat" id="msg">${h(mensajeWhatsApp(c, persona))}</div></div>
