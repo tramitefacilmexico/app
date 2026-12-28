@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-184';
+const VERSION_APP = 'tfms-app-185';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1149,7 +1149,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
   const ponEmpresa = () => { const e = empresaDe(c, personas.find((p) => p.id === c.personaId), personas); c.empresa = e ? e.nombre : ''; };
   const htmlMensajePago = () => {
     const persona = personas.find((p) => p.id === c.personaId), texto = mensajePago(c, persona, ajustes), tel = telDePersona(persona);
-    return `<div class="tarjeta-cab"><h2>${c.pago.estado === 'Activo' ? 'Mensaje de WhatsApp' : 'Avísale por WhatsApp'}</h2><a class="sub" href="#administracion/plantillas">Editar plantilla</a></div>
+    return `<div class="tarjeta-cab"><h2>${c.pago.estado === 'Activo' ? 'Mensaje de WhatsApp' : 'Avísale por WhatsApp'}</h2><a class="sub" href="#administracion/pago">Editar plantilla</a></div>
       <div class="tarjeta-cuerpo">
         <textarea id="msg" class="pago-msg" rows="12" aria-label="Mensaje para el cliente">${h(texto)}</textarea>
         <div class="acciones" style="margin-top:.8rem">

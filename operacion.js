@@ -1069,8 +1069,8 @@ const pesos = (n) => { const x = Number(n || 0); return '$' + x.toLocaleString('
 
 // Alex y Amelia: estas pestañas, solo ver (y enviar correos). El servidor (app v93) lo exige igual.
 const VISTAS_ADM_EQUIPO = ['textos', 'encuestas'];
-// «Mensajes y plantillas»: un apartado con un buscador para todo y tres filtros. Las direcciones de antes (#administracion/correos…) siguen abriendo su filtro.
-const TXT_FILTROS = [['mensajes', 'Automáticos (WhatsApp)'], ['plantillas', 'Para copiar'], ['correos', 'Correos']];
+// «Mensajes y plantillas»: un apartado con un buscador para todo y sus filtros. Las direcciones de antes (#administracion/correos…) siguen abriendo su filtro.
+const TXT_FILTROS = [['mensajes', 'Automáticos (Casos)'], ['pago', 'Link de pago'], ['plantillas', 'Para copiar'], ['correos', 'Correos']];
 let admSoloVer = true;
 async function vistaAdministracion(sub, ajustes) {
   titulo(['Administración']);
@@ -1394,11 +1394,19 @@ function admActividadPinta(cuerpo, r) {
 }
 
 /** Tarjeta para editar un texto (mensaje o plantilla). guardar(nuevo) → { texto, aviso }; lanza error si falla. */
+/** «Paso 2 · se muestra en el caso» → el número va aparte, como etiqueta delante del título. */
+const pasoDeTexto = (x) => { const m = /^(Paso [^ ]+) · (.*)$/.exec(x.desc || ''); return m ? { paso: m[1], resto: m[2] } : { paso: '', resto: x.desc || '' }; };
+function cabezaTexto_(x) {
+  if (!x.titulo) return '';
+  const { paso, resto } = pasoDeTexto(x);
+  if (!paso) return `<div><b>${h(x.titulo)}</b> <small class="tenue">${h(resto)}</small></div>`;
+  return `<div style="display:flex;gap:.6rem;align-items:flex-start"><span style="flex:none;background:var(--texto);color:var(--superficie);border-radius:999px;padding:.15rem .7rem;font-weight:700;font-size:.85rem;white-space:nowrap">${h(paso)}</span><span><b>${h(x.titulo)}</b><small class="tenue" style="display:block">${h(resto.charAt(0).toUpperCase() + resto.slice(1))}</small></span></div>`;
+}
 function tarjetaTexto(x, { vars = [], ayuda = {}, filas = 3, max = 1500, conRestaurar = false, precios = false, soloVer = false, alGuardar }) {
   if (soloVer) return tarjetaTextoVer_(x, filas, precios);
   const d = document.createElement('div');
-  d.className = 'tarjeta'; d.style.cssText = 'padding:.7rem .9rem;margin:.5rem 0';
-  d.innerHTML = `${x.titulo ? `<div><b>${h(x.titulo)}</b> <small class="tenue">${h(x.desc || '')}</small></div>` : ''}
+  d.className = 'tarjeta'; d.style.cssText = `padding:.7rem .9rem;margin:${pasoDeTexto(x).paso ? '.6rem 0 1.4rem' : '.5rem 0'}`;
+  d.innerHTML = `${cabezaTexto_(x)}
     <textarea rows="${filas}" maxlength="${max}" style="width:100%;margin:.4rem 0"></textarea>
     ${vars.length ? `<div class="acciones" style="flex-wrap:wrap;margin-bottom:.4rem"><small class="tenue">Insertar:</small>${vars.map((v) => `<button type="button" class="boton chico fantasma" data-var="${h(v)}" title="${h(ayuda[v] || v)}">{${h(v)}}</button>`).join('')}</div>` : ''}
     <div class="acciones" style="flex-wrap:wrap"><button class="boton chico primario" data-g disabled>Guardar</button>${conRestaurar ? '<button class="boton chico" data-r>Restaurar original</button>' : ''}<button class="boton chico fantasma" data-c>${ic('copiar')} Copiar</button><small class="tenue" data-e>${x.editado ? 'Editada por ' + h(x.editado) : ''}</small></div>`;
@@ -1432,8 +1440,8 @@ function tarjetaTexto(x, { vars = [], ayuda = {}, filas = 3, max = 1500, conRest
 /** La misma tarjeta sin nada que cambie el texto: se ve (con los precios ya puestos) y se copia. */
 function tarjetaTextoVer_(x, filas, precios) {
   const d = document.createElement('div'), texto = precios ? ponPrecios(x.texto) : x.texto;
-  d.className = 'tarjeta'; d.style.cssText = 'padding:.7rem .9rem;margin:.5rem 0';
-  d.innerHTML = `${x.titulo ? `<div><b>${h(x.titulo)}</b> <small class="tenue">${h(x.desc || '')}</small></div>` : ''}
+  d.className = 'tarjeta'; d.style.cssText = `padding:.7rem .9rem;margin:${pasoDeTexto(x).paso ? '.6rem 0 1.4rem' : '.5rem 0'}`;
+  d.innerHTML = `${cabezaTexto_(x)}
     <p class="chico" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:.5rem 0">${h(texto)}</p>
     <div class="acciones"><button type="button" class="boton chico fantasma" data-c>${ic('copiar')} Copiar</button></div>`;
   $('[data-c]', d).addEventListener('click', () => copiarTexto(texto));
@@ -1454,15 +1462,15 @@ async function admTextos(cuerpo) {
     dentro.innerHTML = '<div><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>';
     history.replaceState(null, '', '#administracion/' + filtro);
     const caja = dentro.firstChild;
-    try { await ({ mensajes: admMensajes, plantillas: admPlantillas, correos: admCorreos })[filtro](caja); } catch (e) { caja.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message || String(e))}</div></section>`; }
+    try { await ({ mensajes: admMensajes, pago: admPago, plantillas: admPlantillas, correos: admCorreos })[filtro](caja); } catch (e) { caja.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message || String(e))}</div></section>`; }
   };
   const junta = async () => {
     const [m, p, c, a] = await Promise.all([Datos.operacion('opMensajes'), Datos.operacion('opPlantillas'), Datos.operacion('opCorreoDatos', ''), Datos.ajustes()]);
     const correos = c.plantillas || [];
     return {
-      mensajes: (m.secciones || []).flatMap((s) => s.items.map((x) => ({ id: x.id, sec: s.tit, nombre: `${s.tit} · ${x.titulo}`, texto: x.texto, buscar: x.desc || '' }))),
-      plantillas: Object.entries(MENSAJES_PAGO).map(([k, [nombre]]) => ({ pago: k, nombre: 'Link de pago · ' + nombre, texto: textoPago(a, k) }))
-        .concat((p.plantillas || []).map((x) => ({ id: x.id, nombre: x.nombre, texto: x.texto }))),
+      mensajes: (m.secciones || []).flatMap((s) => s.items.map((x) => ({ id: x.id, sec: s.tit, nombre: [s.tit, pasoDeTexto(x).paso, x.titulo].filter(Boolean).join(' · '), texto: x.texto, buscar: x.desc || '' }))),
+      pago: Object.entries(MENSAJES_PAGO).map(([k, [nombre]]) => ({ pago: k, nombre, texto: textoPago(a, k) })),
+      plantillas: (p.plantillas || []).map((x) => ({ id: x.id, nombre: x.nombre, texto: x.texto })),
       correos: correos.concat(PLANTILLAS_CITA_.filter((d) => !correos.some((x) => x.nombre === d.nombre))).map((x) => ({ nombre: x.nombre, texto: x.texto, buscar: x.asunto })),
     };
   };
@@ -1610,11 +1618,13 @@ function plaFiltroPersonalizado(todas) {
   });
 }
 
+async function admPago(cuerpo) {
+  pintaMensajesPago(cuerpo, await Datos.ajustes());
+  if (uiOp.txtAbrir && uiOp.txtAbrir.pago) txtMuestra($(`details[data-k="${uiOp.txtAbrir.pago}"]`, cuerpo));
+}
 async function admPlantillas(cuerpo) {
   await cargaPrecios();
-  cuerpo.innerHTML = '<div id="pla-pago" style="margin-bottom:1.2rem"></div><div id="pla-resto"></div>';
-  pintaMensajesPago($('#pla-pago', cuerpo), await Datos.ajustes());
-  if (uiOp.txtAbrir && uiOp.txtAbrir.pago) txtMuestra($(`#pla-pago details[data-k="${uiOp.txtAbrir.pago}"]`, cuerpo));
+  cuerpo.innerHTML = '<div id="pla-resto"></div>';
   return leerOp('opPlantillas', [], (r) => { const resto = $('#pla-resto', cuerpo); if (resto) admPlantillasPinta(resto, r); });
 }
 function admPlantillasPinta(cuerpo, r) {

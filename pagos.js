@@ -210,7 +210,7 @@ function pintaCuentasPago(caja, ajustes) {
 
 // ---------- Administración → Plantillas: mensajes del link de pago ----------
 function pintaMensajesPago(caja, ajustes) {
-  caja.innerHTML = `<h3 style="margin:.2rem 0 .4rem">Link de pago</h3><p class="tenue chico" style="margin:0 0 .5rem">${admSoloVer ? 'Aquí los consultas y los copias.' : 'Los cambios se usan desde que guardas.'} Se llenan solos: ${VARS_PAGO.map((v) => `<code>{${v}}</code>`).join(' ')}</p>
+  caja.innerHTML = `<p class="tenue chico" style="margin:0 0 .5rem">${admSoloVer ? 'Aquí los consultas y los copias.' : 'Los cambios se usan desde que guardas.'} Se llenan solos: ${VARS_PAGO.map((v) => `<code>{${v}}</code>`).join(' ')}</p>
     ${Object.entries(MENSAJES_PAGO).map(([k, [nombre]]) => `<details class="tarjeta" style="padding:.6rem .9rem;margin-bottom:.5rem" data-k="${k}"><summary style="cursor:pointer"><b>${h(nombre)}</b>${(ajustes.pagoMensajes || {})[k] ? ' <small class="tenue">editado</small>' : ''}${admSoloVer ? '' : `<button type="button" class="boton icono chico fantasma" data-e style="float:right;margin:-.3rem 0 0 .5rem" title="Editar" aria-label="Editar ${h(nombre)}">${ic('editar')}</button>`}</summary>
       <textarea rows="9" maxlength="1500"${admSoloVer ? ' readonly' : ''} aria-label="${h(nombre)}" style="margin-top:.6rem">${h(textoPago(ajustes, k))}</textarea>
       <div class="acciones" style="margin-top:.5rem">${admSoloVer ? `<button type="button" class="boton chico fantasma" data-c>${ic('copiar')} Copiar</button>` : '<button type="button" class="boton primario chico" data-g>Guardar</button><button type="button" class="boton fantasma chico" data-o>Volver al original</button>'}</div></details>`).join('')}`;

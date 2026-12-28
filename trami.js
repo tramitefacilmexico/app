@@ -8,8 +8,10 @@
   const INACTIVO_MS = 15 * MIN, SIN_GUARDAR_MS = 3 * MIN, REPETIR_VERSION_MS = 30 * MIN, DIAS_PENDIENTE = 3;
   // Qué cambió en esta versión (una frase para el equipo). Si no coincide con VERSION_APP, solo dice que ya quedó al día.
   // Escribir en cada versión con cambios visibles: específico (qué cambió y dónde) y en tono formal, de usted.
-  const NOVEDAD = { version: 'tfms-app-184', texto: 'Se realizó el siguiente cambio:', lista: [
-    'En Administración, los apartados Mensajes, Plantillas y Correos se reunieron en uno solo, «Mensajes y plantillas», con un buscador para todo y tres filtros: Automáticos (WhatsApp), Para copiar y Correos.',
+  const NOVEDAD = { version: 'tfms-app-185', texto: 'Se realizaron los siguientes cambios en Administración → Mensajes y plantillas:', lista: [
+    'Los mensajes de Link de pago tienen ahora su propio filtro, separado de «Para copiar».',
+    'El filtro de los mensajes automáticos se llama «Automáticos (Casos)».',
+    'En los mensajes de los casos, el número de paso aparece resaltado antes del título.',
   ] };
 
   const leer = (k, def) => { try { const v = localStorage.getItem('tfm-trami-' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } };
