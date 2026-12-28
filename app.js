@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-169';
+const VERSION_APP = 'tfms-app-170';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1988,7 +1988,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
       if (reg) await reg.update().catch(() => {});
       const v = await leerVersion();
-      if (v && v !== VERSION_APP) { b.classList.add('nueva'); txt.textContent = 'Hay versión nueva · Actualizar'; }
+      if (v && v !== VERSION_APP) { b.classList.add('nueva'); txt.textContent = 'Hay versión nueva · Actualizar'; window.dispatchEvent(new Event('tfm-version-nueva')); }
     } catch (e) { /* sin conexión */ }
   }
   // Nunca se queda trabado: cada paso tiene tiempo máximo y, pase lo que pase, a los 10 s se recarga.
@@ -2009,7 +2009,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   });
   hayNueva();
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('controllerchange', hayNueva);
-  setInterval(hayNueva, 5 * 60 * 1000);
+  setInterval(hayNueva, 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') hayNueva(); });
 })();
 window.addEventListener('DOMContentLoaded', render);
