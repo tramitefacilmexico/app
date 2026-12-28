@@ -1300,7 +1300,7 @@ function rsEmbudo_(personas, clave) {
 /** Días de cada trámite: solo casos que alguien terminó en la app (con su anotación), no los cerrados al importar. */
 function rsTiempos_(casos) {
   const g = {};
-  casos.filter((c) => c.estado === 'Terminado' && c.cerrado && String(c.cerrado).slice(0, 10) > RS_DESDE && (c.bitacora || []).some((b) => /^Caso (terminado|finalizado)/.test(b.que || ''))).forEach((c) => {
+  casos.filter((c) => c.estado === 'Terminado' && c.cerrado && !/\(histórico\)/i.test(c.tramite || '') && String(c.cerrado).slice(0, 10) > RS_DESDE && (c.bitacora || []).some((b) => /^Caso (terminado|finalizado)/.test(b.que || ''))).forEach((c) => {
     const dias = Math.round((Date.parse(String(c.cerrado).slice(0, 10)) - Date.parse(String(c.creado || '').slice(0, 10))) / 864e5);
     if (dias >= 0) (g[c.tramite || c.tramiteId] = g[c.tramite || c.tramiteId] || []).push(dias);
   });
@@ -1329,7 +1329,7 @@ async function resumenClientes_(cuerpo) {
   marca.innerHTML =
     tabla('Prospectos que terminan pagando, por origen', 'Desde el 9 de diciembre. No cuenta las fichas que se crean solas al hacer un link o un caso, ni las importadas.', columnas('Origen'), embudo(porOrigen, (g) => (a, b) => g[b].n - g[a].n))
     + tabla('Prospectos que terminan pagando, por mes en que llegaron', 'Un mes reciente puede subir cuando más de ellos paguen.', columnas('Mes'), embudo(porMes, () => (a, b) => claveMes(a).localeCompare(claveMes(b))))
-    + tabla('Cuánto tarda cada trámite', 'Días desde que se creó el caso hasta que se terminó en la app. «Típico» es el valor de en medio.', ['Trámite', 'Casos terminados', 'Días (típico)', 'Más rápido', 'Más lento'], rsTiempos_(casos).map((x) => [x.tramite, x.n, x.tipico, x.min, x.max]));
+    + tabla('Cuánto tarda cada trámite', 'Días desde que se creó el caso hasta que se terminó en la app, sin contar los históricos. «Típico» es el valor de en medio.', ['Trámite', 'Casos terminados', 'Días (típico)', 'Más rápido', 'Más lento'], rsTiempos_(casos).map((x) => [x.tramite, x.n, x.tipico, x.min, x.max]));
 }
 
 async function admTarifas(cuerpo) { return leerOp('opTarifas', [], (r) => admTarifasPinta(cuerpo, r)); }
