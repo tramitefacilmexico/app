@@ -33,7 +33,7 @@
         <div class="barra-titulo" id="barra-titulo"></div>
         <button class="buscador" id="abrir-paleta" type="button">
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <span>Buscar o ir a…</span><kbd>Ctrl K</kbd>
+          <span>Buscar persona…</span><kbd>Ctrl K</kbd>
         </button>
         <button class="boton fantasma campana" id="campana" type="button" aria-label="Avisos" title="Avisos" hidden><svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span id="campana-num" class="campana-num" hidden></span></button>
         <button class="boton fantasma" id="cambiar-tema" type="button"></button>
@@ -48,7 +48,7 @@
     <div class="paleta" role="dialog" aria-label="Buscar">
       <div class="paleta-entrada">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="paleta-input" placeholder="Busca prospectos, cotizaciones o acciones…" autocomplete="off">
+        <input id="paleta-input" placeholder="Busca a una persona o una acción…" autocomplete="off">
         <kbd>Esc</kbd>
       </div>
       <ul id="paleta-lista" class="paleta-lista"></ul>
@@ -75,5 +75,6 @@
   <script src="zip.js"></script>
   <script src="operacion.js"></script>
   <script src="trami.js"></script>
+  <script src="persona-panel.js"></script>
 </body>
 </html>

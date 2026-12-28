@@ -1089,3 +1089,21 @@ dialog.av-amp::backdrop { background: rgba(0, 0, 0, .7); }
 .ar-revisar a small { color: var(--tenue); }
 
 .aviso-linea[hidden] { display: none; }
+
+/* ---------- La persona en un solo lugar (persona-panel.js) ---------- */
+body.con-persona { overflow: hidden; }
+.pp-fondo { position: fixed; inset: 0; z-index: 40; background: rgba(10, 18, 32, .45); display: flex; justify-content: flex-end; }
+.pp { width: min(1080px, calc(100% - 120px)); height: 100%; overflow-y: auto; overscroll-behavior: contain; background: var(--fondo); box-shadow: -18px 0 40px rgba(10, 18, 32, .3); }
+.pp > main { padding: 1.2rem 1.4rem 5rem; }
+.pp-cab { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: .6rem; padding: .6rem 1.4rem; background: var(--superficie); border-bottom: 1px solid var(--linea-2); }
+.pp-tabs { display: flex; gap: .3rem; flex: 1; min-width: 0; overflow-x: auto; }
+.pp-tabs a { white-space: nowrap; padding: .45rem .75rem; border-radius: 8px; color: var(--texto-2); font-weight: 600; font-size: .85rem; }
+.pp-tabs a.activo { background: var(--marino); color: #fff; }
+.pp .pagina-cab a[href="#casos"] { display: none; }
+.pp-cab { flex-wrap: wrap; }
+.pp-grupo { order: 5; flex-basis: 100%; display: flex; align-items: center; gap: .35rem; overflow-x: auto; }
+.pp-grupo[hidden] { display: none; }
+.pp-grupo > * { flex: none; white-space: nowrap; }
+.pp-grupo a { white-space: nowrap; padding: .3rem .7rem; border-radius: 999px; border: 1px solid var(--linea-2); color: var(--texto); font-size: .82rem; }
+.pp-grupo a.activo { border-color: var(--marino); background: var(--info-bg); font-weight: 700; }
+@media (max-width: 900px) { .pp { width: 100%; } .pp > main { padding: 1rem 1rem 6rem; } .pp-cab { padding: .5rem 1rem; flex-wrap: wrap; } .pp-tabs { order: 3; flex-basis: 100%; } .pp-cab #pp-cerrar { margin-left: auto; } }

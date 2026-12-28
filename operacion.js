@@ -2249,7 +2249,7 @@ async function vistaFicha(token, ajustes) {
       c.innerHTML = bloque('Trámites', p.tramites.length ? tablaAdm(['País', 'Estatus', 'ID / correo', 'Notas'], p.tramites.map(filaTram)) : '<p class="tenue chico">Esta persona no está en Trámites.</p>')
         + bloque('WhatsApp / teléfono', tels.length ? `<div class="acciones" style="flex-wrap:wrap;margin-top:.4rem">${tels.map((t, i) => `<a class="boton chico" target="_blank" rel="noopener" href="${linkWhatsApp(t)}">${ic('chat')} ${h(t)}${ctF && ctF.whatsapp && i === 0 ? ' · ' + h(ctF.contacto) : ''}</a>`).join('')}</div>` : '<p class="tenue chico">Sin teléfono en sus casos.</p>')
         + bloque('Casos', (p.casos.length ? p.casos.map((k) => `<div style="padding:.4rem 0;border-bottom:1px solid var(--linea)"><b>${h(k.tablero)}</b> <small class="tenue">${k.app ? `<a href="#caso/${h(k.id)}">${h(k.id)}</a>` : h(k.id)}${k.tipo ? ' · ' + h(k.tipo) : ''}${k.creado ? ' · creado ' + h(k.creado) : ''}</small><div class="chico">${h(k.paso)}${k.resultado ? ' · ' + h(k.resultado) : ''}</div>${(k.citas || []).length ? `<div class="chico tenue">${k.citas.map(h).join(' · ')}</div>` : ''}${k.notas ? `<div class="chico tenue">${h(k.notas)}</div>` : ''}</div>`).join('') : '<p class="tenue chico">Sin casos.</p>') + '<div class="acciones" style="margin-top:.5rem"><button type="button" class="boton chico" data-nc>Iniciar caso nuevo</button></div>')
-        + bloque('Links', p.links.length ? tablaAdm(['Trámite', 'Creado', 'Estado', 'Formulario'], p.links.map((l) => { const e = enlaceDe(l.token); return `<tr><td>${h(l.pais)}${l.tipo ? ' · ' + h(l.tipo) : ''}${admin && e.aut ? `<br><small class="tenue">${h(e.aut)}</small>` : ''}</td><td>${h(l.creado)}</td><td>${pildoraEstadoLink(l.estado || '—')}</td><td><div class="acciones" style="flex-wrap:wrap">${l.formulario ? (l.token === token ? 'Esta ficha' : `<a class="boton chico fantasma" href="#ficha/${h(l.token)}">Ver respuestas</a>`) : '<small class="tenue">Sin enviar</small>'}${e.link ? `<button class="boton chico" data-cl="${h(e.link)}">${ic('copiar')} Link</button>` : ''}${e.gl ? `<button class="boton chico" data-cg="${h(e.gl)}">${ic('personas')} Link del grupo</button>` : ''}</div></td></tr>`; })) : '<p class="tenue chico">Sin links.</p>')
+        + bloque('Links', (p.links.length ? tablaAdm(['Trámite', 'Creado', 'Estado', 'Formulario'], p.links.map((l) => { const e = enlaceDe(l.token); return `<tr><td>${h(l.pais)}${l.tipo ? ' · ' + h(l.tipo) : ''}${admin && e.aut ? `<br><small class="tenue">${h(e.aut)}</small>` : ''}</td><td>${h(l.creado)}</td><td>${pildoraEstadoLink(l.estado || '—')}</td><td><div class="acciones" style="flex-wrap:wrap">${l.formulario ? (l.token === token ? 'Esta ficha' : `<a class="boton chico fantasma" href="#ficha/${h(l.token)}">Ver respuestas</a>`) : '<small class="tenue">Sin enviar</small>'}${e.link ? `<button class="boton chico" data-cl="${h(e.link)}">${ic('copiar')} Link</button>` : ''}${['Activo', 'En proceso', 'Vencido'].includes(l.estado) ? `<button class="boton chico fantasma" data-fl="renovar" data-tk="${h(l.token)}">Renovar</button>` : ''}${['Activo', 'En proceso'].includes(l.estado) ? `<button class="boton chico fantasma" data-fl="cancelar" data-tk="${h(l.token)}">Cancelar</button>` : ''}${l.estado === 'Cancelado' ? `<button class="boton chico fantasma" data-fl="reactivar" data-tk="${h(l.token)}">Reactivar</button>` : ''}${e.gl ? `<button class="boton chico" data-cg="${h(e.gl)}">${ic('personas')} Link del grupo</button>` : ''}</div></td></tr>`; })) : '<p class="tenue chico">Sin links.</p>') + '<div class="acciones" style="margin-top:.5rem"><button type="button" class="boton chico" data-nl>Crear link</button></div>')
         ;
       const guarda = async (t, campo, el) => {
         const valor = el.value.trim(); const antes = t[campo] || '';
@@ -2264,6 +2264,26 @@ async function vistaFicha(token, ajustes) {
       $$('[data-fn]', c).forEach((el) => el.addEventListener('blur', () => guarda(p.tramites[el.dataset.fn], 'notas', el)));
       $$('[data-cl]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.cl, 'Link copiado')));
       $$('[data-nc]', c).forEach((b) => b.addEventListener('click', () => $('#fi-nuevo-caso').click()));
+      $$('[data-fl]', c).forEach((b) => b.addEventListener('click', async () => {
+        const acc = b.dataset.fl;
+        const [t, texto] = { cancelar: ['¿Cancelar este link?', 'La persona ya no podrá entrar con él. Se puede reactivar.'], reactivar: ['¿Reactivar este link?', ''], renovar: ['¿Renovar este link?', 'Quedará vigente 60 días más, contados desde hoy.'] }[acc];
+        if (!(await confirmar({ titulo: t, texto, boton: acc[0].toUpperCase() + acc.slice(1), peligro: acc === 'cancelar' }))) return;
+        b.disabled = true;
+        try { const r = await Datos.operacion('opEnlaceAccion', b.dataset.tk, acc); toast(r.msg || 'Listo'); perfil = null; abre('todo'); } catch (e) { errorOp(e); b.disabled = false; }
+      }));
+      $$('[data-nl]', c).forEach((b) => b.addEventListener('click', async () => {
+        try {
+          const tramites = (await Datos.operacion('opLogin')).tramites || [];
+          const pais = await abrirDialogo(`<div class="dialogo-cab"><h2>Crear link para ${h(f.nombre)}</h2></div><div class="dialogo-cuerpo" style="padding:0 1.2rem"><label class="campo"><span>Trámite</span><select id="nl-t"><option value="">Elige…</option>${tramites.map((x) => `<option>${h(x)}</option>`).join('')}</select></label></div><div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button type="button" class="boton primario" id="nl-ok">Crear link</button></div>`,
+            (d, cerrar) => $('#nl-ok', d).addEventListener('click', () => { const v = $('#nl-t', d).value; if (v) cerrar(v); }));
+          if (!pais) return;
+          const id = crypto.randomUUID();
+          let r = await Datos.operacion('opCrear', pais, f.nombre, id, false, null);
+          if (r && r.repetido) { if (!(await confirmar({ titulo: '¿Crear de todos modos?', texto: r.error, boton: 'Crear otro' }))) return; r = await Datos.operacion('opCrear', pais, f.nombre, id, true, null); }
+          if (!r || !r.ok) throw new Error((r && r.error) || 'No se pudo crear.');
+          await copiarTexto(r.personas[0].msg, 'Link creado y mensaje copiado'); perfil = null; abre('todo');
+        } catch (e) { errorOp(e); }
+      }));
       $$('[data-cg]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.cg, 'Link del grupo copiado')));
     },
     arch: () => pintaArchivos(c, f.nombre, () => abre('arch')),

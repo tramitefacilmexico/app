@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-179';
+const VERSION_APP = 'tfms-app-180';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1909,7 +1909,17 @@ async function abrirPaleta() {
     ...(await Datos.listar('casos')).map((k) => ({ g: 'Casos', t: `${k.id} · ${k.cliente}`, sub: k.estado === 'Abierto' ? `${k.tramite} · paso ${k.paso + 1}` : k.estado, i: 'maletin', ir: '#caso/' + k.id, busca: [k.id, k.cliente, k.tramite, k.folio, textoBuscaContacto(k.cliente)].join(' '), prop: [k.id, k.cliente, k.tramite, k.folio].join(' '), ct: k.cliente })),
     ...cots.map((c) => { const p = personas.find((x) => x.id === c.personaId); return { g: 'Cotizaciones', t: `${c.folio} · ${conEmpresa(c, p, personas)}`, sub: estadoEfectivo(c), i: 'cotizacion', ir: '#cotizacion/' + c.id, busca: [c.folio, p?.nombre, textoBuscaContacto(p?.nombre), ...c.renglones.map((r) => r.nombre)].join(' '), prop: [c.folio, p?.nombre, ...c.renglones.map((r) => r.nombre)].join(' '), ct: p?.nombre }; }),
   ];
-  const datos = datos0.map((d) => ({ ...d, busca: normal(d.busca), dig: String(d.busca).replace(/\D/g, '') }));
+  // Cada persona sale una sola vez, con lo que tiene; un caso o cotización aparte solo si se escribe su número o folio.
+  const gente = new Map();
+  datos0.forEach((d) => {
+    const nombre = String(d.ct || '').replace(/\s*\(persona.*\)$/, '').trim(); if (!nombre) return;
+    const k = normal(nombre);
+    const x = gente.get(k) || gente.set(k, { g: 'Personas', t: nombre, av: nombre, ir: '#ficha/n:' + encodeURIComponent(nombre), busca: [], casos: 0, cots: 0, datos: '' }).get(k);
+    x.busca.push(d.busca);
+    if (d.g === 'Casos') x.casos++; else if (d.g === 'Cotizaciones') x.cots++; else x.datos = d.sub;
+  });
+  const personas1 = [...gente.values()].map((x) => ({ ...x, busca: x.busca.join(' '), prop: x.t, ct: x.t, sub: [x.datos, x.casos && `${x.casos} caso${x.casos > 1 ? 's' : ''}`, x.cots && `${x.cots} cotizaci${x.cots > 1 ? 'ones' : 'ón'}`].filter(Boolean).join(' · ') }));
+  const datos = [...personas1, ...datos0.filter((d) => d.g !== 'Prospectos').map((d) => ({ ...d, folio: true }))].map((d) => ({ ...d, busca: normal(d.busca), dig: String(d.busca).replace(/\D/g, '') }));
   const input = $('#paleta-input'); input.value = ''; fondo.hidden = false; input.focus();
   const pinta = () => {
     const q = normal(input.value);
@@ -1926,21 +1936,21 @@ async function abrirPaleta() {
     };
     if (q) {
       const porGrupo = {};
-      datos.forEach((d) => { const p = puntua(d); if (p >= 0) (porGrupo[d.g] ||= []).push([p, d]); });
+      datos.forEach((d) => { if (d.folio && !(/\d/.test(q) && normal(d.t.split(' · ')[0]).includes(q))) return; const p = puntua(d); if (p >= 0) (porGrupo[d.g] ||= []).push([p, d]); });
       const sale = [];
-      for (const g of ['Prospectos', 'Casos', 'Cotizaciones']) {
+      for (const g of ['Personas', 'Casos', 'Cotizaciones']) {
         const l = (porGrupo[g] || []).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
         sale.push(...l.slice(0, 12));
-        if (l.length > 12) sale.push({ g, t: `…y ${l.length - 12} más en ${g}: escribe más letras para acotar`, i: 'buscar', ir: g === 'Prospectos' ? '#prospectos' : g === 'Casos' ? '#casos' : '#cotizaciones', aviso: true });
+        if (l.length > 12) sale.push({ g, t: `…y ${l.length - 12} más en ${g}: escribe más letras para acotar`, i: 'buscar', ir: g === 'Personas' ? '#fichas' : g === 'Casos' ? '#casos' : '#cotizaciones', aviso: true });
       }
       paleta.items = [...acciones.filter((a) => normal(a.t).includes(q)), ...sale, ...enTramites];
-    } else paleta.items = [...acciones, ...datos.filter((d) => d.g === 'Prospectos').slice(0, 4)];
+    } else paleta.items = [...acciones, ...datos.filter((d) => d.g === 'Personas').slice(0, 4)];
     paleta.sel = Math.min(paleta.sel, Math.max(0, paleta.items.length - 1));
     let grupo = '';
     $('#paleta-lista').innerHTML = paleta.items.map((it, k) => {
       const cab = it.g !== grupo ? `<li class="paleta-grupo">${(grupo = it.g)}</li>` : '';
       return `${cab}<li class="paleta-item ${k === paleta.sel ? 'sel' : ''}" data-k="${k}">${it.av ? avatar(it.av, 'chico') : `<span class="ic">${ic(it.i)}</span>`}<span>${h(it.t)}</span>${(() => { const sub = [it.sub, it.ct ? motivoContacto(it.ct, it.prop, q) : ''].filter(Boolean).join(' · '); return sub ? `<small>${h(sub)}</small>` : ''; })()}</li>`;
-    }).join('') || '<li class="vacio">Sin resultados en prospectos, casos ni cotizaciones</li>';
+    }).join('') || '<li class="vacio">Nadie con ese nombre</li>';
     $('.paleta-item.sel')?.scrollIntoView({ block: 'nearest' });
   };
   paleta.pinta = pinta; paleta.sel = 0; input.oninput = () => { paleta.sel = 0; pinta(); }; pinta();
