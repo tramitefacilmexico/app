@@ -1018,3 +1018,15 @@ a.av-persona { text-decoration: none; }
 .av-cuad .av-mini img { object-fit: contain; }
 .av-cuad .av-mini svg { width: 3rem; height: 3rem; }
 .av-cuad .av-nom { flex: 1 1 100%; }
+
+/* ---------- Link de pago ---------- */
+.pago-op { border: 0; padding: 0; margin: 0; display: grid; gap: .5rem; } .pago-op.dos { grid-template-columns: 1fr 1fr; } .pago-op legend { font-weight: 650; padding: 0; margin-bottom: .4rem; }
+.pago-op label { display: flex; gap: .7rem; align-items: center; border: 1px solid var(--linea); border-radius: 10px; padding: .65rem .8rem; cursor: pointer; }
+.pago-op label:hover { background: var(--superficie-2); } .pago-op label:has(input:checked) { border-color: var(--verde); background: color-mix(in srgb, var(--verde) 12%, var(--superficie)); }
+.pago-op input { width: 1.15rem; height: 1.15rem; flex: none; accent-color: var(--verde-osc); } .pago-op b, .pago-op small { display: block; } .pago-op small, .pago-dlg .campo small, .pago-cuenta small { color: var(--texto-2); }
+.pago-op .apagada { opacity: .6; cursor: not-allowed; } .pago-mal { color: var(--rojo) !important; }
+.pago-link { border: 1px solid var(--linea); border-radius: 10px; padding: .7rem .8rem; } .pago-link p { margin: .5rem 0; font-size: .9rem; }
+.pago-caja { display: flex; gap: .5rem; align-items: center; margin-top: .3rem; } .pago-caja b { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.pago-msg { background: #dcf8c6; color: #14281a; border-radius: 10px; line-height: 1.45; } .pago-foto { max-width: 100%; max-height: 22rem; border: 1px solid var(--linea); border-radius: 8px; display: block; }
+.pago-cuenta { display: flex; gap: .7rem; align-items: center; justify-content: space-between; border-top: 1px solid var(--linea); padding-top: .6rem; } .pago-cuenta small { display: block; overflow-wrap: anywhere; } .pago-cuenta .boton { flex: none; }
+.pago-dlg [hidden] { display: none; }

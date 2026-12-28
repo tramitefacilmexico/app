@@ -368,6 +368,7 @@ async function vistaCaso(id, ajustes) {
   let sucio = false;
   let perfilId = null;
   const ctxMsg = { flujo: null, textoForm: '', pedido: '' };
+  let cotCaso = null; if (c.cotizacionId) try { cotCaso = await Datos.obtener('cotizaciones', c.cotizacionId); } catch (e) { /* sin ella no se avisa del saldo */ }
   await cargaPrecios();
   try { ctxMsg.flujo = (await Datos.listar('flujos')).find((x) => x.id === c.tramiteId) || null; } catch (e) { /* sin flujo vivo: se usa el texto del caso */ }
   // El texto de «Falta enviar el formulario» sale del servidor (lleva servicio, link y vigencia); se pide una vez por link.
@@ -399,6 +400,7 @@ async function vistaCaso(id, ajustes) {
           ${puedeCorreo(ajustes.rol) && Datos.operacionGuardada ? `<button type="button" class="boton" data-correo="${h(c.cliente)}" data-caso="${h(c.id)}">${ic('correo')} Correo</button>` : ''}
           ${telDeCaso(c) ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(telDeCaso(c))}">${ic('chat')} WhatsApp${contactoDe(c.cliente) ? ' del contacto' : ''}</a>` : ''}</div>
       </div>
+      ${cotCaso && porCobrar(cotCaso) > 0 ? `<div class="aviso-linea tono-ambar" style="margin-bottom:.8rem">${ic('dinero')}<div>Pagó un anticipo. <b>Faltan ${dinero(porCobrar(cotCaso))}</b> por cobrar. <a href="#cotizacion/${h(cotCaso.id)}">Cobrar en ${h(cotCaso.folio)}</a></div></div>` : ''}
       ${puedeCorreo(ajustes.rol) && Datos.operacionGuardada ? tarjetaRecordatorios(c) : ''}
       <div id="caso-id"></div>
       <div class="columnas">

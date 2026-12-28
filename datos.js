@@ -157,7 +157,7 @@ const DatosGoogle = (() => {
   const LECTURAS_OP = ['opLogin', 'opEnlaces', 'opTramites', 'opSeguimiento', 'opPorRevisar', 'opCarpetasPendientes', 'opAusencias', 'opCorte', 'opCorteOtros', 'opResumen',
     'opTarifas', 'opActividad', 'opMensajes', 'opPlantillas', 'opPlantillasNota', 'opClientes', 'opBorrados'];
   // Ni se guardan ni borran lo guardado: la ficha de una persona (cada apertura queda en la bitácora) y sus partes (incluido editar un archivo).
-  const NEUTRAS_OP = ['opFicha', 'opPerfil', 'opArchivos', 'opArchivosVisor', 'opArchivosCopias', 'opNegocio', 'opArchivoBaja', 'opArchivoCambia', 'opHistorial', 'opVersion', 'opMiniatura', 'opArchivosPapelera', 'opArchivoHistorial'];
+  const NEUTRAS_OP = ['opFicha', 'opPerfil', 'opArchivos', 'opArchivosVisor', 'opArchivosCopias', 'opNegocio', 'opArchivoBaja', 'opArchivoCambia', 'opHistorial', 'opVersion', 'opMiniatura', 'opArchivosPapelera', 'opArchivoHistorial', 'opPagoComprobante'];
   const PANEL_LECTURAS = ['panelCasos', 'panelHistorial'];
   const esLecturaOp = (fn, args) => LECTURAS_OP.includes(fn) || (fn === 'opPaginaVieja' && typeof args[0] !== 'boolean') || (fn === 'opPanel' && PANEL_LECTURAS.includes(args[0]));
   const llaveOp = (fn, args) => fn + JSON.stringify(args);
@@ -272,6 +272,16 @@ const DatosGoogle = (() => {
       const lista = (await this.operacion('opNotaPlantilla', nombre, texto, anterior || '')).plantillas;
       if (cache) cache.ajustes.notaPlantillas = lista;
       return lista;
+    },
+    /** Funciones del link de pago: además de la respuesta, deja al día lo guardado (cotización, casos, persona, cuentas y mensajes). */
+    async pago(fn, ...args) {
+      const r = await operacionCon(false, fn, args);
+      if (cache) {
+        if (r.cotizacion) reemplazar('cotizaciones', r.cotizacion);
+        (r.casos || []).forEach((k) => reemplazar('casos', k)); (r.personas || []).forEach((k) => reemplazar('personas', k));
+        if (r.cuentas) cache.ajustes.cuentasPago = r.cuentas; if (r.mensajes) cache.ajustes.pagoMensajes = r.mensajes;
+      }
+      return r;
     },
     async historial(completo) { if (completo) return (await api('historial', { limite: 100 }, { reintentar: true, silencioso: true })).historial; return copiaProfunda((await asegurar()).historial); },
     async exportar() { const c = await asegurar(true); const { usuario, historial, ...datos } = c; return JSON.stringify(datos, null, 2); },

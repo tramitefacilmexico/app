@@ -1075,7 +1075,7 @@ async function vistaAdministracion(sub, ajustes) {
   if (sub && vistas.some((v) => v[0] === sub)) uiOp.adm = sub;
   if (!vistas.some((v) => v[0] === uiOp.adm)) uiOp.adm = vistas[0][0];
   main().innerHTML = `
-    <div class="pagina-cab"><div><h1>Administración</h1><p>${admSoloVer ? 'Textos de WhatsApp, plantillas, correos y encuestas de clientes. Puedes consultar y enviar correos; los cambios los hacen Roxana o Iván.' : 'Corte de pago, resumen, tarifas, actividad del equipo, textos de WhatsApp, plantillas de correo y encuestas de clientes.'}</p></div></div>
+    <div class="pagina-cab"><div><h1>Administración</h1><p>${admSoloVer ? 'Textos de WhatsApp, plantillas, correos y encuestas de clientes. Puedes consultar y enviar correos; los cambios los hacen Roxana o Iván, menos los mensajes del link de pago, que son de todos.' : 'Corte de pago, resumen, tarifas, actividad del equipo, textos de WhatsApp, plantillas de correo y encuestas de clientes.'}</p></div></div>
     <div class="herramientas"><div class="segmentos" id="adm-vistas">${vistas.map(([k, t]) => `<button data-v="${k}" class="${k === uiOp.adm ? 'activo' : ''}">${h(t)}</button>`).join('')}</div></div>
     <div id="adm-cuerpo"><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>`;
   $$('#adm-vistas [data-v]').forEach((b) => b.addEventListener('click', () => { location.hash = '#administracion/' + b.dataset.v; }));
@@ -1501,7 +1501,12 @@ function plaFiltroPersonalizado(todas) {
   });
 }
 
-async function admPlantillas(cuerpo) { await cargaPrecios(); return leerOp('opPlantillas', [], (r) => admPlantillasPinta(cuerpo, r)); }
+async function admPlantillas(cuerpo) {
+  await cargaPrecios();
+  cuerpo.innerHTML = '<div id="pla-pago" style="margin-bottom:1.2rem"></div><div id="pla-resto"></div>';
+  pintaMensajesPago($('#pla-pago', cuerpo), await Datos.ajustes());
+  return leerOp('opPlantillas', [], (r) => { const resto = $('#pla-resto', cuerpo); if (resto) admPlantillasPinta(resto, r); });
+}
 function admPlantillasPinta(cuerpo, r) {
   const todas = r.plantillas || [];
   if (!uiOp.plaFac) { const f = plaFavoritos.lee().find((x) => x.defecto); uiOp.plaFac = f ? plaCopia(f.facetas) : []; uiOp.plaGrupo = f ? f.grupo : ''; }

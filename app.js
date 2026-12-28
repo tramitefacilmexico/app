@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-156';
+const VERSION_APP = 'tfms-app-157';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -223,6 +223,7 @@ function elegirPersona(personas) {
 
 // ---------- Cálculos de cotización ----------
 function estadoEfectivo(c) {
+  if (c.pago && c.pago.estado === 'En revisión') return 'Por verificar'; // también el pago de lo que faltaba, aunque la cotización ya esté Pagada
   if ((c.estado === 'Borrador' || c.estado === 'Enviada') && hoyISO() > sumarDias(c.fecha, c.vigenciaDias)) return 'Vencida';
   return c.estado;
 }
@@ -245,24 +246,35 @@ function totales(c) {
 function renglonDesdeTramite(t, personas = 1) {
   return { tramiteId: t.id, nombre: t.nombre, personas, honorarios: t.honorarios, oficial: t.oficial, moneda: t.moneda, incluida: t.incluida, nota: t.nota, extras: [] };
 }
-function mensajeWhatsApp(c, persona) {
-  const t = totales(c);
-  const nombre = (persona?.nombre || '').split(' ')[0];
-  const ct = persona && contactoDe(persona.nombre);
-  const l = [ct ? `Hola ${String(ct.contacto).split(' ')[0]}, te compartimos la cotización de ${nombre} de Trámite Fácil México.` : `Hola ${nombre}, te compartimos tu cotización de Trámite Fácil México.`, `Folio: ${c.folio}`, ''];
+/** Los trámites de la cotización, uno por renglón, con extras, envío y descuento. */
+function lineasTramites(c, t) {
+  const l = [];
   for (const r of c.renglones) {
     l.push(`• ${r.nombre} × ${r.personas}${r.libre ? '' : r.personas === 1 ? ' persona' : ' personas'}: ${dinero(r.honorarios * r.personas)}`);
     for (const e of r.extras) l.push(`   + ${e.nombre}${e.cantidad > 1 ? ` (${e.cantidad})` : ''}: ${dinero(e.monto * e.cantidad * r.personas)}`);
   }
   if (t.envio) l.push(`• Gastos de envío: ${dinero(t.envio)}`);
   if (c.descuento) l.push(`Descuento: −${dinero(c.descuento)}`);
-  const rotulo = t.envio ? 'Total' : 'Total de honorarios';
-  if (c.iva) l.push('', `Subtotal: ${dinero(t.subtotal)}`, `IVA (16%): ${dinero(t.iva)}`, `${rotulo} (IVA incluido): ${dinero(t.total)}`);
-  else l.push('', `${rotulo}: ${dinero(t.total)}`);
+  return l;
+}
+/** El total, el IVA, los pagos oficiales y la nota. */
+function lineasTotal(c, t) {
+  const l = [], rotulo = t.envio ? 'Total' : 'Total de honorarios';
+  if (c.iva) l.push(`Subtotal: ${dinero(t.subtotal)}`, `IVA (16%): ${dinero(t.iva)}`, `${rotulo} (IVA incluido): ${dinero(t.total)}`);
+  else l.push(`${rotulo}: ${dinero(t.total)}`);
   const of = Object.entries(t.oficiales).map(([m, v]) => dinero(v, m)).join(' + ');
   if (of) l.push(`Pagos oficiales (aparte, directo a la autoridad): ${of}`);
   if (t.porConfirmar) l.push('Hay una tarifa oficial por confirmar; te la decimos antes de pagar.');
-  if (c.conNota && String(c.notaPdf || '').trim()) l.push('', `Nota: ${String(c.notaPdf).trim()}`, '');
+  if (c.conNota && String(c.notaPdf || '').trim()) l.push('', `Nota: ${String(c.notaPdf).trim()}`);
+  return l;
+}
+function mensajeWhatsApp(c, persona) {
+  const t = totales(c);
+  const nombre = (persona?.nombre || '').split(' ')[0];
+  const ct = persona && contactoDe(persona.nombre);
+  const l = [ct ? `Hola ${String(ct.contacto).split(' ')[0]}, te compartimos la cotización de ${nombre} de Trámite Fácil México.` : `Hola ${nombre}, te compartimos tu cotización de Trámite Fácil México.`, `Folio: ${c.folio}`, ''];
+  l.push(...lineasTramites(c, t), '', ...lineasTotal(c, t));
+  if (c.conNota && String(c.notaPdf || '').trim()) l.push('');
   l.push(`Vigencia: hasta el ${fechaLarga(sumarDias(c.fecha, c.vigenciaDias))}.`, 'Pago por transferencia bancaria; te enviamos los datos al confirmar.');
   return l.join('\n');
 }
@@ -409,8 +421,8 @@ async function vistaInicio(_, ajustes) {
   const sinRespuesta = enviadas.filter((c) => ultimoToque(c) <= sumarDias(hoy, -DIAS_SIN_RESPUESTA)).sort((a, b) => ultimoToque(a).localeCompare(ultimoToque(b)));
   const porVencer = cots.filter((c) => !sinRespuesta.includes(c) && (estadoEfectivo(c) === 'Vencida' || (estadoEfectivo(c) === 'Enviada' && sumarDias(c.fecha, c.vigenciaDias) <= sumarDias(hoy, 2))));
   const aceptadas = cots.filter((c) => estadoEfectivo(c) === 'Aceptada');
-  const porVerificar = cots.filter((c) => c.estado === 'Por verificar');
-  const pagadasMes = cots.filter((c) => c.estado === 'Pagada' && (c.pagadaEl || c.fecha).slice(0, 7) === hoy.slice(0, 7));
+  const porVerificar = cots.filter((c) => estadoEfectivo(c) === 'Por verificar');
+  const cobradoMes = cots.reduce((s, c) => s + cobradoEn(c, hoy.slice(0, 7)), 0);
   const persona = (id) => personas.find((p) => p.id === id);
   const hora = new Date().getHours();
   const saludo = hora < 12 ? 'Buenos días' : hora < 19 ? 'Buenas tardes' : 'Buenas noches';
@@ -428,7 +440,7 @@ async function vistaInicio(_, ajustes) {
       <a class="tarjeta kpi" href="#prospectos"><span class="kpi-icono ${pendientes.length ? 'tono-rojo' : 'tono-exito'}">${ic('reloj')}</span><b>${pendientes.length}</b><span>Seguimientos de prospectos para hoy o atrasados</span></a>
       <a class="tarjeta kpi" href="#casos"><span class="kpi-icono ${casosAtras ? 'tono-rojo' : 'tono-exito'}">${ic('reloj')}</span><b>${casosAtras}</b><span>Casos atrasados</span></a>
       <a class="tarjeta kpi" href="#cotizaciones"><span class="kpi-icono tono-info">${ic('enviar')}</span><b>${dinero(enviadas.reduce((s, c) => s + totales(c).total, 0)).replace(' MXN', '')}</b><span>${enviadas.length} cotizaci${enviadas.length === 1 ? 'ón enviada' : 'ones enviadas'}</span></a>
-      <a class="tarjeta kpi" href="#cotizaciones"><span class="kpi-icono tono-exito">${ic('dinero')}</span><b>${dinero(pagadasMes.reduce((s, c) => s + totales(c).total, 0)).replace(' MXN', '')}</b><span>Cobrado este mes${aceptadas.length ? ` · ${aceptadas.length} por cobrar` : ''}</span></a>
+      <a class="tarjeta kpi" href="#cotizaciones"><span class="kpi-icono tono-exito">${ic('dinero')}</span><b>${dinero(cobradoMes).replace(' MXN', '')}</b><span>Cobrado este mes${aceptadas.length ? ` · ${aceptadas.length} por cobrar` : ''}</span></a>
     </div>
     <div class="columnas">
       <div class="pila">
@@ -444,7 +456,7 @@ async function vistaInicio(_, ajustes) {
           <div class="tarjeta-cab"><h2>Pagos por verificar</h2><span class="sub">${porVerificar.length} esperando tu confirmación</span></div>
           <ul class="filas">${porVerificar.map((c) => { const p = persona(c.personaId), r = c.pagoReporte || {}; return `
             <a class="fila" href="#cotizacion/${c.id}">${avatar(p?.nombre)}
-              <div class="fila-texto"><b>${h(p?.nombre || c.folio)} · ${h(c.folio)}</b><small>${dinero(+r.monto || 0)} · ref. ${h(r.referencia || '—')} · ${h(r.por || '')}</small></div>
+              <div class="fila-texto"><b>${h(p?.nombre || c.folio)} · ${h(c.folio)}</b><small>${dinero(+r.monto || 0)} · ${pagoVivo(c) ? h(c.pago.cuenta) : 'ref. ' + h(r.referencia || '—')} · ${h(r.por || '')}</small></div>
               ${etiqueta('Por verificar')}</a>`; }).join('')}</ul>
         </section>` : ''}
         <section class="tarjeta">
@@ -897,7 +909,7 @@ async function vistaCotizaciones(_, ajustes) {
           <td><b>${h(c.folio)}</b><br><small class="tenue">${fechaLarga(c.fecha)}</small></td>
           <td><div class="persona-celda">${avatar(p?.nombre, 'chico')}<span>${h(p?.nombre || '—')}${p ? (() => { const m = motivoContacto(p.nombre, [c.folio, p.nombre, ...c.renglones.map((r) => r.nombre)].join(' '), t); return m ? `<br><small class="tenue">${h(m)}</small>` : ''; })() : ''}</span></div></td>
           <td class="ocultar-movil">${h(c.renglones.map((r) => `${r.nombre}${r.personas > 1 ? ` ×${r.personas}` : ''}`).join(', '))}</td>
-          <td class="num"><b>${dinero(totales(c).total)}</b></td><td>${etiqueta(ef)}</td>
+          <td class="num"><b>${dinero(totales(c).total)}</b></td><td>${etiqueta(ef)}${porCobrar(c) > 0 && c.estado === 'Pagada' ? `<br><small class="tenue">Faltan ${dinero(porCobrar(c))}</small>` : ''}</td>
           <td class="ocultar-movil">${['Borrador', 'Enviada'].includes(ef) ? `<span class="pildora ${difDias(vence) <= 2 ? 'ambar' : ''}">${ic('reloj')}${relativo(vence)}</span>` : ef === 'Vencida' ? `<span class="pildora rojo">${ic('reloj')}Venció ${fechaCorta(vence)}</span>` : '<span class="tenue chico">—</span>'}</td>${puedeBorrar ? `<td><button type="button" class="boton icono chico peligro" data-borrar="${c.id}" title="Eliminar ${h(c.folio)}" aria-label="Eliminar ${h(c.folio)}">${ic('basura')}</button></td>` : ''}</tr>`; }).join('')}
       </tbody></table></div>` : `<div class="vacio">${ic('cotizacion')}<div>No hay cotizaciones con ese filtro.</div></div>`;
     $$('#tabla-cot tr[data-ir]').forEach((tr) => tr.addEventListener('click', () => (location.hash = tr.dataset.ir)));
@@ -1018,14 +1030,19 @@ async function vistaCotizacion(idCrudo, ajustes) {
     return `<div class="pasos">${orden.map((o, k) => `<div class="paso ${k < i || ef === 'Pagada' ? 'hecho' : ''} ${k === i && ef !== 'Pagada' ? (ef === 'Vencida' ? 'actual vencida' : 'actual') : ''}"><i>${k < i || ef === 'Pagada' ? ic('check') : ''}</i>${ef === 'Vencida' && k === 1 ? 'Vencida' : o}</div>`).join('')}</div>`;
   };
   const botonesEstado = (ef) => {
-    const b = [];
-    if (editable) b.push(`<button id="guardar" class="boton ${c.id ? '' : 'primario'} bloque">${ic('check')} ${c.id ? 'Guardar borrador' : 'Crear cotización'}</button>`);
-    if (c.id && ef === 'Borrador') b.push(`<button class="boton primario bloque" data-estado="Enviada">${ic('enviar')} Marcar como enviada</button>`);
-    if (ef === 'Enviada') b.push(`<button class="boton primario bloque" data-estado="Aceptada">${ic('check')} El cliente aceptó</button>`, `<button class="boton fantasma bloque" data-estado="Borrador">Volver a borrador</button>`);
+    const b = [], conLink = conLinkDePago(), vivo = pagoVivo(c);
+    if (conLink && editable) b.push(`<button type="button" class="boton primario bloque" id="pg-crear">${ic('enviar')} Enviar y crear link de pago</button>`);
+    if (conLink && ['Enviada', 'Aceptada'].includes(ef)) b.push(vivo ? htmlLinkPago(c) : `<button type="button" class="boton primario bloque" id="pg-crear">${ic('dinero')} Crear link de pago</button>`);
+    if (conLink && ef === 'Pagada' && porCobrar(c) > 0) b.push(vivo ? htmlLinkPago(c) : `<button type="button" class="boton primario bloque" id="pg-crear">${ic('dinero')} Cobrar lo que falta</button>`);
+    if (conLink && vivo && ef === 'Pagada' && puedePrecios) b.push(`<button type="button" class="boton exito bloque" id="pg-si">${ic('dinero')} Confirmar pago</button>`);
+    if (editable) b.push(`<button id="guardar" class="boton ${c.id || conLink ? '' : 'primario'} bloque">${ic('check')} ${c.id ? 'Guardar borrador' : 'Crear cotización'}</button>`);
+    if (c.id && ef === 'Borrador') b.push(`<button class="boton ${conLink ? 'fantasma' : 'primario'} bloque" data-estado="Enviada">${ic('enviar')} ${conLink ? 'Marcar como enviada, sin link' : 'Marcar como enviada'}</button>`);
+    if (ef === 'Enviada') b.push(`<button class="boton ${conLink ? '' : 'primario'} bloque" data-estado="Aceptada">${ic('check')} El cliente aceptó</button>`, `<button class="boton fantasma bloque" data-estado="Borrador">Volver a borrador</button>`);
     if (ef === 'Aceptada') b.push(puedePrecios
-      ? `<button class="boton exito bloque" data-estado="Pagada">${ic('dinero')} Registrar pago</button>`
+      ? vivo ? `<button type="button" class="boton exito bloque" id="pg-si">${ic('dinero')} Confirmar pago</button>` : `<button class="boton exito bloque" data-estado="Pagada">${ic('dinero')} Registrar pago</button>`
       : `<button class="boton exito bloque" data-estado="Por verificar">${ic('dinero')} Pago por verificar</button>`);
-    if (ef === 'Por verificar') {
+    if (ef === 'Por verificar' && vivo) b.push(htmlPorVerificar(c, puedePrecios));
+    else if (ef === 'Por verificar') {
       const r = c.pagoReporte || {};
       b.push(`<div class="aviso-linea tono-ambar">${ic('info')}<div>${h(r.por || 'Alguien')} reportó ${dinero(+r.monto || 0)} · ref. ${h(r.referencia || '—')}. ${puedePrecios ? 'Revisa la transferencia y confírmala.' : 'Esperando que Roxana o Iván lo confirmen.'}</div></div>`);
       if (puedePrecios) b.push(`<button class="boton exito bloque" data-estado="Pagada">${ic('dinero')} Confirmar pago</button>`, `<button class="boton fantasma bloque" data-estado="Aceptada">No llegó: volver a Aceptada</button>`);
@@ -1104,6 +1121,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
               ${Object.keys(t.oficiales).length || t.porConfirmar ? `<div class="oficiales"><span class="tenue chico">Pagos oficiales (aparte, directo a la autoridad)</span>
                 ${Object.entries(t.oficiales).map(([m, v]) => `<div class="linea-total"><span>${m}</span><b>${dinero(v, m)}</b></div>`).join('')}
                 ${t.porConfirmar ? '<span class="chico">Hay una tarifa oficial por confirmar.</span>' : ''}</div>` : ''}
+              ${htmlCobros(c)}
               <div class="pila" style="gap:.5rem;margin-top:.5rem">${botonesEstado(ef)}</div>
               ${ef === 'Pagada' ? `<div class="nota-etapa">${ic('info')}<span>Pagada${c.pagadaEl ? ` el ${fechaLarga(c.pagadaEl)}` : ''}. ${casosDeCot.length ? `Casos: ${casosDeCot.map((k) => `<a href="#caso/${k.id}">${h(k.id)}</a>`).join(', ')}` : 'Sin casos (el trámite no tiene pasos activos).'}</span></div>` : ''}
               ${!puedePrecios && editable ? `<p class="tenue chico">${ic('candado')} Con el rol Equipo no se cambian honorarios.</p>` : ''}
@@ -1121,7 +1139,17 @@ async function vistaCotizacion(idCrudo, ajustes) {
                 <div id="pn-adm-lista" class="pila" style="gap:.4rem;max-height:30vh;overflow:auto"></div>
               </div>
             </div></section>` : ''}
-          ${c.id ? `<section class="tarjeta">
+          ${ef === 'Por verificar' && c.pago?.estado === 'En revisión' && c.pago.forma === 'cuenta' ? `<section class="tarjeta"><div class="tarjeta-cab"><h2>Comprobante del cliente</h2></div><div class="tarjeta-cuerpo pila" id="pg-comprobante" style="gap:.6rem"><p class="tenue chico" style="margin:0">Cargando…</p></div></section>` : ''}
+          ${c.id && conLinkDePago() && claveMensajePago(c) && ef !== 'Vencida' ? `<section class="tarjeta">
+            <div class="tarjeta-cab"><h2>${['Activo'].includes(c.pago.estado) ? 'Mensaje de WhatsApp' : 'Avísale por WhatsApp'}</h2><a class="sub" href="#administracion/plantillas">Editar plantilla</a></div>
+            <div class="tarjeta-cuerpo">
+              <textarea id="msg" class="pago-msg" rows="12" aria-label="Mensaje para el cliente">${h(mensajePago(c, persona, ajustes))}</textarea>
+              <div class="acciones" style="margin-top:.8rem">
+                ${telDePersona(persona) ? `<a class="boton primario" id="pg-wa" target="_blank" rel="noopener" href="${h(linkWhatsApp(telDePersona(persona), mensajePago(c, persona, ajustes)))}">${ic('chat')} Abrir en WhatsApp</a>` : ''}
+                <button id="copiar" class="boton">${ic('copiar')} Copiar</button>
+              </div>
+              <p class="tenue chico" style="margin:.6rem 0 0">Puedes ajustarlo solo para este cliente. Abrir WhatsApp no envía nada: el texto solo queda escrito.</p>
+            </div></section>` : c.id && !(c.pago && ef === 'Por verificar') ? `<section class="tarjeta">
             <div class="tarjeta-cab"><h2>Mensaje de WhatsApp</h2><span class="sub">Vista previa</span></div>
             <div class="tarjeta-cuerpo">
               <div class="chat-fondo"><div class="burbuja-chat" id="msg">${h(mensajeWhatsApp(c, persona))}</div></div>
@@ -1226,6 +1254,9 @@ async function vistaCotizacion(idCrudo, ajustes) {
   };
 
   function conectar() {
+    if (conLinkDePago()) conectarPago({ cot: () => c, persona: () => personas.find((p) => p.id === c.personaId), ajustes, antes: editable ? guardar : null,
+      trasCambio: async (nueva, estado) => { const abierta = location.hash === '#cotizacion/' + nueva.id; c = nueva; if (estado) await moverPersona(estado); if (abierta) render(); else location.hash = '#cotizacion/' + nueva.id; } });
+    $('#msg.pago-msg')?.addEventListener('input', (e) => { const a = $('#pg-wa'); if (a) a.href = linkWhatsApp(telDePersona(personas.find((p) => p.id === c.personaId)), e.target.value); });
     $('#pn-nueva')?.addEventListener('click', () => editarPlantilla(null));
     document.querySelectorAll('.pn-borra').forEach((b) => b.addEventListener('click', async () => {
       const p = plantillas[b.dataset.i];
@@ -1301,9 +1332,9 @@ async function vistaCotizacion(idCrudo, ajustes) {
       c = await Datos.guardar('cotizaciones', c, `Renovó ${c.folio}`); toast('Renovada como borrador'); render();
     });
     $('#copiar')?.addEventListener('click', async () => {
-      const txt = $('#msg').textContent;
+      const txt = $('#msg').value ?? $('#msg').textContent;
       try { await navigator.clipboard.writeText(txt); toast('Mensaje copiado'); }
-      catch { const r = document.createRange(); r.selectNodeContents($('#msg')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Selecciónalo y copia con Ctrl+C', 'error'); }
+      catch { if ($('#msg').select) { $('#msg').select(); toast('Selecciónalo y copia con Ctrl+C', 'error'); return; } const r = document.createRange(); r.selectNodeContents($('#msg')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Selecciónalo y copia con Ctrl+C', 'error'); }
     });
   }
   pinta();
@@ -1506,7 +1537,7 @@ async function vistaAjustes(_, ajustes) {
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>Ajustes</h1><p>${google ? 'Conectado a la base de datos.' : 'Prototipo local: nada sale de este navegador.'}</p></div></div>
     <div class="ajustes-tarjetas">
-      ${preferencias}${cuenta}${avisosPush}${datosLocal}${respaldos}${conexion}
+      ${preferencias}${google ? '<section class="tarjeta" id="cuentas-pago"></section>' : ''}${cuenta}${avisosPush}${datosLocal}${respaldos}${conexion}
     </div>
     ${google && admin ? '<section class="tarjeta" id="usuarios" style="margin-bottom:1.2rem"><div class="vacio">Cargando cuentas…</div></section>' : ''}
     <section class="tarjeta">
@@ -1514,6 +1545,8 @@ async function vistaAjustes(_, ajustes) {
       <ul class="linea-tiempo historial-lista" id="hist-lista">${pintaHist(hist)}</ul>
     </section>`;
   if (google) Datos.historial(true).then((x) => { if (!$('#hist-lista')) return; $('#hist-lista').innerHTML = pintaHist(x); $('#hist-sub').textContent = `Últimos ${Math.min(100, x.length)} movimientos`; }).catch(() => { /* se queda lo guardado */ });
+
+  if ($('#cuentas-pago')) pintaCuentasPago($('#cuentas-pago'), ajustes);
 
   // Conexión
   let modoElegido = Datos.modo;
