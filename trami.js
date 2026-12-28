@@ -8,10 +8,8 @@
   const INACTIVO_MS = 15 * MIN, SIN_GUARDAR_MS = 3 * MIN, REPETIR_VERSION_MS = 30 * MIN, DIAS_PENDIENTE = 3;
   // Qué cambió en esta versión (una frase para el equipo). Si no coincide con VERSION_APP, solo dice que ya quedó al día.
   // Escribir en cada versión con cambios visibles: específico (qué cambió y dónde) y en tono formal, de usted.
-  const NOVEDAD = { version: 'tfms-app-181', texto: 'Se incorporaron las siguientes mejoras:', lista: [
-    'La ficha, el prospecto y el caso de una persona se abren en una ventana sobre la lista.',
-    'Desde la ficha puede crear, renovar, cancelar y reactivar su link.',
-    'En el buscador (Ctrl K), cada persona aparece una sola vez.'
+  const NOVEDAD = { version: 'tfms-app-182', texto: 'Se incorporó la siguiente mejora:', lista: [
+    'En la ventana de una persona, el botón «Expandir» la muestra a toda la pantalla; con «Reducir» vuelve a su tamaño anterior. En celular ya ocupa toda la pantalla.',
   ] };
 
   const leer = (k, def) => { try { const v = localStorage.getItem('tfm-trami-' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } };

@@ -1106,4 +1106,6 @@ body.con-persona { overflow: hidden; }
 .pp-grupo > * { flex: none; white-space: nowrap; }
 .pp-grupo a { white-space: nowrap; padding: .3rem .7rem; border-radius: 999px; border: 1px solid var(--linea-2); color: var(--texto); font-size: .82rem; }
 .pp-grupo a.activo { border-color: var(--marino); background: var(--info-bg); font-weight: 700; }
-@media (max-width: 900px) { .pp { width: 100%; } .pp > main { padding: 1rem 1rem 6rem; } .pp-cab { padding: .5rem 1rem; flex-wrap: wrap; } .pp-tabs { order: 3; flex-basis: 100%; } .pp-cab #pp-cerrar { margin-left: auto; } }
+.pp-todo .pp { width: 100%; }
+.pp-todo .pp > main { max-width: none; }
+@media (max-width: 900px) { #pp-ancho { display: none; } .pp { width: 100%; } .pp > main { padding: 1rem 1rem 6rem; } .pp-cab { padding: .5rem 1rem; flex-wrap: wrap; } .pp-tabs { order: 3; flex-basis: 100%; } .pp-cab #pp-cerrar { margin-left: auto; } }

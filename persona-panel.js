@@ -29,12 +29,18 @@
     const scroll = window.scrollY;
     main0.replaceWith(copia);
     const caja = document.createElement('div'); caja.className = 'pp-fondo';
-    caja.innerHTML = `<section class="pp" role="dialog" aria-label="Persona"><header class="pp-cab"><button type="button" class="boton chico fantasma" id="pp-atras" hidden>${ic('atras')} Volver</button><nav class="pp-tabs" id="pp-tabs"></nav><button type="button" class="boton" id="pp-cerrar">Cerrar</button><div class="pp-grupo" id="pp-grupo" hidden></div></header><main id="vista"></main></section>`;
+    caja.innerHTML = `<section class="pp" role="dialog" aria-label="Persona"><header class="pp-cab"><button type="button" class="boton chico fantasma" id="pp-atras" hidden>${ic('atras')} Volver</button><nav class="pp-tabs" id="pp-tabs"></nav><button type="button" class="boton" id="pp-ancho"></button><button type="button" class="boton" id="pp-cerrar">Cerrar</button><div class="pp-grupo" id="pp-grupo" hidden></div></header><main id="vista"></main></section>`;
     // Va al principio del documento para que las pantallas encuentren sus botones aquí y no en la lista de atrás.
     document.body.prepend(caja);
     document.body.classList.add('con-persona');
     abierto = { main: main0, copia, caja, hash: hashVisto || '#inicio', scroll, sucio: false, pasos: 0 };
     window.scrollTo(0, scroll);
+    // Expandir a toda la pantalla (o regresar); se recuerda en este dispositivo.
+    const ancho = caja.querySelector('#pp-ancho');
+    const ponAncho = (todo) => { caja.classList.toggle('pp-todo', todo); ancho.textContent = todo ? '⤡ Reducir' : '⤢ Expandir'; ancho.setAttribute('aria-pressed', String(todo)); };
+    let guardado = false; try { guardado = localStorage.getItem('tfms-persona-ancho') === '1'; } catch (e) { /* sin almacenamiento */ }
+    ponAncho(guardado);
+    ancho.addEventListener('click', () => { const todo = !caja.classList.contains('pp-todo'); ponAncho(todo); try { localStorage.setItem('tfms-persona-ancho', todo ? '1' : '0'); } catch (e) { /* solo esta vez */ } });
     caja.addEventListener('click', (e) => { if (e.target === caja || e.target.closest('#pp-cerrar')) location.hash = abierto.hash; });
     caja.querySelector('#pp-atras').addEventListener('click', () => history.back());
   }
