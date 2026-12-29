@@ -3030,8 +3030,10 @@ function recordatorioDoble_(c, todas) {
 }
 /** Los recordatorios que tocan hoy en un caso abierto: la cita es de hoy a 3 días y ese aviso aún no se manda.
  *  Con `todas` salen también las citas que faltan más (para aprobarlas desde antes) y las ya programadas (`prog`). */
+const TRAMITE_EEUU_ = /^(visa-usa|global-entry|sentri)/;
 function recordatoriosCita(c, todas) {
-  if (!c || c.estado !== 'Abierto') return [];
+  // Solo los trámites de Estados Unidos tienen correo de cita (pedido de Iván, 29-dic-2026).
+  if (!c || c.estado !== 'Abierto' || !TRAMITE_EEUU_.test(c.tramiteId || '')) return [];
   const d = c.datos || {};
   if (/^visa-usa/.test(c.tramiteId || '') && d.biometricos && d.cita && difDias(d.biometricos) >= 0 && difDias(d.cita) >= 0) return [recordatorioDoble_(c, todas)].filter(Boolean);
   const f = c.datos || {}, usa = /^visa-usa/.test(c.tramiteId || ''), ya = f.recordCorreo || {}, cola = f.recordProg || {};

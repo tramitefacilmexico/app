@@ -10,6 +10,7 @@
   // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
   // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal y hablando de tú.
   const NOVEDADES = [
+    { v: 202, cambios: ['Los correos de cita por aprobar y programar aparecen únicamente en los trámites de Estados Unidos (visas, Global Entry y SENTRI). En Canadá, China, Tailandia y los demás ya no se muestran.'] },
     { v: 201, cambios: ['El asunto de los recordatorios de citas de visa de EE. UU. ahora dice «Recordatorio de tus citas para el trámite de visa EE. UU.», o «Recordatorio de tu cita para el trámite de visa EE. UU.» cuando es una sola.'] },
     { v: 200, cambios: ['En las visas de EE. UU. con las dos citas, el recordatorio es un solo correo: se revisa y aprueba una vez, y sale 3 días y 1 día antes de cada cita. El asunto dice «Recordatorio de tus citas», o «Recordatorio de tu cita» cuando es una sola.'] },
     { v: 199, cambios: ['En los casos de visa de EE. UU., incluidas las renovaciones, «Datos del caso» muestra siempre «Biométricos» y «Entrevista». Ambas citas son opcionales para avanzar de paso, y el mensaje para el cliente incluye únicamente las que tengan datos.'] },
