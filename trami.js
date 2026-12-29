@@ -10,6 +10,7 @@
   // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
   // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal y hablando de tú.
   const NOVEDADES = [
+    { v: 204, cambios: ['En los casos que no son de grupo, en «Formulario y documentos» ahora aparece siempre el «Mensaje con el link del formulario», con los botones «Copiar mensaje del formulario» y «Abrir en WhatsApp». En los casos de grupo continúa el mensaje para el grupo.'] },
     { v: 203, cambios: ['En Administración → Mensajes y plantillas, al abrir o editar una plantilla de correo ya no se abre sola la ventana para enviar un correo.'] },
     { v: 202, cambios: ['Los correos de cita por aprobar y programar aparecen únicamente en los trámites de Estados Unidos (visas, Global Entry y SENTRI). En Canadá, China, Tailandia y los demás ya no se muestran.'] },
     { v: 201, cambios: ['El asunto de los recordatorios de citas de visa de EE. UU. ahora dice «Recordatorio de tus citas para el trámite de visa EE. UU.», o «Recordatorio de tu cita para el trámite de visa EE. UU.» cuando es una sola.'] },

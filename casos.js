@@ -164,8 +164,9 @@ function camposDelCaso(c) {
 const esPasoForm = (c) => nombrePaso(pasoDe(c).clave) === 'form';
 // Mismos nombres de servicio que usa el servidor al crear los links.
 const SERVICIO_GRUPO = { USA: 'visa de USA', Canada: 'visa de Canadá', 'eTA Canada': 'eTA de Canadá', China: 'visa de China', Tailandia: 'e-Visa de Tailandia', ESTA: 'ESTA de USA', SAM: 'Formato SAM (salida de menores)', 'Rep. Dominicana': 'Eticket de República Dominicana', Indonesia: 'e-Visa de Indonesia', Vietnam: 'e-Visa de Vietnam', Israel: 'ETA-IL de Israel', 'Sudáfrica': 'ETA de Sudáfrica', 'Reino Unido': 'ETA de Reino Unido', 'Turquía': 'visa de Turquía', 'Global Entry': 'Global Entry', India: 'e-Visa de India', 'Extravío': 'reporte de robo o extravío', Rusia: 'e-Visa de Rusia', Camboya: 'e-Visa de Camboya', Pasaporte: 'pasaporte mexicano', SENTRI: 'SENTRI', Egipto: 'e-Visa de Egipto', APEC: 'Tarjeta APEC (ABTC)' };
-function mensajeDeGrupo(plantilla, d) {
-  const servicio = SERVICIO_GRUPO[d.pais] || d.pais, v = { nombre: '', link: d.link, tramite: servicio, servicio, personas: d.personas, dias: d.dias };
+/** Llena las plantillas «Para cada persona» y «Para un grupo» (en la de grupo {nombre} va vacío). */
+function mensajeDeLink(plantilla, d) {
+  const servicio = SERVICIO_GRUPO[d.pais] || d.pais, v = { nombre: d.personas ? '' : d.nombre, link: d.link, tramite: servicio, servicio, personas: d.personas, dias: d.dias };
   return ponPrecios(String(plantilla)).replace(/\{(nombre|link|tramite|servicio|personas|dias)\}/gi, (_, k) => String(v[k.toLowerCase()]));
 }
 const tokenDeLink = (c) => ((/[?&]t=([a-f0-9]{40})/.exec(String((c.datos || {}).formLink || '')) || [])[1] || '');
@@ -546,33 +547,37 @@ async function vistaCaso(id, ajustes) {
     // «ID / correo» como en Fichas (misma barra y misma ruta de guardado); el perfil se pide una sola vez.
     barraIdCorreo($('#caso-id'), c.cliente, () => (perfilId || (perfilId = Datos.operacion('opPerfil', c.cliente))), { pais: c.tramite });
     pintaGrupo();
-    buscaMsgGrupo();
+    buscaMsgLink();
   };
 
-  // Mensaje del grupo: si el link del caso es parte de un grupo, queda aquí a la mano (en Links solo sale al momento de crearlo).
-  let msgGrupo = null, msgGrupoPedido = '';
-  const pintaMsgGrupo = () => {
-    const caja = $('#msg-grupo'); if (!caja || !msgGrupo || msgGrupo.token !== tokenDeLink(c)) return;
-    const tel = telDeCaso(c);
-    caja.innerHTML = `${mensajePlegable('grupo', `Mensaje para el grupo (${msgGrupo.personas} personas)`, msgGrupo.texto, `<div class="chat-fondo"><div class="burbuja-chat">${h(msgGrupo.texto)}</div></div>`)}
-      <div class="acciones" style="margin-top:.6rem"><button type="button" class="boton" id="copiar-msg-grupo">${ic('copiar')} Copiar mensaje del grupo</button>
-      ${tel ? `<a class="boton fantasma" target="_blank" rel="noopener" href="${linkWhatsApp(tel, msgGrupo.texto)}">${ic('chat')} Abrir en WhatsApp</a>` : ''}</div>`;
-    $('#copiar-msg-grupo').addEventListener('click', () => copiarTexto(msgGrupo.texto, 'Mensaje del grupo copiado'));
+  // Mensaje con el link del formulario, siempre a la mano en el caso: el del grupo si el link es parte de uno; si no, el individual (plantilla «Para cada persona»).
+  let msgLink = null, msgLinkPedido = '';
+  const pintaMsgLink = () => {
+    const caja = $('#msg-grupo'); if (!caja || !msgLink || msgLink.llave !== llaveMsgLink()) return;
+    const tel = telDeCaso(c), g = msgLink.personas > 0;
+    caja.innerHTML = `${mensajePlegable('grupo', g ? `Mensaje para el grupo (${msgLink.personas} personas)` : 'Mensaje con el link del formulario', msgLink.texto, `<div class="chat-fondo"><div class="burbuja-chat">${h(msgLink.texto)}</div></div>`)}
+      <div class="acciones" style="margin-top:.6rem"><button type="button" class="boton" id="copiar-msg-grupo">${ic('copiar')} ${g ? 'Copiar mensaje del grupo' : 'Copiar mensaje del formulario'}</button>
+      ${tel ? `<a class="boton fantasma" target="_blank" rel="noopener" href="${linkWhatsApp(tel, msgLink.texto)}">${ic('chat')} Abrir en WhatsApp</a>` : ''}</div>
+      ${msgLink.inactivo ? `<p class="chico rojo" style="margin:.4rem 0 0">Este link está ${msgLink.inactivo}. Renuévalo o reactívalo antes de enviar el mensaje.</p>` : ''}`;
+    $('#copiar-msg-grupo').addEventListener('click', () => copiarTexto(msgLink.texto, g ? 'Mensaje del grupo copiado' : 'Mensaje del formulario copiado'));
   };
-  const buscaMsgGrupo = async () => {
+  const llaveMsgLink = () => `${c.datos.formLink || ''}|${c.cliente}`;
+  const buscaMsgLink = async () => {
     const t = tokenDeLink(c); if (!t || !Datos.operacionGuardada || c.estado !== 'Abierto') return;
-    if (msgGrupoPedido === t) return pintaMsgGrupo();
-    msgGrupoPedido = t;
+    const llave = llaveMsgLink();
+    if (msgLinkPedido === llave) return pintaMsgLink();
+    msgLinkPedido = llave;
     try {
-      const lista = await enlacesParaGrupo() || [], mio = lista.find((x) => x.token === t);
-      if (!mio || !mio.gl) return;
-      const [secciones, sesion] = await Promise.all([Datos.operacion('opMensajes'), Datos.operacion('opLogin')]);
-      const plantilla = (secciones.secciones || []).flatMap((s) => s.items || []).find((x) => x.id === 'cl:grupo');
+      const [lista, secciones, sesion] = await Promise.all([enlacesParaGrupo(), Datos.operacion('opMensajes'), Datos.operacion('opLogin')]);
+      const mio = (lista || []).find((x) => x.token === t), grupo = !!(mio && mio.gl);
+      const plantilla = (secciones.secciones || []).flatMap((s) => s.items || []).find((x) => x.id === (grupo ? 'cl:grupo' : 'cl:persona'));
       if (!plantilla) return;
-      const personas = lista.filter((x) => x.grupo === mio.grupo && x.estado !== 'Cancelado').length;
-      msgGrupo = { token: t, personas, texto: mensajeDeGrupo(plantilla.texto || plantilla.defecto, { pais: mio.clave.split('|')[0], link: mio.gl, personas, dias: (sesion && sesion.dias) || 60 }) };
-      pintaMsgGrupo();
-    } catch (e) { msgGrupoPedido = ''; /* sin conexión: se intenta al volver a pintar */ }
+      const personas = grupo ? lista.filter((x) => x.grupo === mio.grupo && x.estado !== 'Cancelado').length : 0;
+      const nombre = String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').replace(/^(acompañante|persona) \d+ de /i, '').split(' ')[0];
+      msgLink = { llave, personas, inactivo: !grupo && mio && /^(Vencido|Cancelado)$/.test(mio.estado) ? mio.estado.toLowerCase() : '',
+        texto: mensajeDeLink(plantilla.texto || plantilla.defecto, { nombre, pais: mio ? mio.clave.split('|')[0] : c.tramite, link: grupo ? mio.gl : urlSegura(c.datos.formLink), personas, dias: (sesion && sesion.dias) || 60 }) };
+      pintaMsgLink();
+    } catch (e) { msgLinkPedido = ''; /* sin conexión: se intenta al volver a pintar */ }
   };
 
   // «Ir al grupo»: si la persona del caso tiene código de grupo en Trámites, un botón lleva a Casos con ese grupo buscado (los casos de todos los del grupo). Sin grupo, no sale.
