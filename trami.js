@@ -8,13 +8,14 @@
   const INACTIVO_MS = 15 * MIN, SIN_GUARDAR_MS = 3 * MIN, REPETIR_VERSION_MS = 30 * MIN, DIAS_PENDIENTE = 3;
   // Qué cambió en esta versión (una frase para el equipo). Si no coincide con VERSION_APP, solo dice que ya quedó al día.
   // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
-  // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal, de usted.
+  // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal y hablando de tú.
   const NOVEDADES = [
+    { v: 188, cambios: ['Los avisos de cambios, los mensajes de la aplicación y los textos para clientes ahora hablan de tú y ya no de usted, en el mismo tono formal.'] },
     { v: 187, cambios: [
-      'En la ventana «Correo» ahora puede adjuntar la cotización de la persona en PDF, con la casilla «Adjuntar la cotización en PDF». Antes de enviar, puede revisarla con «Ver el PDF».',
+      'En la ventana «Correo» ahora puedes adjuntar la cotización de la persona en PDF, con la casilla «Adjuntar la cotización en PDF». Antes de enviar, puedes revisarla con «Ver el PDF».',
       'En cada cotización hay un botón «Correo», junto a «PDF», que abre el correo con esa cotización ya adjunta.',
     ] },
-    { v: 186, cambios: ['Si pasaron varias actualizaciones, este aviso ahora muestra todos los cambios que todavía no ha visto, y no solo el último.'] },
+    { v: 186, cambios: ['Si pasaron varias actualizaciones, este aviso ahora muestra todos los cambios que todavía no has visto, y no solo el último.'] },
     { v: 185, cambios: [
       'En Administración → Mensajes y plantillas, los mensajes de Link de pago tienen ahora su propio filtro, separado de «Para copiar».',
       'En ese mismo apartado, el filtro de los mensajes automáticos se llama «Automáticos (Casos)».',
@@ -25,7 +26,7 @@
     { v: 182, cambios: ['En la ventana de una persona, el botón «Expandir» la muestra a toda la pantalla y «Reducir» le devuelve su tamaño.'] },
     { v: 180, cambios: [
       'La ficha, el prospecto y el caso de una persona se abren en una ventana sobre la lista.',
-      'Desde la ficha puede crear, renovar, cancelar y reactivar su link.',
+      'Desde la ficha puedes crear, renovar, cancelar y reactivar su link.',
       'En el buscador (Ctrl K), cada persona aparece una sola vez.'
     ] }
   ];
@@ -256,7 +257,7 @@
     const cambios = nuevas.flatMap((n) => n.cambios), faltan = cambios.length - MAX_CAMBIOS;
     const lista = cambios.slice(0, MAX_CAMBIOS).map((t) => ({ n: '•', t }));
     if (faltan > 0) lista.push({ n: '+', t: faltan === 1 ? 'Y 1 cambio anterior.' : `Y ${faltan} cambios anteriores.` });
-    avisar({ tipo: 'novedades', titulo: 'Aplicación actualizada', texto: lista.length ? 'Cambios desde la última vez que revisó este aviso:' : 'Ya cuenta con la versión más reciente.',
+    avisar({ tipo: 'novedades', titulo: 'Aplicación actualizada', texto: lista.length ? 'Cambios desde la última vez que revisaste este aviso:' : 'Ya cuentas con la versión más reciente.',
       lista: lista.length ? lista : null, si: 'Entendido', alSi: visto, alNo: visto });
   }
 

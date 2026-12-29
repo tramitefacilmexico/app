@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-187';
+const VERSION_APP = 'tfms-app-188';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1131,7 +1131,7 @@ function cargarHtml2canvas() {
     const s = document.createElement('script');
     s.src = HTML2CANVAS_URL; s.integrity = HTML2CANVAS_SRI; s.crossOrigin = 'anonymous';
     s.onload = () => ok(window.html2canvas);
-    s.onerror = () => { cargandoH2c = null; mal(new Error('No se pudo preparar el PDF. Revise su conexión a internet.')); };
+    s.onerror = () => { cargandoH2c = null; mal(new Error('No se pudo preparar el PDF. Revisa tu conexión a internet.')); };
     document.head.appendChild(s);
   }));
 }
@@ -1457,7 +1457,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
     });
     $('#cot-correo')?.addEventListener('click', () => {
       const p = personas.find((x) => x.id === c.personaId);
-      if (!p) { toast('Elija a la persona de la cotización.', 'error'); return; }
+      if (!p) { toast('Elige a la persona de la cotización.', 'error'); return; }
       abrirCorreo(p.nombre, '', null, c.id);
     });
     $('#borrar-cot')?.addEventListener('click', async () => {
