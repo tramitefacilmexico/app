@@ -3266,7 +3266,7 @@ async function admCorreos(cuerpo) {
         <button class="boton chico primario" id="pc-firma-ok" style="margin-top:.5rem">Guardar firma</button></section>`}
       <section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.9rem" id="pc-cola"><b>Cola de envío</b><p class="tenue chico">Cargando…</p></section>
       ${admSoloVer ? '<b style="display:block;margin-bottom:.5rem">Plantillas de correo</b>' : `<div style="margin-bottom:.7rem"><button class="boton primario" id="pc-nueva">${ic('mas')} Nueva plantilla</button></div>`}
-      ${lista.length ? lista.map((p, i) => `<details class="tarjeta" data-correo="${h(p.nombre)}" style="padding:.6rem .9rem;margin-bottom:.5rem">
+      ${lista.length ? lista.map((p, i) => `<details class="tarjeta" data-pc-nombre="${h(p.nombre)}" style="padding:.6rem .9rem;margin-bottom:.5rem">
         <summary style="cursor:pointer"><b>${h(p.nombre)}</b>${admSoloVer ? '' : botonPapelera(p.nombre).replace('pl-borra"', `pl-borra" data-pc-quitar="${i}"`)}</summary>
         <p class="chico" style="margin:.6rem 0 .2rem"><b>Asunto:</b> ${h(p.asunto)}</p>
         <p class="chico tenue" style="margin:0 0 .6rem;white-space:pre-wrap">${h(admSoloVer ? ponPrecios(p.texto) : p.texto)}</p>
@@ -3298,7 +3298,7 @@ async function admCorreos(cuerpo) {
         } catch (err) { errorOp(err); b.disabled = false; }
       });
     });
-    if (uiOp.txtAbrir) txtMuestra($$('[data-correo]', cuerpo).find((d) => d.dataset.correo === uiOp.txtAbrir.nombre));
+    if (uiOp.txtAbrir) txtMuestra($$('[data-pc-nombre]', cuerpo).find((d) => d.dataset.pcNombre === uiOp.txtAbrir.nombre));
     pintaColaCorreos($('#pc-cola', cuerpo));
     // La firma guardada ya viene limpia del servidor.
     $('#pc-firma', cuerpo).innerHTML = firma;
