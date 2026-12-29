@@ -12,6 +12,16 @@ async function copiarTexto(texto, aviso = 'Copiado') {
 // Link alterno del formulario (Cloudflare): para quien no puede abrir github.io. Mismos datos (?t= / ?o=&k=), otro dominio.
 const DOMINIO_ALTERNO = 'https://formulario.github-settling226.workers.dev/';
 const aAlterno = (t) => String(t || '').replace(/https:\/\/tramitefacilmexico\.github\.io\/formulario\//g, DOMINIO_ALTERNO);
+/** Sin acentos ni eñes: las páginas de captura de los gobiernos no los aceptan. Solo cambia lo que se ve y se copia; la respuesta guardada no se toca. */
+const sinAcentos = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
+/** Lo que se muestra de una respuesta del formulario: `botones` (cada uno se copia por separado) y `texto` (para «Copiar sección»). En China el domicilio es un solo campo en el portal, así que va entero. */
+function respuestaCaptura(k, pais) {
+  if (pais === 'China' && k.partes && /domicilio|direcci[oó]n/i.test(k.label)) {
+    const dom = sinAcentos(k.textos.join(' ')).replace(/\s*[;\n]+\s*/g, ', ').replace(/,(\s*,)+/g, ',').replace(/\s+/g, ' ').trim();
+    return { botones: [dom], texto: dom };
+  }
+  return { botones: (k.partes || k.valores || []).map(sinAcentos), texto: sinAcentos(k.textos.join(' · ')) };
+}
 const copiarAlterno = (t, aviso = 'Link alterno copiado') => copiarTexto(aAlterno(t), aviso);
 /** Descarga una tabla como CSV (abre bien en Excel: BOM y comas). */
 function descargarCSV(nombre, filas) {
@@ -2188,7 +2198,7 @@ async function vistaFicha(token, ajustes) {
     f = await fichaP;
   } catch (e) { main().innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message)}<div><a href="#fichas">Volver a Fichas</a></div></div></section>`; return; }
   titulo(['Fichas', '#fichas'], [f.nombre || 'Ficha']);
-  const textoSec = (s) => s.titulo + '\n' + s.campos.map((c) => `${c.label}: ${c.textos.join(' · ')}`).join('\n');
+  const textoSec = (s) => s.titulo + '\n' + s.campos.map((c) => `${c.label}: ${respuestaCaptura(c, f.pais).texto}`).join('\n');
   main().innerHTML = `
     <div class="pagina-cab"><div><h1>${h(f.nombre || '(sin nombre)')}</h1><p>${porNombre ? 'Todo lo de esta persona' : h(f.pais) + (f.tipo ? ' · ' + h(f.tipo) : '')}</p></div>
       <div class="acciones"><button class="boton primario" id="fi-cotizar">${ic('mas')} Nueva cotización</button><button class="boton" id="fi-nuevo-caso">${ic('mas')} Nuevo caso</button>${ajustes && puedeCorreo(ajustes.rol) && f.nombre ? `<button type="button" class="boton" data-correo="${h(f.nombre)}">${ic('correo')} Correo</button>` : ''}<button class="boton" id="fi-nombre" title="Corrige el nombre de la ficha y el de sus casos, link y fila de Trámites">${ic('info')} Corregir nombre</button><a class="boton" href="${h(hrefCarpeta(f.nombre))}">${ic('carpeta')} Su carpeta</a>${f.formulario ? `<button class="boton" id="fi-link">${ic('copiar')} Link del formulario</button><button class="boton" id="fi-alt" title="Si el principal no le abre">Link alterno</button>` : ''}</div></div>
@@ -2295,11 +2305,11 @@ async function vistaFicha(token, ajustes) {
     resp: async () => {
       /** «Notas adicionales» es texto libre: se muestra como texto simple (sin número de pregunta, sin botones de copiar). */
       const esNotas = (s) => /notas adicionales/i.test(s.titulo || '');
-      const notasSimple = (s) => { const t = s.campos.map((k) => (k.partes || k.valores || []).join('\n')).filter(String).join('\n\n'); return `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem"><b>${h(String(s.titulo).replace(/^\d+\.\s*/, ''))}</b><div style="white-space:pre-wrap;margin-top:.4rem;user-select:text">${t ? h(t) : '<span class="tenue">—</span>'}</div></section>`; };
+      const notasSimple = (s) => { const t = s.campos.map((k) => respuestaCaptura(k, f.pais).botones.join('\n')).filter(String).join('\n\n'); return `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem"><b>${h(String(s.titulo).replace(/^\d+\.\s*/, ''))}</b><div style="white-space:pre-wrap;margin-top:.4rem;user-select:text">${t ? h(t) : '<span class="tenue">—</span>'}</div></section>`; };
       c.innerHTML = f.secciones.map((s, i) => esNotas(s) ? notasSimple(s) : `<section class="tarjeta" style="padding:.8rem 1rem;margin-bottom:.7rem">
         <div style="display:flex;justify-content:space-between;gap:.6rem;align-items:center"><b>${h(s.titulo)}</b><button class="boton chico fantasma" data-sec="${i}">${ic('copiar')} Copiar sección</button></div>
         ${(() => { /* «Viaje 1: País», «Viaje 1: Ciudad»…: los campos seguidos con el mismo «Nombre N:» van en un bloque con su título y color, para saber a qué viaje/persona pertenece cada fecha. */ const COL = ['#4f8cff', '#2fb67c', '#e0a030', '#c561d6', '#e5645f']; const gr = (k) => { const m = /^(\d+(?:\.\d+)*\s+)?(.+? \d+): (.+)$/.exec(k.label || ''); return m ? { g: m[2], num: m[1] || '', sub: m[3] } : null; }; const gs = s.campos.map(gr); let n = -1; return s.campos.map((k, j) => { const a = gs[j]; const enGrupo = a && ((gs[j - 1] && gs[j - 1].g === a.g) || (gs[j + 1] && gs[j + 1].g === a.g)); const ini = enGrupo && !(gs[j - 1] && gs[j - 1].g === a.g); if (ini) n++; const col = COL[Math.max(n, 0) % COL.length]; const est = enGrupo ? `border-left:4px solid ${col};padding-left:.6rem;background:color-mix(in srgb, ${col} 7%, transparent);` : ''; const cab = ini ? `<div style="margin-top:.6rem;padding:.3rem .6rem;border-left:4px solid ${col};background:color-mix(in srgb, ${col} 18%, transparent);font-weight:700;color:${col}">${h(a.g)}</div>` : ''; const lab = enGrupo ? a.num + a.sub : k.label; return cab + `<div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:baseline;padding:.35rem 0;border-bottom:1px solid var(--linea);${est}"><span class="tenue chico" style="min-width:12rem;flex:1">${h(lab)}</span>
-          <span style="flex:2;min-width:0;display:flex;gap:.3rem;flex-wrap:wrap">${(k.partes || k.valores).length ? (k.partes || k.valores).map((v) => `<button class="boton chico fantasma resp-v" data-v="${h(v)}" title="Copiar">${h(v)}</button>`).join('') : '<span class="tenue">—</span>'}</span></div>`; }).join(''); })()}</section>`).join('') || '<section class="tarjeta"><div class="vacio">Sin respuestas.</div></section>';
+          <span style="flex:2;min-width:0;display:flex;gap:.3rem;flex-wrap:wrap">${respuestaCaptura(k, f.pais).botones.length ? respuestaCaptura(k, f.pais).botones.map((v) => `<button class="boton chico fantasma resp-v" data-v="${h(v)}" title="Copiar">${h(v)}</button>`).join('') : '<span class="tenue">—</span>'}</span></div>`; }).join(''); })()}</section>`).join('') || '<section class="tarjeta"><div class="vacio">Sin respuestas.</div></section>';
       $$('[data-v]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.v)));
       $$('[data-sec]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(textoSec(f.secciones[b.dataset.sec]), 'Sección copiada')));
     },
