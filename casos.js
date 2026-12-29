@@ -136,14 +136,6 @@ function faltaParaAvanzar(c) {
   if (n === 'revisa' && !f.docsOk) return ['docsOk', 'Elige Sí o No en «¿Documentos completos y correctos?».'];
   if ((n === 'redacta' || (!usa && n === 'revisa' && f.docsOk === 'No')) && !String(f.faltante || '').trim()) return ['faltante', 'Escribe qué hay que corregir o qué falta; es lo que se le pide al cliente.'];
   if (n === 'grupo' && !f.grupo) return ['grupo', 'Elige cómo van las citas del grupo.'];
-  if (n === 'agenda' || n === 'info') {
-    if (!f.biometricos) return ['biometricos', 'Anota la fecha de biométricos.'];
-    if (!f.horaBio) return ['horaBio', 'Anota la hora de biométricos.'];
-    if (!f.sedeBio) return ['sedeBio', 'Elige la sede de biométricos.'];
-    const conEntrevista = f.cita && c.tramiteId !== 'visa-usa-r'; // la renovación solo lleva biométricos
-    if (conEntrevista && !f.horaCita) return ['horaCita', 'Anota la hora de la entrevista.'];
-    if (conEntrevista && !f.sedeCita) return ['sedeCita', 'Elige la sede de la entrevista.'];
-  }
   if (n === 'info' && c.pasos.some((x) => nombrePaso(x.clave) === 'dhl') && !f.dhl) return ['dhl', 'Anota si el cliente contrata DHL.'];
   if ((n === 'pago' || n === 'ficha') && !f.pago) return ['pago', `Anota cómo se paga la tarifa ${usa ? 'consular' : 'oficial'}.`];
   if (n === 'cita' && !f.cita) return ['cita', 'Anota la fecha de la cita.'];
@@ -161,10 +153,9 @@ function camposDelCaso(c) {
   if (nombres.has('grupo')) C.push({ k: 'grupo', t: 'Citas del grupo', tipo: 'sel', ops: ['Juntas', 'Separadas', 'No va en grupo'] });
   if (nombres.has('pago') || nombres.has('ficha')) C.push({ k: 'pago', t: `Pago de la tarifa ${esUSA(c) ? 'consular' : 'oficial'}`, tipo: 'sel', ops: ['La paga el cliente directo', 'La gestiona TFM'] });
   if (usaCitas) C.push({ k: 'biometricos', t: 'Fecha', tipo: 'fecha', bloque: 'Biométricos' }, { k: 'horaBio', t: 'Hora', tipo: 'hora', bloque: 'Biométricos' }, { k: 'sedeBio', t: 'Sede', tipo: 'sel', ops: SEDES_USA, bloque: 'Biométricos' });
-  const soloBio = usaCitas && c.tramiteId === 'visa-usa-r'; // renovación de visa de EE. UU.: no hay entrevista
-  if (conCita && !soloBio) C.push({ k: 'cita', t: usaCitas ? 'Fecha' : 'Fecha de la cita', tipo: 'fecha', bloque: usaCitas ? 'Entrevista' : '' });
+  if (conCita) C.push({ k: 'cita', t: usaCitas ? 'Fecha' : 'Fecha de la cita', tipo: 'fecha', bloque: usaCitas ? 'Entrevista' : '' });
   if (conCita && !usaCitas && /canada|usa/.test(c.tramiteId || '')) C.push({ k: 'horaCita', t: 'Hora de la cita', tipo: 'hora' });
-  if (usaCitas && !soloBio) C.push({ k: 'horaCita', t: 'Hora', tipo: 'hora', bloque: 'Entrevista' }, { k: 'sedeCita', t: 'Sede', tipo: 'sel', ops: SEDES_USA, bloque: 'Entrevista' });
+  if (usaCitas) C.push({ k: 'horaCita', t: 'Hora', tipo: 'hora', bloque: 'Entrevista' }, { k: 'sedeCita', t: 'Sede', tipo: 'sel', ops: SEDES_USA, bloque: 'Entrevista' });
   if (nombres.has('dhl')) C.push({ k: 'dhl', t: '¿Contrata envío por DHL?', tipo: 'sel', ops: ['Sí', 'No'] });
   if (nombres.has('seguimiento')) C.push({ k: 'resultado', t: 'Resultado', tipo: 'sel', ops: esUSA(c) ? ['Aprobada', 'Negada', 'Proceso administrativo'] : ['Aprobada', 'Negada', 'En proceso'] });
   return C;
@@ -194,6 +185,12 @@ function llenarMensaje(c, ctx) {
   const f = c.datos || {};
   if (msg.includes('||OFICINA||')) { const [env, ofi] = msg.split('||OFICINA||'); msg = (f.recibe === 'Oficina' ? ofi : env).trim(); }   // un paso con dos textos: el de envío y, tras «||OFICINA||», el de recoger en oficina
   msg = ponPrecios(msg);
+  // Las citas son opcionales: si solo hay datos de una (biométricos o entrevista), el bloque de la otra no se incluye.
+  const hayBio = !!(f.biometricos || f.horaBio || f.sedeBio), hayEnt = !!(f.cita || f.horaCita || f.sedeCita);
+  if (hayBio !== hayEnt && /\{biometricos\}/.test(msg) && /\{cita\}/.test(msg)) {
+    const sobra = hayBio ? /\{(cita|horaCita|sedeCita)\}/ : /\{(biometricos|horaBio|sedeBio)\}/;
+    msg = msg.split('\n\n').filter((b) => !sobra.test(b)).join('\n\n');
+  }
   const valores = { nombre: String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').replace(/^(acompañante|persona) \d+ de /i, '').split(' ')[0], cita: f.cita ? fechaLarga(f.cita) : '', biometricos: f.biometricos ? fechaLarga(f.biometricos) : '',
     horaBio: f.horaBio, sedeBio: f.sedeBio, horaCita: f.horaCita, sedeCita: f.sedeCita, faltante: f.faltante, link: urlSegura(f.formLink), proveedor: f.prov, guia: f.guia, rastreo: f.rastreo, guiaReg: f.guiaReg, llegaPas: f.llegaPas ? fechaLarga(f.llegaPas) : '', llegaDocs: f.llegaDocs ? fechaLarga(f.llegaDocs) : '' };
   const etiquetas = { llegaPas: 'fecha estimada de entrega', llegaDocs: 'fecha estimada de llegada', cita: 'fecha de la cita', biometricos: 'fecha de biométricos', horaBio: 'hora', sedeBio: 'sede', horaCita: 'hora', sedeCita: 'sede', faltante: 'lo que falta', link: 'link del formulario', proveedor: 'proveedor de guías', guia: 'guía', rastreo: 'link de rastreo', guiaReg: 'guía de regreso' };

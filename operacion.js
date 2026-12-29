@@ -3011,7 +3011,7 @@ function recordatoriosCita(c, todas) {
   if (!c || c.estado !== 'Abierto') return [];
   const f = c.datos || {}, usa = /^visa-usa/.test(c.tramiteId || ''), ya = f.recordCorreo || {}, cola = f.recordProg || {};
   const citas = [['bio', f.biometricos, f.horaBio, f.sedeBio, usa ? 'Recordatorio de biométricos' : 'Recordatorio de cita', 'Biométricos']];
-  if (c.tramiteId !== 'visa-usa-r') citas.push(['cita', f.cita, f.horaCita, f.sedeCita, usa ? 'Recordatorio de entrevista' : 'Recordatorio de cita', usa ? 'Entrevista' : 'Cita']);
+  citas.push(['cita', f.cita, f.horaCita, f.sedeCita, usa ? 'Recordatorio de entrevista' : 'Recordatorio de cita', usa ? 'Entrevista' : 'Cita']);
   return citas.map(([tipo, fecha, hora, sede, plantilla, nombre]) => {
     if (!fecha) return null;
     const dias = difDias(fecha); if (!(dias >= 0 && (todas || dias <= 3))) return null;
