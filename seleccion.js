@@ -179,12 +179,27 @@
   function nombreDe(el) {
     const mini = el.querySelector('.av-mini'), visor = el.closest('#av-visor');
     const d = el.dataset.i != null && visor && visor._docs && visor._docs[+el.dataset.i];
-    return ((d && d.tipo ? d.tipo + ' - ' : '') + (mini.dataset.n || 'archivo')).replace(/[\\/:*?"<>|]+/g, '_');
+    const n = mini.dataset.n || 'archivo';
+    return (d && d.tipo && !n.toLowerCase().startsWith(d.tipo.toLowerCase()) ? d.tipo + ' - ' + n : n).replace(/[\\/:*?"<>|]+/g, '_');
   }
   function vencido(url) {
     try { return JSON.parse(atob(new URL(url, location.href).searchParams.get('token').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp * 1000 < Date.now() + 30000; } catch (e) { return false; }
   }
-  const conDescarga = (url, nombre) => { const u = new URL(url, location.href); u.searchParams.set('download', nombre); return u.href; };
+  // El archivo suelto también se baja antes a la página: Brave bloquea el arrastre que apunta a la dirección del servidor.
+  const sueltos = new Map(); // dirección → { url } ya lista, o {} mientras baja
+  function preparaUno(el) {
+    const origen = enlace(el);
+    let s = sueltos.get(origen);
+    if (s) return s;
+    if (vencido(origen)) return { error: 'El enlace ya venció. Vuelve a abrir la carpeta e inténtalo de nuevo.' };
+    if (Number(el.querySelector('.av-mini').dataset.tam || 0) > MAXIMO_ZIP) return { error: 'Es demasiado pesado para arrastrarlo. Usa «Descargar».' };
+    sueltos.set(origen, s = {});
+    fetch(origen).then((r) => { if (!r.ok) throw new Error(); return r.blob(); }).then((b) => {
+      s.url = URL.createObjectURL(b);
+      if (sueltos.size > 12) { const [viejo, v] = sueltos.entries().next().value; if (v.url) URL.revokeObjectURL(v.url); sueltos.delete(viejo); }
+    }).catch(() => sueltos.delete(origen));
+    return s;
+  }
   const varios = (el) => marcados.size > 1 && el.classList.contains('av-marcado');
   const firmaZip = () => [...marcados].sort().join('|');
   function preparaZip() {
@@ -218,9 +233,9 @@
       if (!z.url) { e.preventDefault(); toast(z.error || 'Preparando el ZIP. Arrastra de nuevo cuando aparezca el aviso de que está listo.', z.error ? 'error' : undefined); return; }
       nombre = z.nombre; url = z.url;
     } else {
-      nombre = nombreDe(el);
-      if (vencido(enlace(el))) { e.preventDefault(); toast('El enlace ya venció. Vuelve a abrir la carpeta e inténtalo de nuevo.', 'error'); return; }
-      url = conDescarga(enlace(el), nombre);
+      const s = preparaUno(el);
+      if (!s.url) { e.preventDefault(); toast(s.error || 'Preparando el archivo. Arrástralo de nuevo en un momento.', s.error ? 'error' : undefined); return; }
+      nombre = nombreDe(el); url = s.url;
     }
     e.dataTransfer.effectAllowed = 'copy';
     e.dataTransfer.setData('DownloadURL', `${tipoMime(nombre)}:${nombre}:${url}`);
@@ -228,7 +243,7 @@
   window.addEventListener('pointerover', (e) => {
     const asa = e.pointerType === 'mouse' && !e.buttons && e.target.closest && e.target.closest(ASAS);
     const el = asa && asa.closest('.av-archivo');
-    if (el && varios(el)) preparaZip();
+    if (el) { if (varios(el)) preparaZip(); else preparaUno(el); }
   });
 
   let pendiente = false;
