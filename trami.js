@@ -10,6 +10,7 @@
   // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
   // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal y hablando de tú.
   const NOVEDADES = [
+    { v: 195, cambios: ['Al confirmar el pago de una cotización, el link del formulario de cada persona se crea solo y aparece en su caso; si son varias personas, también se crea el link de grupo en «Links». Quien todavía no tiene nombre aparece como «Acompañante 2 de …» y su nombre se corrige solo cuando envía su formulario.'] },
     { v: 194, cambios: ['En Archivos, al arrastrar un solo archivo al escritorio, Brave ya no debe bloquearlo. Acerca el mouse a su miniatura o nombre un momento antes de arrastrarlo.'] },
     { v: 193, cambios: ['En Archivos, con Brave, Chrome o Edge en computadora, puedes descargar un archivo arrastrando su miniatura o su nombre al escritorio o a una carpeta. Si seleccionas varios, acerca el mouse a uno de ellos, espera el aviso «ZIP listo» y arrástralo: se descargan juntos en un ZIP.'] },
     { v: 192, cambios: ['En las respuestas de un formulario de China de una persona de BYD, al final aparece «Datos de la invitación (BYD)», listos para copiar. El cliente no los ve.'] },

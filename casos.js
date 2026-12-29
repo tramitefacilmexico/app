@@ -177,7 +177,7 @@ function lineaSeguimiento(c, texto, ct) {
   const ult4 = (t) => String(t || '').replace(/\D/g, '').slice(-4);
   const suyo = ult4(c.whatsapp);
   if (suyo.length < 4 || !/^K\d+$/.test(c.id || '') || texto.includes(c.id)) return '';
-  const nombre = String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').split(' ')[0];
+  const nombre = String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').replace(/^(acompañante|persona) \d+ de /i, '').split(' ')[0];
   const deQuien = ct && ct.whatsapp && ult4(ct.whatsapp) !== suyo ? `del WhatsApp de ${nombre}` : 'de tu WhatsApp';
   return `\n\nTu folio de seguimiento es ${c.id}. Puedes ver cómo va tu trámite en https://tramitefacilmexico.net/estatus con ese folio y los últimos 4 dígitos ${deQuien}.`;
 }
@@ -188,7 +188,7 @@ function llenarMensaje(c, ctx) {
   const f = c.datos || {};
   if (msg.includes('||OFICINA||')) { const [env, ofi] = msg.split('||OFICINA||'); msg = (f.recibe === 'Oficina' ? ofi : env).trim(); }   // un paso con dos textos: el de envío y, tras «||OFICINA||», el de recoger en oficina
   msg = ponPrecios(msg);
-  const valores = { nombre: String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').split(' ')[0], cita: f.cita ? fechaLarga(f.cita) : '', biometricos: f.biometricos ? fechaLarga(f.biometricos) : '',
+  const valores = { nombre: String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').replace(/^(acompañante|persona) \d+ de /i, '').split(' ')[0], cita: f.cita ? fechaLarga(f.cita) : '', biometricos: f.biometricos ? fechaLarga(f.biometricos) : '',
     horaBio: f.horaBio, sedeBio: f.sedeBio, horaCita: f.horaCita, sedeCita: f.sedeCita, faltante: f.faltante, link: urlSegura(f.formLink), proveedor: f.prov, guia: f.guia, rastreo: f.rastreo, guiaReg: f.guiaReg, llegaPas: f.llegaPas ? fechaLarga(f.llegaPas) : '', llegaDocs: f.llegaDocs ? fechaLarga(f.llegaDocs) : '' };
   const etiquetas = { llegaPas: 'fecha estimada de entrega', llegaDocs: 'fecha estimada de llegada', cita: 'fecha de la cita', biometricos: 'fecha de biométricos', horaBio: 'hora', sedeBio: 'sede', horaCita: 'hora', sedeCita: 'sede', faltante: 'lo que falta', link: 'link del formulario', proveedor: 'proveedor de guías', guia: 'guía', rastreo: 'link de rastreo', guiaReg: 'guía de regreso' };
   const texto = msg.replace(/\{(\w+)\}/g, (_, k) => (valores[k] ? valores[k] : `[${etiquetas[k] || k}]`));
