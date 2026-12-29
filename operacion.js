@@ -557,7 +557,7 @@ async function vistaLinks(_, ajustes) {
       idOp = crypto.randomUUID(); f.nombres.value = ''; contactoCrear.limpia(); $('#crear-contacto').hidden = true;
       const msgs = [...(r.grupo ? [{ nombre: `Grupo ${r.codigo} (${r.personas.length} personas)`, link: r.grupo.link, msg: r.grupo.msg }] : []), ...r.personas];
       $('#creados').innerHTML = `<div class="pila" style="gap:.5rem">${msgs.map((p, i) => `<div class="tarjeta" style="padding:.7rem .9rem">
-          <b>${h(p.nombre)}</b><p class="chico" style="white-space:pre-wrap;margin:.3rem 0">${h(p.msg)}</p>
+          <b>${h(p.nombre)}</b>${mensajePlegable('link', `Mensaje para ${p.nombre}`, p.msg, `<p class="chico" style="white-space:pre-wrap;margin:.3rem 0">${h(p.msg)}</p>`)}
           <div class="acciones"><button type="button" class="boton chico" data-m="${i}">${ic('copiar')} Copiar mensaje</button><button type="button" class="boton chico fantasma" data-l="${i}">Copiar link</button><button type="button" class="boton chico fantasma" data-la="${i}" title="Mensaje con el link alterno, si el principal no le abre">Mensaje con link alterno</button></div></div>`).join('')}</div>`;
       $$('#creados [data-m]').forEach((b) => b.addEventListener('click', () => copiarTexto(msgs[b.dataset.m].msg, 'Mensaje copiado')));
       $$('#creados [data-la]').forEach((b) => b.addEventListener('click', () => copiarAlterno(msgs[b.dataset.la].msg, 'Mensaje con link alterno copiado')));

@@ -461,7 +461,7 @@ async function vistaCaso(id, ajustes) {
             <div class="tarjeta-cuerpo pila" style="gap:.9rem">
               <div class="que-hacer">${h(p.que)}</div>
               <div class="contactos"><span class="pildora ${tocaA(p.resp, misNombres(ajustes)) ? 'mio' : ''}">${ic('personas')}${h(nombreResp(p.resp))}</span><span class="pildora">${ic('reloj')}${h(describirPlazo(p.plazo))}</span></div>
-              ${msg ? `<div><div class="chat-fondo"><div class="burbuja-chat" id="msg">${h(msg)}</div></div>
+              ${msg ? `<div>${mensajePlegable('caso', 'Mensaje para el cliente', msg, `<div class="chat-fondo"><div class="burbuja-chat" id="msg">${h(msg)}</div></div>`)}
                 <div class="acciones" style="margin-top:.6rem"><button class="boton" id="copiar">${ic('copiar')} Copiar mensaje</button>
                 ${telDeCaso(c) ? `<a class="boton fantasma" target="_blank" rel="noopener" href="${linkWhatsApp(telDeCaso(c), msg)}">${ic('chat')} Abrir en WhatsApp</a>` : ''}</div>
                 ${/\[[^\]]+\]/.test(msg) ? '<p class="tenue chico" style="margin:.4rem 0 0">Lo que está entre corchetes falta en los datos del caso.</p>' : ''}</div>` : ''}
@@ -547,8 +547,7 @@ async function vistaCaso(id, ajustes) {
   const pintaMsgGrupo = () => {
     const caja = $('#msg-grupo'); if (!caja || !msgGrupo || msgGrupo.token !== tokenDeLink(c)) return;
     const tel = telDeCaso(c);
-    caja.innerHTML = `<div class="campo"><span>Mensaje para el grupo (${msgGrupo.personas} personas)</span></div>
-      <div class="chat-fondo"><div class="burbuja-chat">${h(msgGrupo.texto)}</div></div>
+    caja.innerHTML = `${mensajePlegable('grupo', `Mensaje para el grupo (${msgGrupo.personas} personas)`, msgGrupo.texto, `<div class="chat-fondo"><div class="burbuja-chat">${h(msgGrupo.texto)}</div></div>`)}
       <div class="acciones" style="margin-top:.6rem"><button type="button" class="boton" id="copiar-msg-grupo">${ic('copiar')} Copiar mensaje del grupo</button>
       ${tel ? `<a class="boton fantasma" target="_blank" rel="noopener" href="${linkWhatsApp(tel, msgGrupo.texto)}">${ic('chat')} Abrir en WhatsApp</a>` : ''}</div>`;
     $('#copiar-msg-grupo').addEventListener('click', () => copiarTexto(msgGrupo.texto, 'Mensaje del grupo copiado'));

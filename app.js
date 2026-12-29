@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-196';
+const VERSION_APP = 'tfms-app-197';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1200,7 +1200,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
     const persona = personas.find((p) => p.id === c.personaId), texto = mensajePago(c, persona, ajustes), tel = telDePersona(persona);
     return `<div class="tarjeta-cab"><h2>${c.pago.estado === 'Activo' ? 'Mensaje de WhatsApp' : 'Avísale por WhatsApp'}</h2><a class="sub" href="#administracion/pago">Editar plantilla</a></div>
       <div class="tarjeta-cuerpo">
-        <textarea id="msg" class="pago-msg" rows="12" aria-label="Mensaje para el cliente">${h(texto)}</textarea>
+        ${mensajePlegable('pago', 'Mensaje para el cliente', texto, `<textarea id="msg" class="pago-msg" rows="12" aria-label="Mensaje para el cliente">${h(texto)}</textarea>`)}
         <div class="acciones" style="margin-top:.8rem">
           ${tel ? `<a class="boton primario" id="pg-wa" target="_blank" rel="noopener" href="${h(linkWhatsApp(tel, texto))}">${ic('chat')} Abrir en WhatsApp</a>` : ''}
           <button id="copiar" class="boton">${ic('copiar')} Copiar</button>
@@ -1332,7 +1332,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
           ${c.id && conLinkDePago() && claveMensajePago(c) && ef !== 'Vencida' ? (conLinkArriba(ef) ? '' : `<section class="tarjeta">${htmlMensajePago()}</section>`) : c.id && !(c.pago && ef === 'Por verificar') ? `<section class="tarjeta">
             <div class="tarjeta-cab"><h2>Mensaje de WhatsApp</h2><span class="sub">Vista previa</span></div>
             <div class="tarjeta-cuerpo">
-              <div class="chat-fondo"><div class="burbuja-chat" id="msg">${h(mensajeWhatsApp(c, persona))}</div></div>
+              ${mensajePlegable('cotizacion', 'Mensaje de WhatsApp', mensajeWhatsApp(c, persona), `<div class="chat-fondo"><div class="burbuja-chat" id="msg">${h(mensajeWhatsApp(c, persona))}</div></div>`)}
               <div class="acciones" style="margin-top:.8rem">
                 <button id="copiar" class="boton primario">${ic('copiar')} Copiar</button>
                 ${telDePersona(persona) ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(telDePersona(persona), mensajeWhatsApp(c, persona))}">${ic('chat')} Abrir en WhatsApp</a>` : ''}
@@ -1577,6 +1577,16 @@ function valorPrecio(tipo, id) {
   return 0; // {pesos:…} ya no se usa: se avisa en vez de convertir
 }
 /** Cambia las marcas por el precio. Si el precio no existe o está en 0, deja un aviso visible para que no se mande un número falso. */
+/** Mensaje que se puede plegar. La barra verde dice que ahí hay un mensaje aunque esté plegado; cada dispositivo recuerda cómo dejó cada tipo. */
+function mensajePlegable(clave, titulo, texto, cuerpo) {
+  let cerrado = false; try { cerrado = localStorage.getItem('tfms-plegado-' + clave) === '1'; } catch (e) { /* sin almacenamiento: abierto */ }
+  const vista = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  return `<details class="msg-plegable" data-pleg="${h(clave)}" ${cerrado ? '' : 'open'}><summary>${ic('chat')}<span class="mp-texto"><b>${h(titulo)}</b><small>${h(vista)}</small></span><span class="mp-accion"></span></summary>${cuerpo}</details>`;
+}
+document.addEventListener('toggle', (e) => {
+  const d = e.target; if (!d.classList || !d.classList.contains('msg-plegable')) return;
+  try { localStorage.setItem('tfms-plegado-' + d.dataset.pleg, d.open ? '0' : '1'); } catch (err) { /* no se recuerda */ }
+}, true);
 const ponPrecios = (texto) => String(texto || '').replace(MARCA_PRECIO, (_, tipo, id) => {
   const v = valorPrecio(tipo, id);
   return v ? '$' + v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '[precio por confirmar]';
