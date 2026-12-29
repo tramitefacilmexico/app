@@ -102,7 +102,13 @@ const DatosGoogle = (() => {
   const indicador = (d) => { pendientes += d; document.body.classList.toggle('cargando', pendientes > 0); };
 
   // reintentar: solo lecturas (no cambian nada): Google a veces corta una llamada sin respuesta («Failed to fetch»).
+  // Modo pruebas (por dispositivo): encendido se ve SOLO el grupo ficticio; apagado, solo lo real. Así nunca se mezclan ni se suman.
+  const modoPruebas = () => localStorage.getItem('tfms-modo-pruebas') === '1';
+  const COLS_PRUEBA = ['personas', 'cotizaciones', 'casos', 'contactos'];
+  const delModo = (col, l) => (COLS_PRUEBA.includes(col) ? l.filter((x) => (x.prueba === true) === modoPruebas()) : l);
+
   async function api(accion, datos = {}, { reintentar = false, silencioso = false } = {}) {
+    if (modoPruebas()) datos = { ...datos, pruebas: true };
     if (!Conexion.url) throw new ErrorServidor('Falta la dirección del servidor (Ajustes → Conexión).', 'config');
     // La línea verde solo acompaña lo que se espera en pantalla: si Google no contesta en 25 s se apaga (la llamada sigue).
     let visible = !silencioso, tope = 0;
@@ -232,15 +238,21 @@ const DatosGoogle = (() => {
     async sesion() { const c = await asegurar(); return { usuario: c.usuario }; },
     // Si ya había una carga en camino (empezó antes del cambio), se espera y se vuelve a pedir: así no se queda con datos viejos.
     async refrescar() { if (refrescando) { try { await refrescando; } catch (e) { /* se pide de nuevo */ } } await pedirTodo(false); },
-    async listar(col) { return copiaProfunda((await asegurar())[col] || []); },
+    async listar(col) { return copiaProfunda(delModo(col, (await asegurar())[col] || [])); },
     /** Lo que ya está en memoria, sin pedir nada al servidor (para revisiones frecuentes que no deben gastar datos). */
-    copia(col) { return cache ? copiaProfunda(cache[col] || []) : []; },
+    copia(col) { return cache ? copiaProfunda(delModo(col, cache[col] || [])) : []; },
+    get modoPruebas() { return modoPruebas(); },
+    cambiaModoPruebas(si) { if (si) localStorage.setItem('tfms-modo-pruebas', '1'); else localStorage.removeItem('tfms-modo-pruebas'); olvidarTodo(); },
     miRol() { return cache && cache.usuario ? cache.usuario.rol : ''; },
     /** Solo los casos con recordatorios (consulta ligera del servidor); lanza error si el servidor aún no la tiene. */
-    async recordatoriosLigero() { return (await api('recordatorios', {}, { silencioso: true })).casos || []; },
-    async obtener(col, id) { const x = ((await asegurar())[col] || []).find((o) => o.id === id); return x ? copiaProfunda(x) : null; },
+    async recordatoriosLigero() {
+      const l = (await api('recordatorios', {}, { silencioso: true })).casos || [], c = await asegurar(), de = new Set(delModo('casos', c.casos || []).map((k) => k.id));
+      return l.filter((k) => de.has(k.id));
+    },
+    async obtener(col, id) { const x = delModo(col, (await asegurar())[col] || []).find((o) => o.id === id); return x ? copiaProfunda(x) : null; },
     async guardar(col, obj, descripcion) {
       await asegurar();
+      if (modoPruebas() && !obj.id && COLS_PRUEBA.includes(col)) obj = { ...obj, prueba: true };
       try {
         const j = await api('guardar', { col, obj, descripcion });
         reemplazar(col, j.obj);
@@ -256,7 +268,7 @@ const DatosGoogle = (() => {
       cache[col] = cache[col].filter((x) => x.id !== id);
       (j.casos || []).forEach((k) => reemplazar('casos', k));
     },
-    async casoNuevo(datos) { return accionCaso('casoNuevo', datos); },
+    async casoNuevo(datos) { if (modoPruebas()) throw new ErrorServidor('En modo pruebas los casos ya están creados.'); return accionCaso('casoNuevo', datos); },
     async casoLink(id) { return accionCaso('casoLink', { id }); },
     /** Sin confirmar solo dice qué se borraría; con confirmar borra el caso y todo lo que nació con él. */
     async casoElimina(id, confirmar) { return accionCaso('casoElimina', { id, confirmar: !!confirmar }); },

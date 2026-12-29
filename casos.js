@@ -466,6 +466,7 @@ async function vistaCaso(id, ajustes) {
     const hrefRespuestas = tokForm ? '#ficha/' + encodeURIComponent(tokForm) : (enlaceForm && c.cliente ? '#ficha/n:' + encodeURIComponent(String(c.cliente).trim()) : '');
     const textoSig = sig === -1 ? 'Terminar caso' : sig === c.paso ? 'Hecho por hoy (sigue en seguimiento)' : 'Hecho · siguiente paso';
     main().innerHTML = `
+      ${c.prueba ? herramientasPrueba(c) : ''}
       <div class="pagina-cab">
         <div><h1>${h(c.cliente)} ${c.estado === 'Abierto' ? '' : pildoraCierre(c.estado)}</h1>${contactoDe(c.cliente) ? `<p style="margin:0 0 .2rem"><b>${h(textoContacto(contactoDe(c.cliente)))}</b> · <a href="${h(hrefPersona(c.cliente))}">ver o cambiar</a></p>` : ''}
           ${(() => { const e = empresaDe(c, personas.find((x) => x.id === c.personaId), personas); return e ? `<p style="margin:0 0 .2rem">${ic('maletin')} <a href="#persona/${h(e.id)}"><b>${h(e.nombre)}</b></a></p>` : ''; })()}
@@ -660,6 +661,18 @@ async function vistaCaso(id, ajustes) {
       leerCampos(); if (sucio) await guardar(`Datos del caso ${c.id}`);
       if (await subirFormularioOriginal({ lee: (campos) => Datos.formLee(c.id, campos), guarda: (d) => Datos.formGuarda({ id: c.id, ...d }) })) { c = await Datos.obtener('casos', c.id); pinta(); }
     });
+    // Solo en casos del modo pruebas: ir a cualquier paso y poner las citas cerca, para probar avisos y correos.
+    $('#prueba-ir')?.addEventListener('click', async () => {
+      leerCampos(); const n = +$('#prueba-paso').value;
+      c.pila = Array.from({ length: n }, (_, i) => i); c.paso = n; c.estado = 'Abierto'; delete c.cerrado; c.inicioPaso = new Date().toISOString();
+      anotar(`Modo pruebas: saltó al paso ${n + 1}`); await guardar(`${c.id}: paso ${n + 1} (pruebas)`); toast('Listo'); pinta();
+    });
+    main().querySelectorAll('[data-prueba-cita]').forEach((b) => b.addEventListener('click', async () => {
+      leerCampos(); const n = +b.dataset.pruebaCita;
+      Object.assign(c.datos, { biometricos: sumarDias(hoyISO(), n), horaBio: '09:00', cita: sumarDias(hoyISO(), n), horaCita: '11:00' });
+      delete c.datos.recordCorreo; delete c.datos.recordProg;
+      anotar(`Modo pruebas: citas en ${n} día(s)`); await guardar(`${c.id}: citas de prueba`); toast('Citas puestas. Ya puedes revisar y enviar el recordatorio.'); pinta();
+    }));
     $('#guardar-datos').addEventListener('click', async () => { leerCampos(); await guardar(`Datos del caso ${c.id}`); toast('Datos guardados'); pinta(); });
     $('#copiar')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#msg').textContent); toast('Mensaje copiado'); } catch { toast('Selecciona el texto y cópialo', 'error'); } });
     $('#avanzar')?.addEventListener('click', async () => {
