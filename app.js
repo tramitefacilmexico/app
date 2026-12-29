@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-186';
+const VERSION_APP = 'tfms-app-187';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1120,6 +1120,55 @@ function htmlPdf(c, persona, t, datosPago, emisor) { // emisor: datos fiscales (
     </div>`;
   }
 
+// ---- PDF de la cotización como archivo (para adjuntarlo al correo) ----
+// Se «fotografía» la misma hoja que se imprime (htmlPdf), así sale igual que con el botón PDF.
+const HTML2CANVAS_URL = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+const HTML2CANVAS_SRI = 'sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H';
+let cargandoH2c = null;
+function cargarHtml2canvas() {
+  if (window.html2canvas) return Promise.resolve(window.html2canvas);
+  return cargandoH2c || (cargandoH2c = new Promise((ok, mal) => {
+    const s = document.createElement('script');
+    s.src = HTML2CANVAS_URL; s.integrity = HTML2CANVAS_SRI; s.crossOrigin = 'anonymous';
+    s.onload = () => ok(window.html2canvas);
+    s.onerror = () => { cargandoH2c = null; mal(new Error('No se pudo preparar el PDF. Revise su conexión a internet.')); };
+    document.head.appendChild(s);
+  }));
+}
+/** Devuelve { nombre, bytes } con el PDF (tamaño carta) de una cotización guardada. */
+async function pdfCotizacion(c, persona, ajustes) {
+  const [h2c, PDFLib] = await Promise.all([cargarHtml2canvas(), cargarPdfLib()]);
+  const caja = document.createElement('div');
+  caja.style.cssText = 'position:fixed;left:-10000px;top:0;width:215.9mm';
+  caja.innerHTML = htmlPdf(c, persona, totales(c), ajustes.datosPago, ajustes.emisorFiscal).replace('class="solo-imprimir pdf"', 'class="pdf pdf-archivo"');
+  document.body.appendChild(caja);
+  try {
+    const hoja = caja.firstElementChild;
+    await Promise.all([...hoja.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
+    // La clase pdf-archivo no tiene reglas de pantalla chica: en el celular sale igual que en computadora.
+    const lienzo = await h2c(hoja, { scale: 2, backgroundColor: '#ffffff', windowWidth: 1200, logging: false });
+    const doc = await PDFLib.PDFDocument.create();
+    const ANCHO = 612, ALTO = 792; // carta, en puntos
+    const altoHoja = Math.floor(lienzo.width * ALTO / ANCHO);
+    // Dónde se puede cortar sin partir un renglón (por si la cotización ocupa más de una hoja).
+    const arriba = hoja.getBoundingClientRect().top, k = lienzo.width / hoja.getBoundingClientRect().width;
+    const cortes = [...hoja.querySelectorAll('.pdf-tabla tr, .pdf-resumen, .pdf-factura, .pdf-condiciones li, .pdf-pie')].map((e) => Math.floor((e.getBoundingClientRect().top - arriba) * k - 6));
+    for (let y = 0; y < lienzo.height - 4;) {
+      let fin = Math.min(y + altoHoja, lienzo.height);
+      if (fin < lienzo.height) { const corte = Math.max(0, ...cortes.filter((x) => x > y + altoHoja / 2 && x <= fin)); if (corte) fin = corte; }
+      const trozo = document.createElement('canvas');
+      trozo.width = lienzo.width; trozo.height = fin - y;
+      trozo.getContext('2d').drawImage(lienzo, 0, y, lienzo.width, fin - y, 0, 0, lienzo.width, fin - y);
+      const jpg = await doc.embedJpg(trozo.toDataURL('image/jpeg', 0.9));
+      const alto = ANCHO * trozo.height / trozo.width;
+      doc.addPage([ANCHO, ALTO]).drawImage(jpg, { x: 0, y: ALTO - alto, width: ANCHO, height: alto });
+      y = fin;
+    }
+    const nombre = `Cotización ${c.folio} ${persona?.nombre || ''}`.replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.pdf';
+    return { nombre, bytes: await doc.save() };
+  } finally { caja.remove(); }
+}
+
 async function vistaCotizacion(idCrudo, ajustes) {
   const [id, query] = String(idCrudo).split('?');
   const puedePrecios = esAdmin(ajustes.rol);
@@ -1194,7 +1243,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
     <div class="pantalla">
       <div class="pagina-cab">
         <div><h1>${h(c.folio)} ${etiqueta(ef)}</h1><p>${persona ? `Para <a href="#persona/${persona.id}">${h(conEmpresa(c, persona, personas))}</a> · ` : ''}${fechaLarga(c.fecha)} · vence ${fechaLarga(vence)}</p></div>
-        <div class="acciones"><a class="boton fantasma" href="#cotizaciones">${ic('atras')} Cotizaciones</a>${c.id ? `<button id="imprimir" class="boton">${ic('imprimir')} PDF</button>${c.id && puedePrecios ? `<button type="button" id="borrar-cot" class="boton icono peligro" title="Eliminar cotización" aria-label="Eliminar cotización">${ic('basura')}</button>` : ''}` : ''}</div>
+        <div class="acciones"><a class="boton fantasma" href="#cotizaciones">${ic('atras')} Cotizaciones</a>${c.id ? `<button id="imprimir" class="boton">${ic('imprimir')} PDF</button>${puedeCorreo(ajustes.rol) && Datos.operacionGuardada ? `<button type="button" id="cot-correo" class="boton">${ic('correo')} Correo</button>` : ''}${c.id && puedePrecios ? `<button type="button" id="borrar-cot" class="boton icono peligro" title="Eliminar cotización" aria-label="Eliminar cotización">${ic('basura')}</button>` : ''}` : ''}</div>
       </div>
       <div class="columnas">
         <div class="pila">
@@ -1405,6 +1454,11 @@ async function vistaCotizacion(idCrudo, ajustes) {
       document.title = `Cotización ${c.folio} ${personas.find((p) => p.id === c.personaId)?.nombre || ''}`.trim();
       addEventListener('afterprint', () => { document.title = antes; }, { once: true });
       window.print();
+    });
+    $('#cot-correo')?.addEventListener('click', () => {
+      const p = personas.find((x) => x.id === c.personaId);
+      if (!p) { toast('Elija a la persona de la cotización.', 'error'); return; }
+      abrirCorreo(p.nombre, '', null, c.id);
     });
     $('#borrar-cot')?.addEventListener('click', async () => {
       if (await borrarCotizacion(c, personas.find((p) => p.id === c.personaId), todosCasos)) location.hash = '#cotizaciones';

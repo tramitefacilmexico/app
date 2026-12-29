@@ -10,6 +10,10 @@
   // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
   // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal, de usted.
   const NOVEDADES = [
+    { v: 187, cambios: [
+      'En la ventana «Correo» ahora puede adjuntar la cotización de la persona en PDF, con la casilla «Adjuntar la cotización en PDF». Antes de enviar, puede revisarla con «Ver el PDF».',
+      'En cada cotización hay un botón «Correo», junto a «PDF», que abre el correo con esa cotización ya adjunta.',
+    ] },
     { v: 186, cambios: ['Si pasaron varias actualizaciones, este aviso ahora muestra todos los cambios que todavía no ha visto, y no solo el último.'] },
     { v: 185, cambios: [
       'En Administración → Mensajes y plantillas, los mensajes de Link de pago tienen ahora su propio filtro, separado de «Para copiar».',

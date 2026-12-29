@@ -2908,7 +2908,7 @@ document.addEventListener('click', async (e) => {
 });
 
 /** Ventana para escribir un correo a una persona, con plantillas. {nombre} en una plantilla se cambia por su primer nombre. */
-async function abrirCorreo(nombreCompleto, casoId, previo) {
+async function abrirCorreo(nombreCompleto, casoId, previo, cotId) {
   const nombre = String(nombreCompleto || '').replace(/\s*\(persona.*\)$/, '').trim();
   let info;
   try { info = await Datos.operacion('opCorreoDatos', nombre); } catch (e) { errorOp(e); return; }
@@ -2917,6 +2917,18 @@ async function abrirCorreo(nombreCompleto, casoId, previo) {
   const enCola = previo && previo.cola, programa = !!(previo && previo.dias > 3); // editar lo ya aprobado, o aprobar antes de tiempo
   await cargaPrecios(); // las marcas de precio se quedan en el cuadro (para no perderlas al guardar la plantilla) y salen ya con número en la vista y en el envío
   let plantillas = info.plantillas || [];
+  // Cotizaciones de esta persona, para poder adjuntar el PDF (no aplica a los correos en cola ni programados).
+  let cots = [], persona = null, ajustesCot = null;
+  if (!enCola && !programa) {
+    const llave = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const [personas, todas, aj] = await Promise.all([Datos.listar('personas'), Datos.listar('cotizaciones'), Datos.ajustes()]);
+    const elegida = cotId ? todas.find((x) => x.id === cotId) : null;
+    const ids = elegida ? [elegida.personaId] : personas.filter((p) => llave(p.nombre) === llave(nombre)).map((p) => p.id);
+    cots = todas.filter((x) => ids.includes(x.personaId) && (x.renglones || []).length).sort((x, y) => String(y.folio).localeCompare(String(x.folio)));
+    persona = (c) => personas.find((p) => p.id === c.personaId);
+    ajustesCot = aj;
+  }
+  let pdfListo = null; // { id, nombre, bytes }
   const opciones = () => '<option value="">Sin plantilla</option>' + plantillas.map((p, i) => `<option value="${i}">${h(p.nombre)}</option>`).join('');
   await abrirDialogo(`
     <form class="dialogo-forma correo-forma" method="dialog">
@@ -2926,6 +2938,9 @@ async function abrirCorreo(nombreCompleto, casoId, previo) {
         <label class="campo"><span>Para</span><input id="co-para" type="email" required list="co-lista" autocomplete="off" value="${h(info.correos[0] || '')}"><datalist id="co-lista">${info.correos.map((c) => `<option value="${h(c)}">`).join('')}</datalist></label>
         <label class="campo"><span>Plantilla</span><select id="co-pl">${opciones()}</select></label>
         <label class="campo"><span>Asunto</span><input id="co-asunto" required maxlength="200"></label>
+        ${cots.length ? `<div class="pila" style="gap:.35rem"><label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="co-adj" style="width:auto"> Adjuntar la cotización en PDF</label>
+          <div id="co-adj-caja" hidden style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center"><select id="co-cot" aria-label="Cotización que se adjunta" style="flex:1;min-width:0">${cots.map((c) => `<option value="${h(c.id)}">${h(c.folio)} · ${h(c.estado)} · ${h(dinero(totales(c).total))}</option>`).join('')}</select><button type="button" class="boton chico" id="co-adj-ver">Ver el PDF</button></div></div>`
+          : enCola || programa ? '' : '<p class="tenue chico" id="co-sin-cot" hidden style="margin:0">⚠️ Esta plantilla menciona un archivo adjunto y esta persona no tiene una cotización guardada.</p>'}
         <label class="campo"><span>Mensaje</span><textarea id="co-texto" rows="10" required maxlength="20000">${h(`Hola ${primero},\n\n\n\n--\nTrámite Fácil México`)}</textarea></label>
         ${programa ? `<label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="co-undia" checked style="width:auto"> Mandar también 1 día antes</label><p class="tenue chico" style="margin:0">Al aprobarlo sale solo el ${h(diaCorto_(sumarDias(previo.fecha, -3)))} a partir de las 9:10 a. m. Mientras, lo puedes editar o quitar con «Ver la cola».</p>` : ''}
         <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button type="button" class="boton chico fantasma" id="co-guarda" ${info.edita === false ? 'hidden' : ''}>Guardar como plantilla</button><button type="button" class="boton chico fantasma" id="co-quita" hidden>Quitar plantilla</button></div>
@@ -2949,7 +2964,33 @@ async function abrirCorreo(nombreCompleto, casoId, previo) {
       $('#co-v', d).srcdoc = correoHtml_(ponPrecios(texto.value), info.firma || '');
     };
     let reloj; [asunto, texto, $('#co-para', d)].forEach((el) => el.addEventListener('input', () => { clearTimeout(reloj); reloj = setTimeout(vista, 250); }));
-    sel.addEventListener('change', () => { const p = plantillas[sel.value]; $('#co-quita', d).hidden = !p || info.edita === false; if (p) { asunto.value = llena(p.asunto); texto.value = llena(p.texto); } vista(); });
+    const adj = $('#co-adj', d), cotSel = $('#co-cot', d);
+    const marcaAdj = (si) => { if (!adj) return; adj.checked = si; $('#co-adj-caja', d).hidden = !si; $('#co-adj-caja', d).style.display = si ? 'flex' : 'none'; };
+    const pdfElegido = async () => {
+      const c = cots.find((x) => x.id === cotSel.value);
+      if (!pdfListo || pdfListo.id !== c.id) pdfListo = { id: c.id, ...(await pdfCotizacion(c, persona(c), ajustesCot)) };
+      return pdfListo;
+    };
+    adj?.addEventListener('change', () => marcaAdj(adj.checked));
+    if (cotId && cotSel) cotSel.value = cotId;
+    marcaAdj(!!cotId);
+    $('#co-adj-ver', d)?.addEventListener('click', async (e) => {
+      const b = e.currentTarget, ventana = window.open('', '_blank'); b.disabled = true;
+      try {
+        const f = await pdfElegido(), url = URL.createObjectURL(new Blob([f.bytes], { type: 'application/pdf' }));
+        if (ventana) ventana.location = url; else { const a = document.createElement('a'); a.href = url; a.download = f.nombre; a.click(); }
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } catch (err) { ventana?.close(); errorOp(err); } finally { b.disabled = false; }
+    });
+    sel.addEventListener('change', () => {
+      const p = plantillas[sel.value]; $('#co-quita', d).hidden = !p || info.edita === false;
+      if (p) { asunto.value = llena(p.asunto); texto.value = llena(p.texto); }
+      // Una plantilla que habla del archivo adjunto marca la casilla sola.
+      const pide = !!p && /adjunt/i.test(p.texto);
+      if (pide) marcaAdj(true);
+      const aviso = $('#co-sin-cot', d); if (aviso) aviso.hidden = !pide;
+      vista();
+    });
     $('#co-quita', d).hidden = true; vista();
     { const s = selectorPrecio(texto); if (s) texto.closest('label').after(s); }
     const guarda = async (nom, a, t, aviso) => {
@@ -2967,7 +3008,13 @@ async function abrirCorreo(nombreCompleto, casoId, previo) {
       e.preventDefault();
       const b = $('#co-envia', d); if (b.disabled) return; b.disabled = true;
       const m = { para: $('#co-para', d).value.trim(), asunto: ponPrecios(asunto.value), texto: ponPrecios(texto.value) };
-      try { const r = enCola ? await Datos.operacion('opCorreoColaEdita', enCola.id, m)
+      try {
+        if (adj?.checked) {
+          const f = await pdfElegido(); let bin = '';
+          for (let i = 0; i < f.bytes.length; i += 32768) bin += String.fromCharCode(...f.bytes.subarray(i, i + 32768));
+          m.adjunto = { nombre: f.nombre, base64: btoa(bin) };
+        }
+        const r = enCola ? await Datos.operacion('opCorreoColaEdita', enCola.id, m)
           : programa ? await Datos.operacion('opCorreoPrograma', { ...m, casoId, tipo: previo.tipo, fechaCita: previo.fecha, unDia: $('#co-undia', d).checked })
           : await Datos.operacion('opCorreoEnvia', { ...m, casoId: casoId || '', marca: previo ? previo.marca : '' });
         toast(r.msg); cerrar(true);
