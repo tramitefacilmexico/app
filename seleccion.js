@@ -23,6 +23,8 @@
   const acciones = () => (zona && zona._varios ? zona._varios([...marcados], marcadas()).filter(Boolean) : []);
 
   function pinta() {
+    // La miniatura y el nombre de cada archivo se pueden arrastrar fuera del navegador; el resto de la fila sigue dibujando el recuadro.
+    document.querySelectorAll('.av-archivo').forEach((el) => { if (enlace(el)) el.querySelectorAll('.av-mini, .av-nom a').forEach((x) => { if (x.getAttribute('draggable') !== 'true') x.setAttribute('draggable', 'true'); }); });
     const nueva = document.querySelector(ZONAS);
     if (nueva !== zona) { zona = nueva; marcados.clear(); ancla = null; ocupado = ''; }
     const hay = zona && zona._varios ? visibles() : [];
@@ -104,7 +106,7 @@
     tragaClic = false;
     const t = e.target;
     if (e.pointerType !== 'mouse' || e.button || ocupado || !zona || !zona._varios || !t.closest) return;
-    if (!t.closest('main') || t.closest('input, textarea, select, label, dialog, summary, .boton, .av-bt, .av-check, .av-filtro, .av-miga, .av-panel, .av-acc, .menu-ctx')) return;
+    if (!t.closest('main') || t.closest('input, textarea, select, label, dialog, summary, .boton, .av-bt, .av-check, .av-filtro, .av-miga, .av-panel, .av-acc, .menu-ctx, [draggable="true"]')) return;
     if (!visibles().length) return;
     const x0 = e.pageX, y0 = e.pageY, suma = e.ctrlKey || e.metaKey || e.shiftKey, antes = new Set(suma ? marcados : []);
     let x = e.clientX, y = e.clientY, rueda = 0;
@@ -141,7 +143,7 @@
     window.addEventListener('scroll', alRodar);
   }, true);
   window.addEventListener('selectstart', (e) => { if (recuadro) e.preventDefault(); }, true);
-  window.addEventListener('dragstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (enZona(t)) e.preventDefault(); }, true);
+  window.addEventListener('dragstart', (e) => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (t && t.closest && t.closest(ASAS)) { sacaArchivo(e, t.closest('.av-archivo')); return; } if (enZona(t)) e.preventDefault(); }, true);
 
   // Clic derecho sobre algo marcado: las acciones de todo lo marcado.
   window.addEventListener('contextmenu', (e) => {
@@ -166,6 +168,68 @@
     const a = acciones().find((x) => x[0] === texto);
     para(); if (a) a[1]();
   }, true);
+
+  /* Arrastrar fuera del navegador (Brave, Chrome y Edge): el navegador descarga el archivo donde se suelte. Solo admite un archivo
+     por arrastre; con varios marcados se entrega un ZIP, que se prepara al acercar el mouse porque debe estar listo antes de arrastrar. */
+  const ASAS = '.av-archivo .av-mini[draggable="true"], .av-archivo .av-nom a[draggable="true"]';
+  const MAXIMO_ZIP = 60e6;
+  let zip = null; // { firma, url, nombre, listo }
+  const enlace = (el) => (el.querySelector('.av-mini') || { dataset: {} }).dataset.url || '';
+  const tipoMime = (n) => ({ pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', zip: 'application/zip' })[String(n).split('.').pop().toLowerCase()] || 'application/octet-stream';
+  function nombreDe(el) {
+    const mini = el.querySelector('.av-mini'), visor = el.closest('#av-visor');
+    const d = el.dataset.i != null && visor && visor._docs && visor._docs[+el.dataset.i];
+    return ((d && d.tipo ? d.tipo + ' - ' : '') + (mini.dataset.n || 'archivo')).replace(/[\\/:*?"<>|]+/g, '_');
+  }
+  function vencido(url) {
+    try { return JSON.parse(atob(new URL(url, location.href).searchParams.get('token').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp * 1000 < Date.now() + 30000; } catch (e) { return false; }
+  }
+  const conDescarga = (url, nombre) => { const u = new URL(url, location.href); u.searchParams.set('download', nombre); return u.href; };
+  const varios = (el) => marcados.size > 1 && el.classList.contains('av-marcado');
+  const firmaZip = () => [...marcados].sort().join('|');
+  function preparaZip() {
+    const firma = firmaZip();
+    if (zip && zip.firma === firma) return zip;
+    if (zip && zip.url) URL.revokeObjectURL(zip.url);
+    const els = marcadas();
+    if (els.length !== marcados.size || !els.every((el) => el.matches('.av-archivo') && enlace(el))) return (zip = { firma, error: 'Para arrastrar varios, selecciona solo archivos. Para carpetas usa «Descargar».' });
+    if (els.reduce((t, el) => t + Number(el.querySelector('.av-mini').dataset.tam || 0), 0) > MAXIMO_ZIP) return (zip = { firma, error: 'Son demasiado pesados para arrastrarlos juntos. Usa «Descargar».' });
+    if (els.some((el) => vencido(enlace(el)))) return (zip = { firma, error: 'Los enlaces ya vencieron. Vuelve a abrir la carpeta e inténtalo de nuevo.' });
+    const mio = zip = { firma, url: '', nombre: `Archivos (${els.length}).zip` };
+    const usados = new Set(), lista = els.map((el) => {
+      const limpio = nombreDe(el); let n = limpio;
+      for (let k = 2; usados.has(n.toLowerCase()); k++) n = limpio.replace(/(\.[^.]*)?$/, (x) => ` (${k})${x}`);
+      usados.add(n.toLowerCase());
+      return { nombre: n, url: enlace(el) };
+    });
+    (async () => {
+      const partes = [];
+      for (const x of lista) { const r = await fetch(x.url); if (!r.ok) throw new Error(); partes.push({ nombre: x.nombre, bytes: new Uint8Array(await r.arrayBuffer()) }); }
+      if (zip !== mio) return;
+      mio.url = URL.createObjectURL(window.ZipTFM.arma(partes));
+      toast('ZIP listo: ya puedes arrastrar la selección.');
+    })().catch(() => { if (zip === mio) zip = null; });
+    return mio;
+  }
+  function sacaArchivo(e, el) {
+    let nombre, url;
+    if (varios(el)) {
+      const z = preparaZip();
+      if (!z.url) { e.preventDefault(); toast(z.error || 'Preparando el ZIP. Arrastra de nuevo cuando aparezca el aviso de que está listo.', z.error ? 'error' : undefined); return; }
+      nombre = z.nombre; url = z.url;
+    } else {
+      nombre = nombreDe(el);
+      if (vencido(enlace(el))) { e.preventDefault(); toast('El enlace ya venció. Vuelve a abrir la carpeta e inténtalo de nuevo.', 'error'); return; }
+      url = conDescarga(enlace(el), nombre);
+    }
+    e.dataTransfer.effectAllowed = 'copy';
+    e.dataTransfer.setData('DownloadURL', `${tipoMime(nombre)}:${nombre}:${url}`);
+  }
+  window.addEventListener('pointerover', (e) => {
+    const asa = e.pointerType === 'mouse' && !e.buttons && e.target.closest && e.target.closest(ASAS);
+    const el = asa && asa.closest('.av-archivo');
+    if (el && varios(el)) preparaZip();
+  });
 
   let pendiente = false;
   const programa = () => { if (!pendiente) { pendiente = true; requestAnimationFrame(() => { pendiente = false; pinta(); }); } };

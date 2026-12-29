@@ -1017,6 +1017,7 @@ a.av-persona { text-decoration: none; }
 .menu-ctx hr { border: 0; border-top: 1px solid var(--linea); margin: .25rem 0; width: 100%; }
 /* Miniaturas de archivos */
 .av-mini { width: 2.8rem; height: 2.8rem; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 8px; cursor: pointer; }
+.av-archivo .av-mini[draggable="true"] { cursor: grab; }
 .av-mini img { width: 100%; height: 100%; object-fit: cover; }
 .av-mini[data-giro="90"] img { transform: rotate(90deg); }
 .av-mini[data-giro="180"] img { transform: rotate(180deg); }
