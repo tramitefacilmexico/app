@@ -2982,29 +2982,68 @@ function DEMO_DOCS_VISOR(nombre) {
 Object.assign(rutas, { links: vistaLinks, tramites: vistaTramites, seguimiento: vistaSeguimiento, administracion: vistaAdministracion, china: vistaChina, fichas: vistaFichas, ficha: vistaFicha, archivos: vistaArchivos });
 
 // ---------- Correos a clientes (solo Roxana e Iván; salen de su dirección de Proton) ----------
-/** El correo con diseño: mensaje y firma (el logo ya viene en la firma). La misma función está en la página (vista previa) y en el servidor. */
-function correoHtml_(texto, firma) {
+/** El correo con diseño (franja azul con el asunto, citas numeradas, datos y listas) y la firma. La misma función está en la página (vista previa) y en el servidor. */
+function correoHtml_(texto, firma, asunto) {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const liga = (s) => esc(s).replace(/https?:\/\/[^\s<]+[^\s<.,;:)]/g, (u) => '<a href="' + u + '" style="color:#2F5D8A;word-break:break-all">' + u + '</a>');
+  const mayus = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   let t = String(texto || '').replace(/\r/g, '');
   if (firma) t = t.replace(/\n*(^|\n)--[ \t]*\n\s*Trámite Fácil México\s*$/, ''); // con firma de verdad, sobra la firma corta del texto
-  const parrafos = t.trim().split(/\n{2,}/).map((p) => '<p style="margin:0 0 14px">' + esc(p).replace(/https?:\/\/[^\s<]+[^\s<.,;:)]/g, (u) => '<a href="' + u + '" style="color:#2F5D8A">' + u + '</a>').replace(/\n/g, '<br>') + '</p>').join('');
+  const CITA = /^(primera|segunda|tercera) cita\s*:\s*(.+)$/i, DATO = /^(Fecha|Hora|Lugar|Sede)\s*:\s*(.+)$/i, ITEM = /^\s*(?:(\d{1,2})\s*(?:\.-|\)|\.(?!\d))|[•·*-](?=\s))\s*(.+)$/;
+  const tabla = (filas, estilo) => '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="' + (estilo || '') + '">' + filas + '</table>';
+  const datos = (l) => '<div style="border-left:3px solid #7EC64E;padding:2px 0 2px 12px;margin:0 0 12px">' + tabla(l.map((x) => { const m = x.match(DATO); return '<tr><td style="width:56px;vertical-align:top;color:#6b7687;font-size:13px;padding:3px 0">' + esc(mayus(m[1].toLowerCase())) + '</td><td style="vertical-align:top;font-weight:bold;color:#1F3555;padding:3px 0">' + liga(m[2]) + '</td></tr>'; }).join('')) + '</div>';
+  const lista = (l, palomas) => tabla(l.map((x, i) => { const m = x.match(ITEM); return '<tr><td style="width:22px;vertical-align:top;color:#5d8f37;font-weight:bold;padding:3px 0">' + (palomas ? '&#10003;' : m[1] ? m[1] + '.' : '&#8226;') + '</td><td style="vertical-align:top;padding:3px 0">' + liga(m[2]) + '</td></tr>'; }).join(''), 'margin:0 0 14px');
+  // Cada párrafo se parte en trozos del mismo tipo: cita, datos, lista o texto.
+  const bloques = [];
+  t.trim().split(/\n{2,}/).forEach((p) => {
+    let ult = null;
+    p.split('\n').forEach((linea) => {
+      const tipo = CITA.test(linea) ? 'cita' : DATO.test(linea) ? 'datos' : ITEM.test(linea) ? 'lista' : 'texto';
+      if (ult && ult.tipo === tipo && tipo !== 'cita') ult.l.push(linea); else bloques.push((ult = { tipo, l: [linea] }));
+    });
+    if (ult) ult.fin = true;
+  });
+  let html = '', enCita = 0, palomas = false;
+  const cierraCita = () => { if (enCita) { html += '</td></tr></table>'; enCita = 0; return true; } return false; };
+  bloques.forEach((b, i) => {
+    const sig = bloques[i + 1];
+    const encabeza = b.tipo === 'texto' && b.l.length === 1 && /:\s*$/.test(b.l[0]) && sig && sig.tipo === 'lista';
+    if (b.tipo === 'cita') {
+      cierraCita(); const m = b.l[0].match(CITA); enCita = { primera: 1, segunda: 2, tercera: 3 }[m[1].toLowerCase()];
+      html += '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 8px"><tr><td style="width:42px;vertical-align:top"><div style="width:30px;height:30px;line-height:30px;border-radius:15px;background:#1F3555;color:#ffffff;text-align:center;font-weight:bold">' + enCita + '</div></td><td style="vertical-align:top;padding-bottom:4px"><div style="font-family:Georgia,\'Times New Roman\',serif;font-size:19px;color:#1F3555;margin:2px 0 8px">' + esc(mayus(m[2].trim())) + '</div>';
+      return;
+    }
+    // La sección de la cita solo sigue con sus datos y su lista de documentos.
+    const sigue = b.tipo === 'datos' || (encabeza && /^lleva/i.test(b.l[0])) || (b.tipo === 'lista' && palomas);
+    if (!sigue && cierraCita()) html += '<div style="border-top:1px solid #dde3ec;font-size:0;line-height:0;margin:0 0 14px">&nbsp;</div>';
+    if (b.tipo === 'datos') { html += datos(b.l); palomas = false; }
+    else if (b.tipo === 'lista') html += lista(b.l, palomas);
+    else if (encabeza) { palomas = /^(lleva|si es menor|necesitas|presenta)/i.test(b.l[0]); html += '<div style="font-weight:bold;margin:0 0 4px">' + liga(b.l[0].replace(/:\s*$/, '')) + '</div>'; }
+    else { palomas = false; html += '<p style="margin:0 0 14px' + (i === 0 && /^hola\b/i.test(b.l[0]) ? ';font-size:17px' : '') + '">' + b.l.map(liga).join('<br>') + '</p>'; }
+  });
+  cierraCita();
+  const tit = String(asunto || '').trim(), partes = tit.match(/^(.+?) para el trámite de (.+?)\.?$/i);
+  const serif = "font-family:Georgia,'Times New Roman',serif";
+  const cabeza = tit
+    ? '<tr><td style="background:#1F3555;padding:24px 28px;color:#ffffff"><div style="' + serif + ';font-size:23px;line-height:1.3">' + esc(partes ? partes[1] : tit) + '</div>' + (partes ? '<div style="color:#b9d99f;font-size:14px;margin-top:4px">' + esc(mayus(partes[2])) + (/\.$/.test(tit) ? '.' : '') + '</div>' : '') + '</td></tr>'
+    : '<tr><td style="height:6px;background:#1F3555;font-size:0;line-height:0">&nbsp;</td></tr>';
   return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#eef2f7">'
-    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7"><tr><td align="center" style="padding:24px 12px">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7"><tr><td align="center" style="padding:20px 10px">'
     + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#1f2a3a">'
-    + '<tr><td style="height:6px;background:#1F3555;font-size:0;line-height:0">&nbsp;</td></tr><tr><td style="height:3px;background:#7EC64E;font-size:0;line-height:0">&nbsp;</td></tr>'
-    + '<tr><td style="padding:16px 32px 8px">' + parrafos + '</td></tr>'
-    + (firma ? '<tr><td style="padding:4px 32px 22px"><div style="border-top:1px solid #dde3ec;padding-top:14px">' + firma + '</div></td></tr>' : '')
+    + cabeza + '<tr><td style="height:4px;background:#7EC64E;font-size:0;line-height:0">&nbsp;</td></tr>'
+    + '<tr><td style="padding:20px 26px 6px">' + html + '</td></tr>'
+    + (firma ? '<tr><td style="padding:4px 26px 22px"><div style="border-top:1px solid #dde3ec;padding-top:16px">' + firma + '</div></td></tr>' : '')
     + '</table></td></tr></table></body></html>';
 }
 // Recordatorios de cita por correo: 3 días antes y 1 día antes. La app avisa; alguien lo revisa y toca Enviar.
 // Los textos se editan en Administración → Correos (mismo nombre).
-const PIE_CITA_ = '\n\nReciba un cordial saludo.\n\n--\nTrámite Fácil México';
+const PIE_CITA_ = '\n\nRecibe un cordial saludo.\n\n--\nTrámite Fácil México';
 const DATOS_CITA_ = 'Fecha: {fecha}\nHora: {hora}\nLugar: {sede}';
 const PLANTILLAS_CITA_ = [
   { nombre: 'Recordatorio de biométricos', asunto: 'Recordatorio de tu cita para el trámite de visa EE. UU.', texto: 'Hola {nombre},\n\nTe recordamos tu cita de biométricos.\n\n' + DATOS_CITA_ + '\n\nLleva impreso:\n1.- Formato DS-160\n2.- Cita impresa\n3.- Pasaporte\n4.- Visa anterior (si tienes)\n\nSi es menor de edad, además:\n1.- Acta de nacimiento del menor\n2.- Visa del padre o tutor' + PIE_CITA_ },
   { nombre: 'Recordatorio de entrevista', asunto: 'Recordatorio de tu cita para el trámite de visa EE. UU.', texto: 'Hola {nombre},\n\nTe recordamos tu entrevista consular.\n\n' + DATOS_CITA_ + '\n\nLleva impreso:\n1.- Formato DS-160\n2.- Correo de la cita\n3.- Pasaporte\n4.- Comprobantes de ingresos y estudios\n\nSi es menor de edad, además:\n1.- Acta de nacimiento del menor\n2.- Visa del padre o tutor' + PIE_CITA_ },
   { nombre: 'Recordatorio de cita', asunto: 'Recordatorio de tu cita', texto: 'Hola {nombre},\n\nTe recordamos tu cita.\n\n' + DATOS_CITA_ + '\n\nLleva tu pasaporte y tu cita impresa.' + PIE_CITA_ },
-  { nombre: 'Recordatorio de citas', asunto: 'Recordatorio de tus citas para el trámite de visa EE. UU.', texto: 'Hola {nombre},\n\nTe recordamos tus citas.\n\nPRIMERA CITA: biométricos\nFecha: {fecha1}\nHora: {hora1}\nLugar: {sede1}\n\nLleva impreso:\n1.- Formato DS-160\n2.- Cita impresa\n3.- Pasaporte\n4.- Visa anterior (si tienes)\n\nSEGUNDA CITA: entrevista consular\nFecha: {fecha2}\nHora: {hora2}\nLugar: {sede2}\n\nLleva impreso:\n1.- Formato DS-160\n2.- Correo de la cita\n3.- Pasaporte\n4.- Comprobantes de ingresos y estudios\n\nSi es menor de edad, además, en ambas citas:\n1.- Acta de nacimiento del menor\n2.- Visa del padre o tutor' + PIE_CITA_ },
+  { nombre: 'Recordatorio de citas', asunto: 'Recordatorio de tus citas para el trámite de visa EE. UU.', texto: 'Hola {nombre},\n\nTe recordamos tus citas.\n\nPrimera cita: biométricos\nFecha: {fecha1}\nHora: {hora1}\nLugar: {sede1}\n\nLleva impreso:\n1.- Formato DS-160\n2.- Cita impresa\n3.- Pasaporte\n4.- Visa anterior (si tienes)\n\nSegunda cita: entrevista consular\nFecha: {fecha2}\nHora: {hora2}\nLugar: {sede2}\n\nLleva impreso:\n1.- Formato DS-160\n2.- Correo de la cita\n3.- Pasaporte\n4.- Comprobantes de ingresos y estudios\n\nSi es menor de edad, además, en ambas citas:\n1.- Acta de nacimiento del menor\n2.- Visa del padre o tutor' + PIE_CITA_ },
 ];
 const fechaLarga_ = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 /** Visa de EE. UU. con las dos citas por delante: UN solo correo que sale 3 días y 1 día antes de cada una.
@@ -3022,7 +3061,7 @@ function recordatorioDoble_(c, todas) {
   if (todas ? !(toca.length || faltan.length || progs.length) : !toca.length) return null;
   const q = toca[0] || faltan[0] || citas.slice().sort((a, b) => a.dias - b.dias)[0];
   const llena = (t) => citas.reduce((s, x, i) => s.replace(new RegExp('^(Hora|Lugar): \\{(hora|sede)' + (i + 1) + '\\}\\n?', 'gm'), (m, et, k) => ((k === 'hora' ? x.hora : x.sede) ? m : ''))
-    .split('{fecha' + (i + 1) + '}').join(fechaLarga_(x.fecha)).split('{hora' + (i + 1) + '}').join(x.hora).split('{sede' + (i + 1) + '}').join(x.sede), String(t || ''));
+    .split('{fecha' + (i + 1) + '}').join(fechaLarga_(x.fecha)).split('{hora' + (i + 1) + '}').join(x.hora).split('{sede' + (i + 1) + '}').join(direccionSede_(c, x.tipo, x.sede)), String(t || ''));
   const pendiente = !!(toca.length || faltan.length);
   return { marca: 'ambas|' + citas[0].fecha + '|' + citas[1].fecha, tipo: 'ambas', plantilla: 'Recordatorio de citas', nombre: 'Citas', dias: toca.length ? toca[0].dias : faltan.length ? faltan[0].dias : q.dias, fecha: q.fecha, hora: q.hora, llena,
     cual: q.nombre, ambas: true, ahora: !!toca.length, citas, marcas: toca.map((x) => x.tipo + '|' + x.fecha + '|' + (x.dias <= 1 ? 1 : 3)),
@@ -3047,7 +3086,7 @@ function recordatoriosCita(c, todas) {
     const cambio = !!aprobado && (aprobado.hora !== (hora || '') || aprobado.sede !== (sede || ''));
     const prog = aprobado && !cambio ? aprobado : null; if (prog && !todas) return null;
     const larga = fechaLarga_(fecha);
-    const llena = (t) => String(t || '').replace(/^(Hora|Lugar): \{(hora|sede)\}\n?/gm, (m, et, k) => ((k === 'hora' ? hora : sede) ? m : '')).replace(/\{fecha\}/g, larga).replace(/\{hora\}/g, hora || '').replace(/\{sede\}/g, sede || '');
+    const llena = (t) => String(t || '').replace(/^(Hora|Lugar): \{(hora|sede)\}\n?/gm, (m, et, k) => ((k === 'hora' ? hora : sede) ? m : '')).replace(/\{fecha\}/g, larga).replace(/\{hora\}/g, hora || '').replace(/\{sede\}/g, direccionSede_(c, tipo, sede));
     return { marca, tipo, plantilla, nombre, dias, fecha, hora: hora || '', llena, prog, cambio };
   }).filter(Boolean);
 }
@@ -3130,7 +3169,7 @@ async function abrirCorreo(nombreCompleto, casoId, previo, cotId) {
     const vista = () => {
       $('#co-v-asunto', d).textContent = ponPrecios(asunto.value) || '(sin asunto)';
       $('#co-v-para', d).textContent = 'Para: ' + ($('#co-para', d).value || '—');
-      $('#co-v', d).srcdoc = correoHtml_(ponPrecios(texto.value), info.firma || '');
+      $('#co-v', d).srcdoc = correoHtml_(ponPrecios(texto.value), info.firma || '', ponPrecios(asunto.value));
     };
     let reloj; [asunto, texto, $('#co-para', d)].forEach((el) => el.addEventListener('input', () => { clearTimeout(reloj); reloj = setTimeout(vista, 250); }));
     const adj = $('#co-adj', d), cotSel = $('#co-cot', d);

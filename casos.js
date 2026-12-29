@@ -2,6 +2,21 @@
 // Usa los mismos pasos, plazos y reglas que los tableros de Operación (Tableros.gs / Logistica.gs).
 
 const SEDES_USA = ['Ciudad Juárez', 'Guadalajara', 'Hermosillo', 'Matamoros', 'Mérida', 'Ciudad de México', 'Monterrey', 'Nogales', 'Nuevo Laredo', 'Tijuana'];
+// Direcciones completas de las sedes de visa de EE. UU.: [CAS (biométricos), embajada o consulado (entrevista)]. Fuente: sistema oficial de citas, 29-dic-2026.
+const DIRECCIONES_USA_ = {
+  'Ciudad de México': ['Centro de Atención a Solicitantes (CAS), Hamburgo 213, PB anexo, Col. Juárez, Alcaldía Cuauhtémoc, C.P. 06600, Ciudad de México', 'Embajada de EE. UU., entrada de visas: esquina de Av. Casa de la Moneda y Calz. Legaria, Col. Irrigación, Alcaldía Miguel Hidalgo, C.P. 11500, Ciudad de México'],
+  'Ciudad Juárez': ['Centro de Atención a Solicitantes (CAS), Av. Paseo de la Victoria 3640, local 2, Col. Partido Senecú, C.P. 32543, Ciudad Juárez, Chih.', 'Consulado de EE. UU., Paseo de la Victoria 3650, Fracc. Partido Senecú, C.P. 32543, Ciudad Juárez, Chih.'],
+  'Guadalajara': ['Centro de Atención a Solicitantes (CAS), Av. Unión 210, esq. Av. La Paz, Col. Obrera Centro, C.P. 44100, Guadalajara, Jal.', 'Consulado de EE. UU., Manuel Acuña 3410, Col. Monraz, C.P. 44670, Guadalajara, Jal.'],
+  'Hermosillo': ['Centro de Atención a Solicitantes (CAS), La Gran Plaza, Paseo Río Sonora Norte 76, int. 201, Col. Proyecto Río Sonora, C.P. 83260, Hermosillo, Son.', 'Consulado de EE. UU., Blvd. Navarrete 291, Col. Raquet Club, C.P. 83204, Hermosillo, Son.'],
+  'Matamoros': ['Centro de Atención a Solicitantes (CAS), Plaza Jardín, Av. Las Rosas 70, Col. Jardín, C.P. 87330, Matamoros, Tamps.', 'Consulado de EE. UU., Calle Constitución 1, Col. Jardín, C.P. 87330, Matamoros, Tamps.'],
+  'Mérida': ['Centro de Atención a Solicitantes (CAS), Gran Plaza fase II, planta baja, local 214, Calle 75, Col. Montes de Amé, C.P. 97115, Mérida, Yuc.', 'Consulado de EE. UU., Calle 60 Prolongación 01, depto. VM01-D, Vía Montejo (detrás de The Harbor), C.P. 97204, Mérida, Yuc.'],
+  'Monterrey': ['Centro de Atención a Solicitantes (CAS), Av. Hidalgo 400 Pte., Col. Centro, C.P. 64000, Monterrey, N.L.', 'Consulado de EE. UU., Prol. Alfonso Reyes 150, Col. Valle Poniente, C.P. 66196, Santa Catarina, N.L.'],
+  'Nogales': ['Centro de Atención a Solicitantes (CAS), Centro Corporativo Norte, Reforma esq. Periférico Luis Donaldo Colosio, Col. del Rosario, C.P. 84000, Nogales, Son.', 'Consulado de EE. UU., Kalamata 99, Col. Kalitea, C.P. 84066, Nogales, Son.'],
+  'Nuevo Laredo': ['Centro de Atención a Solicitantes (CAS), Av. Álvaro Obregón 3434, Col. Jardín, C.P. 88260, Nuevo Laredo, Tamps.', 'Consulado de EE. UU., Paseo Colón 1901, Col. Madero, C.P. 88260, Nuevo Laredo, Tamps.'],
+  'Tijuana': ['Centro de Atención a Solicitantes (CAS), Centro Comercial Barranquita, Blvd. Agua Caliente 10470, local A, Col. Revolución, C.P. 22015, Tijuana, B.C.', 'Consulado de EE. UU., Paseo de las Culturas s/n, Mesa de Otay, Del. Centenario, C.P. 22425, Tijuana, B.C.'],
+};
+/** La sede con su dirección completa (solo visas de EE. UU.; lo demás se queda como está). tipo: 'bio' o 'cita'. */
+const direccionSede_ = (c, tipo, sede) => (/^visa-usa/.test((c && c.tramiteId) || '') && DIRECCIONES_USA_[sede] ? DIRECCIONES_USA_[sede][tipo === 'bio' ? 0 : 1] : sede || '');
 const RESPONSABLES = ['Roxana', 'Alex', 'Iván', 'Amelia', 'Alex o Amelia', 'Cliente'];
 /** Lisette y Alex son la misma persona: todo se muestra y se compara como «Alex» (los datos viejos aún dicen Lisette). */
 const nombreResp = (r) => String(r || '').replace(/Lisette/g, 'Alex').replace(/^Amelia o Alex$/, 'Alex o Amelia');
@@ -193,7 +208,7 @@ function llenarMensaje(c, ctx) {
     msg = msg.split('\n\n').filter((b) => !sobra.test(b)).join('\n\n');
   }
   const valores = { nombre: String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').replace(/^(acompañante|persona) \d+ de /i, '').split(' ')[0], cita: f.cita ? fechaLarga(f.cita) : '', biometricos: f.biometricos ? fechaLarga(f.biometricos) : '',
-    horaBio: f.horaBio, sedeBio: f.sedeBio, horaCita: f.horaCita, sedeCita: f.sedeCita, faltante: f.faltante, link: urlSegura(f.formLink), proveedor: f.prov, guia: f.guia, rastreo: f.rastreo, guiaReg: f.guiaReg, llegaPas: f.llegaPas ? fechaLarga(f.llegaPas) : '', llegaDocs: f.llegaDocs ? fechaLarga(f.llegaDocs) : '' };
+    horaBio: f.horaBio, sedeBio: direccionSede_(c, 'bio', f.sedeBio), horaCita: f.horaCita, sedeCita: direccionSede_(c, 'cita', f.sedeCita), faltante: f.faltante, link: urlSegura(f.formLink), proveedor: f.prov, guia: f.guia, rastreo: f.rastreo, guiaReg: f.guiaReg, llegaPas: f.llegaPas ? fechaLarga(f.llegaPas) : '', llegaDocs: f.llegaDocs ? fechaLarga(f.llegaDocs) : '' };
   const etiquetas = { llegaPas: 'fecha estimada de entrega', llegaDocs: 'fecha estimada de llegada', cita: 'fecha de la cita', biometricos: 'fecha de biométricos', horaBio: 'hora', sedeBio: 'sede', horaCita: 'hora', sedeCita: 'sede', faltante: 'lo que falta', link: 'link del formulario', proveedor: 'proveedor de guías', guia: 'guía', rastreo: 'link de rastreo', guiaReg: 'guía de regreso' };
   const texto = msg.replace(/\{(\w+)\}/g, (_, k) => (valores[k] ? valores[k] : `[${etiquetas[k] || k}]`));
   const ct = contactoDe(c.cliente);
