@@ -2499,7 +2499,7 @@ async function pintaArchivos(c, nombre, recarga) {
       <div class="dialogo-cuerpo" style="padding:0 1.2rem;max-height:55vh;overflow:auto">${lista.map((x) => `<p class="chico" style="margin:0 0 .6rem"><b>${h(x.f)}</b>${x.q ? ' · ' + h(x.q) : ''}<br>${h(x.t)}</p>`).join('') || '<p class="tenue chico">Sin movimientos.</p>'}</div>
       <div class="dialogo-pie"><button class="boton primario" data-cerrar>Cerrar</button></div>`, () => {});
   };
-  const pinta = (docs) => window.VisorArchivos.pinta(visor, nombre, docs, null, { historial, faltan: faltantes(docs), noAplica, cambia, recarga, acciones, tipos: visorDatos.tipos, tramites: visorDatos.tramites });
+  const pinta = (docs) => window.VisorArchivos.pinta(visor, nombre, docs, null, { historial, faltan: faltantes(docs), recalcula: () => faltantes(docs), noAplica, cambia, recarga, acciones, tipos: visorDatos.tipos, tramites: visorDatos.tramites });
   pinta(ligados);
   accionesArchivos(acc, c, visor, nombre, ligados, recarga);
   if (!demo) sigueSubidas(visor, nombre, ligados, pinta);
@@ -2591,7 +2591,7 @@ async function accionesArchivos(el, zona, visor, nombre, docs, recarga) {
 /** Tipo de archivo (tabla tipos_documento) que cubre un documento pedido por el formulario; '' si no hay equivalente. */
 function tipoDeDoc(doc) {
   const t = [[/^pasaporte( vigente del menor)?$/i, 'Pasaporte'], [/^visa anterior/i, 'Visa anterior'], [/^visa de (usa|estados unidos)/i, 'Visa USA'], [/^foto/i, 'Foto'], [/^ine/i, 'INE'],
-    [/^estados? de cuenta/i, 'Estado de cuenta'], [/^comprobantes de ingresos/i, 'Comprobantes de ingresos'], [/^boletos de avi/i, 'Vuelos'], [/^reservas? de hotel/i, 'Hotel'], [/^acta de nacimiento/i, 'Acta de nacimiento'], [/^carta de (invitaci|admisi)/i, 'Carta'], [/^acta de matrimonio/i, 'Acta de matrimonio'], [/^licencia de conducir/i, 'Licencia de conducir'], [/^identificaci[oó]n oficial$/i, 'INE']].find(([re]) => re.test(doc));
+    [/^estados? de cuenta/i, 'Estado de cuenta'], [/^comprobantes de ingresos/i, 'Comprobantes de ingresos'], [/^boletos de avi/i, 'Vuelos'], [/^reservas? de hotel/i, 'Hotel'], [/^acta de nacimiento/i, 'Acta de nacimiento'], [/^carta de invitaci/i, 'Carta de invitación'], [/^carta de admisi/i, 'Carta'], [/^acta de matrimonio/i, 'Acta de matrimonio'], [/^licencia de conducir/i, 'Licencia de conducir'], [/^identificaci[oó]n oficial$/i, 'INE']].find(([re]) => re.test(doc));
   return t ? t[1] : '';
 }
 

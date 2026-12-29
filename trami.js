@@ -10,6 +10,7 @@
   // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
   // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal y hablando de tú.
   const NOVEDADES = [
+    { v: 189, cambios: ['En Archivos hay un tipo de documento nuevo, «Carta de invitación», para las cartas de invitación a China. «Falta pedir» se actualiza en cuanto cambias el tipo de un archivo.'] },
     { v: 188, cambios: ['Los avisos de cambios, los mensajes de la aplicación y los textos para clientes ahora hablan de tú y ya no de usted, en el mismo tono formal.'] },
     { v: 187, cambios: [
       'En la ventana «Correo» ahora puedes adjuntar la cotización de la persona en PDF, con la casilla «Adjuntar la cotización en PDF». Antes de enviar, puedes revisarla con «Ver el PDF».',

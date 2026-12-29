@@ -60,7 +60,7 @@
 
   /** Pinta el visor en `c` para la persona `nombre`. `docs` ya viene del servidor; `legacy` pinta lo de Drive (función opcional). */
   function pinta(c, nombre, docs, legacy, casos) {
-    const faltan = (casos && casos.faltan) || [];
+    let faltan = (casos && casos.faltan) || [];
     c._casos = casos; c._docs = docs;
     // Mover y eliminar: se cuelgan de la fila al pedir su menú (clic derecho o ⋯). El contenedor oye antes que el documento.
     if (!c._menuPuesto) {
@@ -267,6 +267,7 @@
       } catch (err) { if (boton) boton.disabled = false; toast(err.message, 'error'); }
     }
     function dibuja() {
+      if (casos && casos.recalcula) faltan = casos.recalcula(); // al cambiar el tipo de un archivo, «Falta pedir» se actualiza
       const grupos = tramites.length || new Set(docs.filter((d) => d.alcance !== 'persona').map(llaveTr)).size, personales = docs.filter((d) => d.alcance === 'persona').length;
       if (S.ruta[0] && !listaDe(S.ruta).length) S.ruta = [];
       const barraFiltros = filtros();

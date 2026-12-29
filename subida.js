@@ -6,7 +6,7 @@
   const TIPOS = [
     ['f_pasaporte', 'Pasaporte'], ['f_ine', 'INE'], ['f_foto', 'Foto'], ['f_estadosCuenta', 'Estado de cuenta'], ['f_comprobantes', 'Comprobantes de ingresos'],
     ['f_boletos', 'Vuelos'], ['f_hotel', 'Hotel'], ['f_visaAnterior', 'Visa anterior'], ['f_visaUSA', 'Visa USA'], ['f_actaMenor', 'Acta de nacimiento'],
-    ['f_actaMatrimonio', 'Acta de matrimonio'], ['f_otros', 'Otro']
+    ['f_actaMatrimonio', 'Acta de matrimonio'], ['f_cartaInvitacion', 'Carta de invitación'], ['f_otros', 'Otro']
   ].map(([campo, nombre]) => ({ campo, nombre }));
 
   // El tipo de documento según el nombre del archivo (el orden importa: «visa anterior» antes que «visa», «carta» antes que «formulario»).
@@ -16,7 +16,7 @@
     [/\bfoto\b|\bfotografia\b|photo|selfie/, 'Foto'], [/estados? (de )?cuenta|edo\.? ?(de )?(cta|cuenta)|bank statement/, 'Estado de cuenta'],
     [/nomina|comprobantes? (de )?ingreso|recibo de (sueldo|nomina)/, 'Comprobantes de ingresos'], [/vuelo|boleto|itinerario|flight|boarding/, 'Vuelos'],
     [/hotel|hospedaje|reserva|booking|airbnb/, 'Hotel'], [/acta .*nac/, 'Acta de nacimiento'], [/acta .*matr/, 'Acta de matrimonio'],
-    [/\bcarta\b|invitation|invitacion|letter/, 'Carta'], [/formulario|solicitud|confirmacion|\bforma\b|application/, 'Formulario'], [/licencia/, 'Licencia de conducir']
+    [/invitation|invitacion/, 'Carta de invitación'], [/\bcarta\b|letter/, 'Carta'], [/formulario|solicitud|confirmacion|\bforma\b|application/, 'Formulario'], [/licencia/, 'Licencia de conducir']
   ];
   function tipoDeNombre(nombre) {
     const n = String(nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[_\-]+/g, ' ');
