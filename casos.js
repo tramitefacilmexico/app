@@ -338,7 +338,17 @@ async function vistaCasos(_, ajustes) {
         <td class="ocultar-movil">${c.estado === 'Abierto' ? `<span class="pildora ${tocaA(pasoDe(c).resp, yos) ? 'mio' : ''}">${h(nombreResp(pasoDe(c).resp))}</span>` : ''}</td>
         <td>${pildoraLimite(c)}</td>${esAdmin(ajustes.rol) ? `<td><button class="boton chico peligro fantasma" data-elimina="${h(c.id)}" title="Eliminar el caso y todo lo que se creó con él">Eliminar</button></td>` : ''}</tr>`).join('')}
       </tbody></table></div>` : `<div class="vacio">${ic('check')}<div>${casos.length ? 'Nada con este filtro.' : 'Todavía no hay casos. Nacen al registrar el pago de una cotización, cuando un cliente envía su formulario o con «Nuevo caso».'}</div></div>`;
-    $$('#tabla-casos tr[data-ir]').forEach((tr) => tr.addEventListener('click', () => (location.hash = tr.dataset.ir)));
+    $$('#tabla-casos tr[data-ir]').forEach((tr) => {
+      tr.addEventListener('click', () => (location.hash = tr.dataset.ir));
+      const c = lista.find((x) => '#caso/' + x.id === tr.dataset.ir);
+      // clic derecho sobre el caso: opciones propias, además de las generales (archivos-visor.js)
+      if (c && Datos.operacionGuardada) tr._menu = () => [['Abrir caso', () => (location.hash = tr.dataset.ir)], c.cliente && ['Corregir nombre…', async () => {
+        const r = await corregirNombreFicha(String(c.cliente).replace(/\s*\(persona[^)]*\)\s*$/, '').trim(), c.id);
+        if (!r) return;
+        try { await Datos.refrescar(); } catch (e) { /* se verá al actualizar */ }
+        if (location.hash.replace(/\/$/, '') === '#casos') vistaCasos(_, ajustes);
+      }]];
+    });
     $$('#tabla-casos [data-elimina]').forEach((b) => b.addEventListener('click', async (e) => { e.stopPropagation(); if (await eliminarCaso(b.dataset.elimina, casos)) vistaCasos(_, ajustes); }));
   };
   $('#caso-nuevo').addEventListener('click', () => nuevoCaso());

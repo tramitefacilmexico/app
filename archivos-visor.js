@@ -484,11 +484,12 @@
     const t = e.target;
     if (e.shiftKey || !t.closest || t.closest('input, textarea, select, dialog, [contenteditable]')) return;
     const archivo = t.closest('.av-archivo'), carpeta = t.closest('a.av-carpeta, button.av-carpeta');
+    const fila = !archivo && !carpeta && t.closest('tr[data-ir]');   // fila de una tabla con opciones propias (Casos)
     const sel = window.getSelection();
     if (!archivo && !carpeta && (t.closest('a[href]') || (sel && !sel.isCollapsed && sel.containsNode(t, true)))) return;
     if (document.getElementById('acceso')?.hidden === false) return;   // pantalla de entrar: menú normal
     const el = archivo || carpeta, extra = el && el._menu ? ['-', ...el._menu()] : [];   // _menu: acciones propias de la pantalla
-    const opciones = archivo ? [...deArchivo(archivo), ...extra] : carpeta ? [...deCarpeta(carpeta), ...extra] : deVacio();
+    const opciones = archivo ? [...deArchivo(archivo), ...extra] : carpeta ? [...deCarpeta(carpeta), ...extra] : fila && fila._menu ? [...fila._menu(), '-', ...deVacio()] : deVacio();
     if (opciones && abre(e.clientX, e.clientY, opciones)) e.preventDefault();
   });
   document.addEventListener('pointerdown', (e) => { if (menu && !menu.contains(e.target)) cierra(); }, true);

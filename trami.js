@@ -10,6 +10,7 @@
   // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
   // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal y hablando de tú.
   const NOVEDADES = [
+    { v: 198, cambios: ['En «Casos», al hacer clic derecho sobre un caso aparece «Corregir nombre…». El cambio se aplica a la ficha, sus casos, su link, su fila de Trámites, sus contactos y su carpeta de archivos; también sirve para un acompañante que todavía no tiene nombre.'] },
     { v: 197, cambios: ['Los mensajes para el cliente (en casos, grupos, cotizaciones, link de pago y al crear links) se pueden plegar pulsando su barra verde. Plegado, la barra sigue indicando que ahí hay un mensaje, y cada dispositivo recuerda cómo lo dejaste.'] },
     { v: 196, cambios: ['En un caso cuyo link forma parte de un grupo, en «Formulario y documentos» aparece el mensaje para el grupo, con su link y los botones «Copiar mensaje del grupo» y «Abrir en WhatsApp».'] },
     { v: 195, cambios: ['Al confirmar el pago de una cotización, el link del formulario de cada persona se crea solo y aparece en su caso; si son varias personas, también se crea el link de grupo en «Links». Quien todavía no tiene nombre aparece como «Acompañante 2 de …» y su nombre se corrige solo cuando envía su formulario.'] },

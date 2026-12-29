@@ -2159,10 +2159,11 @@ function partirNombre(t) {
   return { nombres: w.slice(0, n).join(' '), apellidos: w.slice(n).join(' ') };
 }
 /** «Corregir nombre» de una ficha, tenga o no link: nombres y apellidos por separado. El servidor (opCorrigeFicha) lo lleva a la ficha, sus casos, su fila de Trámites, su link y sus contactos, y guarda el nombre anterior para poder revertir. Devuelve { nombre } o null. */
-async function corregirNombreFicha(actual) {
-  const ini = partirNombre(actual);
+/** `casoId`: se corrige desde un caso (opCorrigeCaso), que también sirve para un acompañante sin ficha propia. */
+async function corregirNombreFicha(actual, casoId) {
+  const provisional = /^(acompañante|persona) \d+ de /i.test(actual), ini = provisional ? { nombres: '', apellidos: '' } : partirNombre(actual);
   const d = await abrirDialogo(`
-    <form id="f-cn"><div class="dialogo-cab"><h2>Corregir el nombre</h2><p>Como aparece en el pasaporte. Se cambia también en sus casos, su link, su fila de Trámites y sus contactos.</p></div>
+    <form id="f-cn"><div class="dialogo-cab"><h2>Corregir el nombre</h2><p>Como aparece en el pasaporte. Se cambia también en su ficha, sus casos, su link, su fila de Trámites, sus contactos y su carpeta de archivos.</p></div>
     <div class="dialogo-cuerpo pila" style="gap:.7rem">
       <div class="tenue chico" style="overflow-wrap:anywhere">Ahora: <b>${h(actual)}</b></div>
       <label class="campo"><span>Nombres</span><input name="nombres" required maxlength="80" autocomplete="off" value="${h(ini.nombres)}"></label>
@@ -2179,7 +2180,8 @@ async function corregirNombreFicha(actual) {
       e.preventDefault();
       const b = $('#cn-ok', dlg); b.disabled = true; b.textContent = 'Corrigiendo…';
       try {
-        const r = await Datos.operacion('opCorrigeFicha', actual, f.nombres.value, f.apellidos.value);
+        const r = casoId ? await Datos.operacion('opCorrigeCaso', casoId, f.nombres.value, f.apellidos.value)
+          : await Datos.operacion('opCorrigeFicha', actual, f.nombres.value, f.apellidos.value);
         if (r && r.ok === false) throw new Error(r.error || 'No se pudo.');
         toast(r.msg || 'Nombre corregido', r.avisos && r.avisos.length ? 'error' : undefined); cerrar(r);
       } catch (err) { errorOp(err); b.disabled = false; b.textContent = 'Corregir'; }
