@@ -267,6 +267,7 @@
       } catch (err) { if (boton) boton.disabled = false; toast(err.message, 'error'); }
     }
     function dibuja() {
+      c._deCarpeta = listaDe; // para marcar varias carpetas de una vez
       if (casos && casos.recalcula) faltan = casos.recalcula(); // al cambiar el tipo de un archivo, «Falta pedir» se actualiza
       const grupos = tramites.length || new Set(docs.filter((d) => d.alcance !== 'persona').map(llaveTr)).size, personales = docs.filter((d) => d.alcance === 'persona').length;
       if (S.ruta[0] && !listaDe(S.ruta).length) S.ruta = [];
@@ -433,6 +434,7 @@
     a.rel = 'noopener'; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove();
   }
   window.VisorArchivos.baja = baja;
+  window.VisorArchivos.menu = (x, y, opciones) => abre(x, y, opciones);
   function deArchivo(fila) {
     const nom = fila.querySelector('.av-nom > a, .av-nom > span'), liga = fila.querySelector('.av-nom > a'), boton = fila.querySelector(':scope > a.boton');
     const ok = fila.querySelector('[data-ok]'), editar = fila.querySelector('[data-editar]'), n = nombreDe(nom);

@@ -2380,35 +2380,32 @@ const TIPOS_DE_LA_PERSONA = ['Pasaporte', 'INE', 'Acta de nacimiento', 'Acta de 
 const porta = {
   lee() { try { return JSON.parse(sessionStorage.getItem('tfm-porta') || 'null'); } catch (e) { return null; } },
   pon(modo, item) { sessionStorage.setItem('tfm-porta', JSON.stringify({ modo, item })); toast(`${modo === 'cortar' ? 'Cortado' : 'Copiado'}: ${item.n}. Ahora da clic derecho donde lo quieras y elige Pegar.`); },
+  varios: (lista) => (lista.length === 1 ? lista[0] : { tipo: 'varios', lista, n: `${lista.length} elementos` }),
   opciones: (item) => [['Cortar', () => porta.pon('cortar', item)], ['Copiar', () => porta.pon('copiar', item)]],
   /* destino: { persona } o { carpeta }. Sin nada copiado no sale la opción. */
   pegar(destino, despues) {
     const p = porta.lee();
-    if (!p || (p.item.tipo === 'carpeta' && destino.persona)) return [];
+    if (!p || ((p.item.lista || [p.item]).some((x) => x.tipo === 'carpeta') && destino.persona)) return [];
     return [[`Pegar «${p.item.n}»`, async () => {
       try {
-        await Datos.operacion('opArchivoPega', p.modo, p.item, destino);
+        for (const item of p.item.lista || [p.item]) await Datos.operacion('opArchivoPega', p.modo, item, destino);
         if (p.modo === 'cortar') sessionStorage.removeItem('tfm-porta');
         toast('Pegado'); despues();
-      } catch (e) { errorOp(e); }
+      } catch (e) { errorOp(e); despues(); }
     }]];
   },
 };
 
-/** Mover a otra persona y eliminar (a la papelera): solo Roxana e Iván. Sale en el clic derecho y en el botón ⋯. */
-function accionesDeCliente(nombre, d, recarga) {
-  const haz = async (accion, datos, aviso) => { try { await Datos.operacion('opArchivoAccion', accion, datos); toast(aviso); recarga(); } catch (e) { errorOp(e); } };
-  return [
-    ...porta.opciones({ tipo: 'doc', id: d.id, n: d.n }),
-    ['Mover a otra persona…', async () => {
+/** Ventana para elegir la persona o grupo al que se mueven archivos; devuelve el nombre o null. */
+async function elegirPersona(nombre, cabeza) {
       let nombres;
       try {
         const [personas, indice] = await Promise.all([Datos.listar('personas'), Datos.operacion('opArchivosCopias')]);
         nombres = new Map([...(indice.lista || []).map((x) => x.persona), ...personas.map((p) => p.nombre)].filter(Boolean).map((n) => [normal(n).trim(), String(n).trim()]));
-      } catch (e) { errorOp(e); return; }
+      } catch (e) { errorOp(e); return null; }
       nombres.delete(normal(nombre).trim());
-      const destino = await abrirDialogo(`
-        <form id="dlg-f"><div class="dialogo-cab"><h2>Mover «${h(d.n)}»</h2><p>Ahora está en ${h(nombre)}.</p></div>
+      return abrirDialogo(`
+        <form id="dlg-f"><div class="dialogo-cab"><h2>${h(cabeza)}</h2><p>Ahora está en ${h(nombre)}.</p></div>
         <div class="dialogo-cuerpo" style="padding:0 1.2rem"><label class="campo"><span>Persona o grupo</span><input name="v" type="search" required autocomplete="off" placeholder="Escribe el nombre y elígelo"></label>
         <div id="dlg-personas" class="pila" style="gap:.25rem;margin-top:.4rem"></div></div>
         <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Mover</button></div></form>`,
@@ -2425,6 +2422,78 @@ function accionesDeCliente(nombre, d, recarga) {
         // Enter o «Mover»: el nombre exacto, o el único que coincide con lo escrito.
         f.addEventListener('submit', (e) => { e.preventDefault(); const n = nombres.get(normal(f.v.value).trim()) || (hay.length === 1 ? hay[0] : null); if (n) cerrar(n); else toast('Elige un nombre de la lista.', 'error'); });
       });
+}
+
+/** Descarga varios archivos en un solo ZIP (o el único, tal cual). `baja(x)` devuelve { nombre, bytes }. */
+async function descargaVarios(lista, baja, nombreZip) {
+  const usados = new Set(), listos = [];
+  const fallan = await SeleccionTFM.cadaUno(lista, 'Preparando', async (x) => {
+    const r = await baja(x), limpio = r.nombre.replace(/[\\/:*?"<>|]+/g, '_');
+    let n = limpio;
+    for (let k = 2; usados.has(n.toLowerCase()); k++) n = limpio.replace(/(\.[^.]*)?$/, (ext) => ` (${k})${ext}`);
+    usados.add(n.toLowerCase());
+    listos.push({ nombre: n, bytes: r.bytes });
+  });
+  if (listos.length) {
+    const uno = lista.length === 1;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(uno ? new Blob([listos[0].bytes]) : ZipTFM.arma(listos));
+    a.download = uno ? listos[0].nombre : `${nombreZip}.zip`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  if (fallan.length) toast(`No se pudieron incluir ${fallan.length} de ${lista.length}.`, 'error');
+}
+
+/** Aplica una operación a cada elemento y avisa cuántos salieron bien. */
+async function haceVarios(lista, verbo, tarea, hecho, despues) {
+  const fallan = await SeleccionTFM.cadaUno(lista, verbo, tarea);
+  const bien = lista.length - fallan.length;
+  if (fallan.length) toast(`${bien ? `${hecho}: ${bien}. ` : ''}No se pudo con ${fallan.length}: ${fallan[0].e.message}`, 'error');
+  else toast(`${hecho}: ${bien} archivo${bien === 1 ? '' : 's'}`);
+  SeleccionTFM.limpia();
+  despues();
+}
+
+/** Acciones sobre varios archivos de una persona (los marcados, más los de las carpetas marcadas). */
+function variosDeCliente(visor, nombre, admin, cambia, recarga) {
+  return (llaves) => {
+    const todos = visor._docs || [], ids = new Set();
+    llaves.forEach((k) => {
+      if (k.startsWith('doc:')) ids.add(k.slice(4));
+      else if (k.startsWith('tipo:')) (visor._deCarpeta(JSON.parse(k.slice(5))) || []).forEach((d) => { if (d.id) ids.add(String(d.id)); });
+    });
+    const docs = todos.filter((d) => d.id && ids.has(String(d.id)));
+    if (!docs.length) return [];
+    const n = `${docs.length} archivo${docs.length === 1 ? '' : 's'}`;
+    const porRevisar = docs.filter((d) => d.estado !== 'Aprobado');
+    const acc = (accion, datos) => Datos.operacion('opArchivoAccion', accion, datos);
+    const item = () => porta.varios(docs.map((d) => ({ tipo: 'doc', id: d.id, n: d.n })));
+    return [
+      ['Descargar', () => descargaVarios(docs, async (d) => {
+        const r = await Datos.operacion('opArchivoBaja', d.id);
+        return { nombre: `${d.tipo} - ${r.nombre}`, bytes: Uint8Array.from(atob(r.b64), (x) => x.charCodeAt(0)) };
+      }, nombre)],
+      cambia && porRevisar.length && ['Marcar como revisado', () => haceVarios(porRevisar, 'Revisando', async (d) => { Object.assign(d, await cambia(d.id, { estado: 'Aprobado' })); }, 'Revisados', recarga)],
+      admin && ['Mover a otra persona…', async () => {
+        const destino = await elegirPersona(nombre, `Mover ${n}`);
+        if (destino) haceVarios(docs, 'Moviendo', (d) => acc('mover', { id: d.id, persona: destino }), `Movidos a ${destino}`, recarga);
+      }],
+      admin && ['Cortar', () => porta.pon('cortar', item())],
+      admin && ['Copiar', () => porta.pon('copiar', item())],
+      admin && ['Eliminar', async () => {
+        if (await confirmar({ titulo: `¿Eliminar ${n}?`, texto: 'Van a la papelera de Archivos; desde ahí se pueden restaurar.', boton: 'Eliminar', peligro: true })) haceVarios(docs, 'Eliminando', (d) => acc('borrar', { id: d.id }), 'En la papelera', recarga);
+      }, 'peligro'],
+    ];
+  };
+}
+
+/** Mover a otra persona y eliminar (a la papelera): solo Roxana e Iván. Sale en el clic derecho y en el botón ⋯. */
+function accionesDeCliente(nombre, d, recarga) {
+  const haz = async (accion, datos, aviso) => { try { await Datos.operacion('opArchivoAccion', accion, datos); toast(aviso); recarga(); } catch (e) { errorOp(e); } };
+  return [
+    ...porta.opciones({ tipo: 'doc', id: d.id, n: d.n }),
+    ['Mover a otra persona…', async () => {
+      const destino = await elegirPersona(nombre, `Mover «${d.n}»`);
       if (destino) haz('mover', { id: d.id, persona: destino }, `Movido a ${destino}`);
     }],
     ['Eliminar', async () => { if (await confirmar({ titulo: `¿Eliminar «${d.n}»?`, texto: 'Va a la papelera de Archivos; desde ahí se puede restaurar.', boton: 'Eliminar', peligro: true })) haz('borrar', { id: d.id }, 'En la papelera'); }]];
@@ -2439,7 +2508,9 @@ async function vistaPapeleraArchivos() {
   try { lista = (await Datos.operacion('opArchivosPapelera')).lista || []; }
   catch (e) { main().innerHTML = `${cab}<section class="tarjeta"><div class="vacio">${h(e.message)}</div></section>`; return; }
   if (location.hash !== '#archivos/papelera') return;
-  main().innerHTML = `${cab}<section class="tarjeta">${lista.map((a) => `<div class="av-archivo">${ic('lista')}<span class="av-nom">${h(a.nombre || 'Archivo')}<small>${h(a.persona || 'sin persona')}${a.borrado_por ? ' · lo eliminó ' + h(a.borrado_por) : ''}</small></span><button type="button" class="boton chico fantasma" data-rest="${h(a.id)}">Restaurar</button></div>`).join('') || '<div class="vacio">La papelera está vacía.</div>'}</section>`;
+  main().innerHTML = `${cab}<section class="tarjeta av-papelera">${lista.map((a) => `<div class="av-archivo">${ic('lista')}<span class="av-nom">${h(a.nombre || 'Archivo')}<small>${h(a.persona || 'sin persona')}${a.borrado_por ? ' · lo eliminó ' + h(a.borrado_por) : ''}</small></span><button type="button" class="boton chico fantasma" data-rest="${h(a.id)}">Restaurar</button></div>`).join('') || '<div class="vacio">La papelera está vacía.</div>'}</section>`;
+  const pap = $('.av-papelera', main());
+  pap._varios = (llaves) => [['Restaurar', () => haceVarios(llaves.map((k) => k.slice(5)), 'Restaurando', (id) => Datos.operacion('opArchivoAccion', 'restaurar', { id }), 'Restaurados', vistaPapeleraArchivos)]];
   $$('[data-rest]').forEach((b) => b.addEventListener('click', async () => {
     b.disabled = true;
     try { await Datos.operacion('opArchivoAccion', 'restaurar', { id: b.dataset.rest }); toast('Restaurado'); vistaPapeleraArchivos(); }
@@ -2500,6 +2571,7 @@ async function pintaArchivos(c, nombre, recarga) {
       <div class="dialogo-pie"><button class="boton primario" data-cerrar>Cerrar</button></div>`, () => {});
   };
   const pinta = (docs) => window.VisorArchivos.pinta(visor, nombre, docs, null, { historial, faltan: faltantes(docs), recalcula: () => faltantes(docs), noAplica, cambia, recarga, acciones, tipos: visorDatos.tipos, tramites: visorDatos.tramites });
+  visor._varios = variosDeCliente(visor, nombre, visorDatos.admin, cambia, recarga);
   pinta(ligados);
   accionesArchivos(acc, c, visor, nombre, ligados, recarga);
   if (!demo) sigueSubidas(visor, nombre, ligados, pinta);
@@ -2681,6 +2753,36 @@ async function vistaNegocio(ruta) {
     $$('#ng-lista .av-carpeta').forEach((t) => { t._menu = () => deCarpeta(rutaDe(t)); });
     $$('#ng-lista .av-archivo').forEach((f) => { const a = lista.find((x) => String(x.id) === f.dataset.id); if (a) f._menu = () => deArchivo(a); });
   };
+  /* Varios a la vez: archivos (neg:id) y carpetas (dir:ruta) marcados. En la papelera, restaurar (rest:id). */
+  const variosNegocio = (llaves) => {
+    const zona = $('#ng-lista');
+    if (llaves.some((k) => k.startsWith('rest:'))) return [['Restaurar', () => haceVarios(llaves.map((k) => Number(k.slice(5))), 'Restaurando', (id) => Datos.operacion('opNegocioAccion', 'restaurar', { id }), 'Restaurados', otraVez)]];
+    const dirs = llaves.filter((k) => k.startsWith('dir:')).map((k) => k.slice(4));
+    const marcados = new Set(llaves.filter((k) => k.startsWith('neg:')).map((k) => k.slice(4)));
+    const sueltos = lista.filter((a) => a.n && marcados.has(String(a.id)));
+    const dentro = lista.filter((a) => a.n && (marcados.has(String(a.id)) || dirs.some((r) => a.c === r || a.c.startsWith(r + '/'))));
+    if (!dirs.length && !sueltos.length) return [];
+    const k = dirs.length + sueltos.length, n = `${k} elemento${k === 1 ? '' : 's'}`;
+    const accion = (nombre, datos) => Datos.operacion('opNegocioAccion', nombre, datos);
+    const cada = () => [...dirs.map((r) => ({ dir: r })), ...sueltos.map((a) => ({ a }))];
+    const item = () => porta.varios([...dirs.map((r) => ({ tipo: 'carpeta', ruta: r, n: r.split('/').pop() })), ...sueltos.map((a) => ({ tipo: 'neg', id: a.id, n: a.n }))]);
+    return [
+      dentro.some((a) => a.url) && ['Descargar', () => descargaVarios(dentro.filter((a) => a.url), async (a) => {
+        const r = await fetch(urlSegura(a.url)); if (!r.ok) throw new Error('No se pudo descargar');
+        return { nombre: a.n, bytes: new Uint8Array(await r.arrayBuffer()) };
+      }, 'Archivos del negocio')],
+      resp.admin && ['Mover a…', async () => {
+        const c = await destino(`Mover ${n}`, dirs.length === 1 ? dirs[0] : undefined);
+        if (c === null || dirs.some((r) => c === r || c.startsWith(r + '/'))) { if (c !== null) toast('Una carpeta no se puede mover dentro de sí misma.', 'error'); return; }
+        haceVarios(cada(), 'Moviendo', (x) => (x.a ? (x.a.c === c ? null : accion('mover', { id: x.a.id, carpeta: c })) : accion('carpetaMover', { de: x.dir, a: (c ? c + '/' : '') + x.dir.split('/').pop() })), 'Movidos', otraVez);
+      }],
+      resp.admin && ['Cortar', () => porta.pon('cortar', item())],
+      resp.admin && ['Copiar', () => porta.pon('copiar', item())],
+      resp.admin && ['Eliminar', async () => {
+        if (await confirmar({ titulo: `¿Eliminar ${n}?`, texto: `${dentro.length} archivo${dentro.length === 1 ? '' : 's'} van a la papelera; desde ahí se pueden restaurar.`, boton: 'Eliminar', peligro: true })) haceVarios(cada(), 'Eliminando', (x) => (x.a ? accion('borrar', { id: x.a.id }) : accion('carpetaBorrar', { ruta: x.dir })), 'En la papelera', otraVez);
+      }, 'peligro'],
+    ];
+  };
   const papelera = () => {
     const p = [...(resp.papelera || [])].sort((a, b) => String(b.en).localeCompare(String(a.en)));
     $('#ng-lista').innerHTML = `<p class="chico" style="padding:.6rem 1rem"><b>Papelera</b> · <a href="#" id="ng-volver">volver</a></p>` + (p.map((a) => `<div class="av-archivo">${ic('lista')}<span class="av-nom">${h(a.n)}<small>${h(a.c || 'Negocio')}</small></span><button type="button" class="boton chico fantasma" data-rest="${a.id}">Restaurar</button></div>`).join('') || '<div class="vacio">La papelera está vacía.</div>');
@@ -2721,6 +2823,7 @@ async function vistaNegocio(ruta) {
     return (tarjetas ? `<div class="av-cuadricula">${tarjetas}</div>` : '') + (aquiMismo.length ? `<div class="av-cuad" style="margin-top:.6rem">${aquiMismo.map((a) => fila(a)).join('')}</div>` : '') || '<div class="vacio">Sin archivos.</div>';
   };
   main().innerHTML = `${cab}${interruptor}${migas}${barra}<div class="fi-barra"><div class="campo-busqueda">${ic('buscar')}<input id="ng-q" type="search" placeholder="Buscar en el negocio" autocomplete="off"></div></div><section class="tarjeta" id="ng-lista">${carpeta()}</section>`;
+  $('#ng-lista')._varios = variosNegocio;
   if (resp.admin) editable();
   const sw = $('#ng-equipo');
   if (sw) sw.addEventListener('change', async () => {
