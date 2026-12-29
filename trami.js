@@ -10,6 +10,7 @@
   // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
   // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal y hablando de tú.
   const NOVEDADES = [
+    { v: 192, cambios: ['En las respuestas de un formulario de China de una persona de BYD, al final aparece «Datos de la invitación (BYD)», listos para copiar. El cliente no los ve.'] },
     { v: 191, cambios: ['En las respuestas del formulario de cada persona, lo que escribió el cliente ahora se muestra y se copia sin acentos ni eñes, listo para las páginas de captura. En los formularios de China, cada domicilio aparece completo en un solo campo.'] },
     { v: 190, cambios: ['En Archivos ya puedes seleccionar varios a la vez: con la casilla de cada archivo, arrastrando un recuadro con el mouse, o con Ctrl y Mayús como en Windows. Después puedes descargarlos, moverlos, marcarlos como revisados o eliminarlos juntos.'] },
     { v: 189, cambios: ['En Archivos hay un tipo de documento nuevo, «Carta de invitación», para las cartas de invitación a China. «Falta pedir» se actualiza en cuanto cambias el tipo de un archivo.'] },

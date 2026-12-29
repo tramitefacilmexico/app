@@ -22,6 +22,14 @@ function respuestaCaptura(k, pais) {
   }
   return { botones: (k.partes || k.valores || []).map(sinAcentos), texto: sinAcentos(k.textos.join(' · ')) };
 }
+/** La persona es de BYD si su empresa (o la de alguno de sus casos) lleva «BYD», o si lo menciona en sus respuestas. */
+function esDeByd(ficha, personas, casos) {
+  const byd = (t) => /\bbyd\b/i.test(String(t || ''));
+  const suyas = personas.filter((p) => claveContacto(p.nombre) === claveContacto(ficha.nombre));
+  const empresas = suyas.map((p) => empresaDe(null, p, personas))
+    .concat(casos.filter((k) => claveContacto(k.cliente) === claveContacto(ficha.nombre)).map((k) => empresaDe(k, personas.find((p) => p.id === k.personaId), personas)));
+  return empresas.some((e) => e && byd(e.nombre)) || ficha.secciones.some((s) => s.campos.some((c) => (c.textos || []).some(byd)));
+}
 const copiarAlterno = (t, aviso = 'Link alterno copiado') => copiarTexto(aAlterno(t), aviso);
 /** Descarga una tabla como CSV (abre bien en Excel: BOM y comas). */
 function descargarCSV(nombre, filas) {
@@ -2301,6 +2309,21 @@ async function vistaFicha(token, ajustes) {
   const c = $('#fi-c');
   /** «ID / correo» siempre a la vista: mismo dato y misma ruta de guardado (opTramitesGuardaLote) que en Trámites. */
   const pintaId = () => barraIdCorreo($('#fi-id'), f.nombre, lPerfil);
+  /** China y de BYD: los datos de quien invita (siempre firma la misma persona), al final de la captura. Salen del ajuste `datosChinaByd`, nunca de este código (el repositorio de la página es público); el cliente no los ve. */
+  const pintaByd = async () => {
+    const datos = ajustes && ajustes.datosChinaByd;
+    if (f.pais !== 'China' || !Array.isArray(datos) || !datos.length) return;
+    const marca = c.firstElementChild;
+    try {
+      const [personas, casos] = await Promise.all([Datos.listar('personas'), Datos.listar('casos')]);
+      if (!marca || c.firstElementChild !== marca || $('#fi-byd', c) || !esDeByd(f, personas, casos)) return; // cambió de pestaña, o no es de BYD
+    } catch (e) { return; }
+    c.insertAdjacentHTML('beforeend', `<section class="tarjeta" id="fi-byd" style="padding:.8rem 1rem;margin-bottom:.7rem">
+      <div style="display:flex;justify-content:space-between;gap:.6rem;align-items:center"><b>Datos de la invitación (BYD)</b><button type="button" class="boton chico fantasma" data-byd>${ic('copiar')} Copiar sección</button></div>
+      ${datos.map(([lab, v]) => `<div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:baseline;padding:.35rem 0;border-bottom:1px solid var(--linea)"><span class="tenue chico" style="min-width:12rem;flex:1">${h(lab)}</span><span style="flex:2;min-width:0;display:flex"><button type="button" class="boton chico fantasma resp-v" data-b="${h(v)}" title="Copiar">${h(v)}</button></span></div>`).join('')}</section>`);
+    $$('#fi-byd [data-b]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.b)));
+    $('#fi-byd [data-byd]', c).addEventListener('click', () => copiarTexto(datos.map(([lab, v]) => `${lab}: ${v}`).join('\n'), 'Sección copiada'));
+  };
   const tabs = {
     resp: async () => {
       /** «Notas adicionales» es texto libre: se muestra como texto simple (sin número de pregunta, sin botones de copiar). */
@@ -2310,6 +2333,7 @@ async function vistaFicha(token, ajustes) {
         <div style="display:flex;justify-content:space-between;gap:.6rem;align-items:center"><b>${h(s.titulo)}</b><button class="boton chico fantasma" data-sec="${i}">${ic('copiar')} Copiar sección</button></div>
         ${(() => { /* «Viaje 1: País», «Viaje 1: Ciudad»…: los campos seguidos con el mismo «Nombre N:» van en un bloque con su título y color, para saber a qué viaje/persona pertenece cada fecha. */ const COL = ['#4f8cff', '#2fb67c', '#e0a030', '#c561d6', '#e5645f']; const gr = (k) => { const m = /^(\d+(?:\.\d+)*\s+)?(.+? \d+): (.+)$/.exec(k.label || ''); return m ? { g: m[2], num: m[1] || '', sub: m[3] } : null; }; const gs = s.campos.map(gr); let n = -1; return s.campos.map((k, j) => { const a = gs[j]; const enGrupo = a && ((gs[j - 1] && gs[j - 1].g === a.g) || (gs[j + 1] && gs[j + 1].g === a.g)); const ini = enGrupo && !(gs[j - 1] && gs[j - 1].g === a.g); if (ini) n++; const col = COL[Math.max(n, 0) % COL.length]; const est = enGrupo ? `border-left:4px solid ${col};padding-left:.6rem;background:color-mix(in srgb, ${col} 7%, transparent);` : ''; const cab = ini ? `<div style="margin-top:.6rem;padding:.3rem .6rem;border-left:4px solid ${col};background:color-mix(in srgb, ${col} 18%, transparent);font-weight:700;color:${col}">${h(a.g)}</div>` : ''; const lab = enGrupo ? a.num + a.sub : k.label; return cab + `<div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:baseline;padding:.35rem 0;border-bottom:1px solid var(--linea);${est}"><span class="tenue chico" style="min-width:12rem;flex:1">${h(lab)}</span>
           <span style="flex:2;min-width:0;display:flex;gap:.3rem;flex-wrap:wrap">${respuestaCaptura(k, f.pais).botones.length ? respuestaCaptura(k, f.pais).botones.map((v) => `<button class="boton chico fantasma resp-v" data-v="${h(v)}" title="Copiar">${h(v)}</button>`).join('') : '<span class="tenue">—</span>'}</span></div>`; }).join(''); })()}</section>`).join('') || '<section class="tarjeta"><div class="vacio">Sin respuestas.</div></section>';
+      pintaByd();
       $$('[data-v]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(b.dataset.v)));
       $$('[data-sec]', c).forEach((b) => b.addEventListener('click', () => copiarTexto(textoSec(f.secciones[b.dataset.sec]), 'Sección copiada')));
     },
