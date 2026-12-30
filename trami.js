@@ -10,6 +10,7 @@
   // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
   // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal y hablando de tú.
   const NOVEDADES = [
+    { v: 208, cambios: ['Al entrar a la aplicación, en un día nuevo o al iniciar sesión, Trami muestra un solo aviso con todo lo pendiente por revisar, en lugar de varios seguidos.'] },
     { v: 207, cambios: ['«Prospectos y contactos» abre siempre en la lista, en la pestaña «Todos». Junto al buscador puedes ordenar por más recientes, más antiguos o fecha de seguimiento, y cada persona muestra su fecha de registro.'] },
     { v: 206, cambios: ['Hay una sección nueva, «Pruebas», al final del menú. Al encender el modo pruebas se ve únicamente un grupo ficticio, con un enlace de formulario por cada trámite, sin que cuente en cortes ni reportes. En sus casos puedes saltar a cualquier paso y poner las citas a 1 o 3 días para probar los recordatorios.'] },
     { v: 205, cambios: ['Los correos que envía la app tienen un diseño nuevo: el asunto aparece en una franja azul, las citas van numeradas y los documentos se muestran en una lista. En las visas de EE. UU., el correo y el mensaje de la cita incluyen la dirección completa de la sede.'] },
@@ -69,6 +70,7 @@
   .trami-globo b.t { font: 700 1.18rem/1.25 var(--fuente-t, sans-serif); }
   .trami-globo p { margin: 0; color: #4b5a72; font-size: .95rem; line-height: 1.4; }
   .trami-globo ul { margin: 0; padding: 0; list-style: none; max-height: 45vh; overflow-y: auto; }
+  .trami-globo li.sec { font-weight: 700; color: #172338; }
   .trami-globo li { display: flex; gap: .6rem; border-top: 1px solid #e3e8f0; padding: .25rem 0; font-size: .95rem; }
   .tf-forma { padding: 1.1rem 1.3rem; margin-bottom: 1rem; max-width: 40rem; }
   .tf-fila { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
@@ -155,7 +157,7 @@
       <div class="trami-globo">
         <b class="t">${h(a.titulo)}</b>
         ${a.texto ? `<p>${h(a.texto)}</p>` : ''}
-        ${a.lista ? `<ul>${a.lista.map((x) => `<li><b>${h(x.n)}</b><span>${h(x.t)}</span></li>`).join('')}</ul>` : ''}
+        ${a.lista ? `<ul>${a.lista.map((x) => (x.sec ? `<li class="sec">${h(x.sec)}</li>` : `<li><b>${h(x.n)}</b><span>${h(x.t)}</span></li>`)).join('')}</ul>` : ''}
         ${a.si ? `<div class="trami-botones"><button type="button" class="si">${h(a.si)}</button>${a.no ? `<button type="button" class="no">${h(a.no)}</button>` : ''}</div>` : ''}
         ${a.sinCallar ? '' : '<button type="button" class="trami-callar">No molestar hoy</button>'}
       </div>
@@ -171,8 +173,11 @@
   const despedida = (titulo) => avisar({ tipo: 'gracias', titulo, ya: true, sinCallar: true, urgente: true, dura: 2200 });
 
   // ---------- Versión nueva: de inmediato ----------
-  let versionPospuesta = 0;
+  // Al entrar todo va en un solo aviso: si la versión nueva se detecta antes de mostrarlo, se incluye ahí.
+  let versionPospuesta = 0, entradaHecha = false, hayVersion = false;
   function versionNueva() {
+    if (!entradaHecha) { hayVersion = true; return; }
+    if (actual?.tipo === 'entrada') { versionPospuesta = Date.now() + REPETIR_VERSION_MS; return; } // no sale un segundo aviso encima
     if (Date.now() < versionPospuesta || actual?.tipo === 'version' || cola.some((x) => x.tipo === 'version')) return;
     avisar({ tipo: 'version', titulo: '¡No te olvides de recargar la app, porfa!', texto: 'Acaba de salir una versión nueva.', si: 'Actualizar', no: 'Al rato', sinCallar: true,
       alSi: () => $('#btn-actualizar')?.click(), alNo: () => { versionPospuesta = Date.now() + REPETIR_VERSION_MS; }, primero: true });
@@ -269,19 +274,18 @@
   function novedades() {
     const num = (x) => +String(x || '').split('-').pop() || 0;
     const vista = num(leer('version', '')), actual = num(VERSION_APP);
-    if (vista >= actual) return;
-    const visto = () => guardar('version', VERSION_APP);
+    if (vista >= actual) return null;
     // En un equipo que nunca había visto avisos, solo lo último.
     const nuevas = NOVEDADES.filter((n) => n.v <= actual && n.v > vista).slice(0, vista ? undefined : 1);
     const cambios = nuevas.flatMap((n) => n.cambios), faltan = cambios.length - MAX_CAMBIOS;
     const lista = cambios.slice(0, MAX_CAMBIOS).map((t) => ({ n: '•', t }));
     if (faltan > 0) lista.push({ n: '+', t: faltan === 1 ? 'Y 1 cambio anterior.' : `Y ${faltan} cambios anteriores.` });
-    avisar({ tipo: 'novedades', titulo: 'Aplicación actualizada', texto: lista.length ? 'Cambios desde la última vez que revisaste este aviso:' : 'Ya cuentas con la versión más reciente.',
-      lista: lista.length ? lista : null, si: 'Entendido', alSi: visto, alNo: visto });
+    return { lista, visto: () => guardar('version', VERSION_APP) };
   }
 
+  /** Lo de hoy (una vez al día, y otra al iniciar sesión): citas, archivos, pagos y fechas. */
   async function delDia(ajustes) {
-    if (leer('dia', '') === hoy()) return;
+    if (leer('dia', '') === hoy()) return null;
     const [casos, cots] = await Promise.all([Datos.listar('casos'), Datos.listar('cotizaciones')]);
     let nuevos = [];
     if (Datos.modo === 'google') { try { nuevos = (await Datos.operacionDetras('opArchivosCopias')).nuevos || []; } catch (e) { /* sin archivos */ } }
@@ -290,26 +294,38 @@
     const citas = casos.filter((c) => c.estado === 'Abierto' && [(c.datos || {}).cita, (c.datos || {}).biometricos].includes(hoy())).length;
     const archivos = nuevos.reduce((t, x) => t + x.n, 0);
     const pagos = esAdmin(ajustes.rol) ? cots.filter((c) => estadoEfectivo(c) === 'Por verificar').length : 0;
-    const hora = new Date().getHours();
-    const saludo = hora < 12 ? '¡Buenos días' : hora < 19 ? '¡Buenas tardes' : '¡Buenas noches';
-    const lista = [
-      citas && { n: citas, t: plural(citas, 'cita hoy', 'citas hoy') },
-      archivos && { n: archivos, t: plural(archivos, 'archivo por revisar', 'archivos por revisar') },
-      pagos && { n: pagos, t: plural(pagos, 'pago por verificar', 'pagos por verificar') }
-    ].filter(Boolean);
-    avisar({ tipo: 'dia', titulo: `${saludo}, ${primerNombre(quienSoy(ajustes))}!`, texto: lista.length ? 'Esto es lo de hoy:' : 'Hoy no hay citas ni nada urgente por revisar.',
-      lista: lista.length ? lista : null, si: lista.length ? 'Ver mi día' : 'Entendido', no: lista.length ? 'Al rato' : '', alSi: lista.length ? () => { location.hash = '#inicio'; } : null });
-
-    fechas(ajustes);
-
-    // Pendientes: archivos que llevan DIAS_PENDIENTE o más sin revisar (la fecha llega como dd/mm/aaaa).
+    // Archivos que llevan DIAS_PENDIENTE o más sin revisar (la fecha llega como dd/mm/aaaa).
     const iso = (f) => String(f || '').split('/').reverse().join('-');
     const viejos = nuevos.filter((x) => iso(x.f) && iso(x.f) <= sumarDias(hoy(), -DIAS_PENDIENTE));
-    if (viejos.length) {
-      const n = viejos.reduce((t, x) => t + x.n, 0), desde = viejos.map((x) => iso(x.f)).sort()[0].split('-');
-      avisar({ tipo: 'pendiente', titulo: `Hay ${n} ${plural(n, 'archivo esperando', 'archivos esperando')}`, texto: `De ${viejos.length} ${plural(viejos.length, 'persona', 'personas')}, sin revisar desde el ${desde[2]}/${desde[1]} o antes.`,
-        si: 'Revisarlos', no: 'Mañana', alSi: () => { location.hash = '#archivos'; } });
-    }
+    const desde = viejos.map((x) => iso(x.f)).sort()[0]?.split('-');
+    const lista = [
+      citas && { n: citas, t: plural(citas, 'cita hoy', 'citas hoy') },
+      archivos && { n: archivos, t: plural(archivos, 'archivo por revisar', 'archivos por revisar') + (desde ? `, algunos sin revisar desde el ${desde[2]}/${desde[1]} o antes` : '') },
+      pagos && { n: pagos, t: plural(pagos, 'pago por verificar', 'pagos por verificar') }
+    ].filter(Boolean);
+    return { lista, soloArchivos: !!archivos && !citas && !pagos, fiestas: fechas(ajustes) };
+  }
+
+  /** El único aviso al entrar: junta lo de hoy, las fechas, lo que se logró y lo que cambió en la aplicación. */
+  async function entrada(ajustes) {
+    let dia = null;
+    try { dia = await delDia(ajustes); } catch (e) { /* se intenta al volver a abrir */ }
+    const logros = await logrosNuevos(), nov = novedades(), version = hayVersion;
+    entradaHecha = true; hayVersion = false;
+    const lista = [...(dia?.lista || [])];
+    (dia?.fiestas || []).forEach((x) => lista.push({ sec: x.titulo }));
+    logros.forEach((x) => lista.push({ n: '✓', t: x.texto }));
+    if (nov?.lista.length) lista.push({ sec: 'Cambios en la aplicación' }, ...nov.lista);
+    if (version) lista.push({ sec: 'Hay una versión nueva por actualizar' });
+    if (!dia && !lista.length) return;
+    const hora = new Date().getHours();
+    const saludo = hora < 12 ? '¡Buenos días' : hora < 19 ? '¡Buenas tardes' : '¡Buenas noches';
+    const pendiente = !!dia?.lista.length, visto = nov?.visto;
+    avisar({ tipo: 'entrada', titulo: `${saludo}, ${primerNombre(quienSoy(ajustes))}!`, texto: lista.length ? 'Esto es lo que hay por revisar:' : 'Hoy no hay citas ni nada urgente por revisar.',
+      lista: lista.length ? lista : null, tema: dia?.fiestas[0]?.tema || (logros.length ? 'logro' : ''),
+      si: version ? 'Actualizar' : pendiente ? (dia.soloArchivos ? 'Revisarlos' : 'Ver mi día') : 'Entendido', no: version || pendiente ? 'Al rato' : '',
+      alSi: () => { visto?.(); if (version) $('#btn-actualizar')?.click(); else if (pendiente) location.hash = dia.soloArchivos ? '#archivos' : '#inicio'; },
+      alNo: () => { visto?.(); if (version) versionPospuesta = Date.now() + REPETIR_VERSION_MS; } });
   }
 
   const FIESTAS = {
@@ -331,7 +347,7 @@
     if (dia === '12-31' || dia === '01-01') fiestas.push(FIESTAS.nuevo);
     cumpleaneros(f).filter((c) => c.fecha === dia).forEach((c) => fiestas.push(cumple(c.nombre, parecido(c.nombre, yo))));
     if (f.aniversario === dia) fiestas.push(FIESTAS.aniversario);
-    fiestas.forEach((x, i) => avisar({ tipo: 'fecha' + i, ...x, si: '¡Gracias, Trami!' }));
+    return fiestas;
   }
 
   // ---------- Administración → Trami (solo Roxana e Iván): las fechas y una prueba de cada tema ----------
@@ -379,8 +395,8 @@
 
   // Celebraciones: se compara con lo que este dispositivo ya había visto; la primera vez solo se anota.
   let celebrando = false;
-  async function celebra() {
-    if (celebrando || fuera()) return;
+  async function logrosNuevos() {
+    if (celebrando) return [];
     celebrando = true;
     try {
       const [cots, casos, personas] = await Promise.all([Datos.listar('cotizaciones'), Datos.listar('casos'), Datos.listar('personas')]);
@@ -390,24 +406,34 @@
       casos.filter((c) => /^aprobad[ao]$/i.test((c.datos || {}).resultado || '')).forEach((c) => { ahora['c:' + c.id] = { tipo: 'logro' + c.id, titulo: '¡Aprobado!', texto: `${c.cliente}: ${c.tramite || 'trámite'} aprobado. ¡Buen trabajo, equipo!` }; });
       const vistos = leer('logros', null), claves = Object.keys(ahora);
       guardar('logros', [...new Set([...(vistos || []), ...claves])]);
-      if (!vistos) return;
+      if (!vistos) return [];
       const antes = new Set(vistos), nuevos = claves.filter((k) => !antes.has(k));
-      if (nuevos.length && nuevos.length <= 3) nuevos.forEach((k) => avisar({ ...ahora[k], si: '¡Bien!', tema: 'logro' })); // muchos de golpe = importación, no fiesta
-    } catch (e) { /* sin datos todavía */ } finally { celebrando = false; }
+      return nuevos.length <= 3 ? nuevos.map((k) => ahora[k]) : []; // muchos de golpe = importación, no fiesta
+    } catch (e) { return []; /* sin datos todavía */ } finally { celebrando = false; }
+  }
+  async function celebra() {
+    if (!entradaHecha || fuera()) return;
+    (await logrosNuevos()).forEach((x) => avisar({ ...x, si: '¡Bien!', tema: 'logro' }));
   }
 
+  let entrando = false;
   async function arranca() {
+    // En la pantalla de acceso: al iniciar sesión se vuelve a mostrar lo de hoy.
+    if (document.body.classList.contains('sin-sesion')) guardar('dia', '');
     if (fuera()) return setTimeout(arranca, 5000);
+    if (entrando) return;
     let ajustes;
     try { ajustes = await Datos.ajustes(); } catch (e) { return setTimeout(arranca, 30000); }
-    novedades();
-    try { await delDia(ajustes); } catch (e) { /* se intenta al volver a abrir */ }
-    celebra();
+    entrando = true;
+    try { await entrada(ajustes); } finally { entrando = false; entradaHecha = true; }
   }
+  setInterval(() => { // sesión cerrada sin recargar la página
+    if (entradaHecha && document.body.classList.contains('sin-sesion')) { entradaHecha = false; cola = []; if (actual) quitar(); arranca(); }
+  }, 2000);
   setTimeout(arranca, 4000);
   ['tfms-datos', 'tfms-op-cambio'].forEach((ev) => window.addEventListener(ev, () => setTimeout(celebra, 1500)));
   window.addEventListener('hashchange', () => setTimeout(celebra, 1500));
   setInterval(() => { if (!actual && cola.length && !fuera() && !ocupado()) avisar(cola.shift()); }, 5000);
   // La app puede quedarse abierta de un día para otro.
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && leer('dia', '') !== hoy()) setTimeout(arranca, 1500); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && leer('dia', '') !== hoy()) { entradaHecha = false; setTimeout(arranca, 1500); } });
 })();
