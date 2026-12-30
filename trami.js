@@ -10,7 +10,7 @@
   // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
   // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal y hablando de tú.
   const NOVEDADES = [
-    { v: 214, cambios: ['En Administración → Corte de pago (solo Roxana e Iván), las fechas de reembolsos y descuentos pagados ya muestran el día de la Ciudad de México y aparecen en el comprobante de su corte.'] },
+    { v: 215, cambios: ['En Administración → Corte de pago → Historial (solo Roxana e Iván), el comprobante muestra el concepto y el monto de cada descuento y reembolso, también en los cortes hechos de noche.'] },
     { v: 213, cambios: ['Administración → Corte de pago (solo Roxana e Iván) tiene un diseño nuevo: trámites, reembolsos y descuentos con su subtotal, el total a pagar a un lado con «Cerrar corte», y en «Historial» el comprobante de cada corte.'] },
     { v: 212, cambios: ['En Administración → Resumen (solo Roxana e Iván) hay un reporte de pagos nuevo: promedio al mes, total del periodo y comparación con el anterior, una gráfica mes por mes, el detalle de cada mes y los trámites por país. Las demás tablas quedaron abajo, en «Prospectos, tiempos de trámite y otras tablas».'] },
     { v: 211, cambios: ['Cuando quien cotiza no es quien viaja, ahora puedes indicarlo en la cotización, en la sección «¿Quién viaja?». El caso y el link del formulario salen a nombre de quien viaja, y quien cotizó queda como su contacto.', 'Si ya existe el caso, ábrelo y pulsa «Viaja otra persona». No uses «Corregir nombre» para este cambio, porque renombra a quien cotizó.'] },

@@ -1138,9 +1138,7 @@ function elegirTramiteCorte(otros) {
 }
 function admCortePinta(cuerpo, r) {
   const p = r.pendientes || [], re = r.reembolsos || [], de = r.deudas || [], ult = r.ultimo, hayAlgo = p.length || re.length || de.length, aPagar = (r.total || 0) + (r.totalReembolsos || 0) - (r.totalDeudas || 0);
-  const fechaCorta = (f) => { // las horas llegan en UTC: se muestra el día de la Ciudad de México
-    const d = /^\d{4}-\d\d-\d\d[T ]/.test(f || '') ? new Date(f) : null;
-    const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d && !isNaN(d) ? d.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' }) : f || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+  const fechaCorta = (f) => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(f || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
   const vistaH = uiOp.ctVista === 'historial';
   const ren = (marca, titulo, sub, importe, botones, claseImp = '') => `<div class="ct-ren">${marca}<span class="ct-nom"><b>${titulo}</b><small class="tenue">${sub}</small></span><b class="ct-imp ${claseImp}">${importe}</b><span class="ct-bot">${botones}</span></div>`;
   const sub = (t, v) => `<div class="ct-sub"><span>${t}</span><span>${v}</span></div>`;
@@ -1192,7 +1190,9 @@ function admCortePinta(cuerpo, r) {
     caja.dataset.corte = i; caja.innerHTML = '<small class="tenue">Cargando…</small>';
     let d; try { d = await Datos.operacion('opCorteDetalle', Number(x.fila)); } catch (err) { errorOp(err); caja.innerHTML = '<small class="tenue">No se pudo cargar. Vuelve a elegir el corte.</small>'; return; }
     if (caja.dataset.corte !== String(i)) return;
-    const tram = d.tramites || [], dia = String(x.fecha).slice(0, 10), unico = hist.filter((y) => String(y.fecha).slice(0, 10) === dia).length === 1;
+    // El servidor guarda reembolsos y descuentos con el día en UTC (un corte de la noche queda con el día siguiente)
+    const diaUtc = (f) => { const m = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d:\d\d)/.exec(String(f)); return m ? fechaCorta(new Date(`${m[3]}-${m[2]}-${m[1]}T${m[4]}:00-06:00`).toISOString()) : String(f).slice(0, 10); };
+    const tram = d.tramites || [], dia = diaUtc(x.fecha), unico = hist.filter((y) => diaUtc(y.fecha) === dia).length === 1;
     const del = (l, campo) => (unico ? (l || []).filter((y) => fechaCorta(y[campo]) === dia) : []);
     const reP = del(r.reembolsosPagados, 'pagadoEn'), deP = del(r.deudasDescontadas, 'descontadoEn');
     const par = (t, v) => `<dt>${h(t)}</dt><dd>${h(v)}</dd>`;
