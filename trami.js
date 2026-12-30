@@ -10,6 +10,7 @@
   // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
   // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal y hablando de tú.
   const NOVEDADES = [
+    { v: 207, cambios: ['«Prospectos y contactos» abre siempre en la lista, en la pestaña «Todos». Junto al buscador puedes ordenar por más recientes, más antiguos o fecha de seguimiento, y cada persona muestra su fecha de registro.'] },
     { v: 206, cambios: ['Hay una sección nueva, «Pruebas», al final del menú. Al encender el modo pruebas se ve únicamente un grupo ficticio, con un enlace de formulario por cada trámite, sin que cuente en cortes ni reportes. En sus casos puedes saltar a cualquier paso y poner las citas a 1 o 3 días para probar los recordatorios.'] },
     { v: 205, cambios: ['Los correos que envía la app tienen un diseño nuevo: el asunto aparece en una franja azul, las citas van numeradas y los documentos se muestran en una lista. En las visas de EE. UU., el correo y el mensaje de la cita incluyen la dirección completa de la sede.'] },
     { v: 204, cambios: ['En los casos que no son de grupo, en «Formulario y documentos» ahora aparece siempre el «Mensaje con el link del formulario», con los botones «Copiar mensaje del formulario» y «Abrir en WhatsApp». En los casos de grupo continúa el mensaje para el grupo.'] },

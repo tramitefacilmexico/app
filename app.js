@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-206';
+const VERSION_APP = 'tfms-app-207';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -419,6 +419,7 @@ const rutas = {
   inicio: vistaInicio, prospectos: vistaProspectos, persona: vistaPersona,
   cotizaciones: vistaCotizaciones, cotizacion: vistaCotizacion, precios: vistaPrecios, ajustes: vistaAjustes,
 };
+let listaPrevia = ''; // última pantalla que no es la de una persona o caso (para saber si se «entra» a Prospectos)
 let vistaN = 0; // sube con cada pantalla: lo que llegue tarde de una pantalla anterior ya no se pinta
 async function render() {
   const n = ++vistaN;
@@ -433,6 +434,9 @@ async function render() {
   }
   if (n !== vistaN) return;
   document.body.classList.remove('sin-sesion'); $('#acceso').hidden = true;
+  // Al entrar a Prospectos y contactos desde otra sección se abre en la lista, pestaña «Todos». Volver de una persona no cambia la pestaña.
+  if (ruta === 'prospectos' && listaPrevia !== 'prospectos') { ui.crmVista = 'lista'; ui.crmEstado = 'Todos'; }
+  if (!['persona', 'ficha', 'caso'].includes(ruta)) listaPrevia = ruta;
   await pintarMarco({ persona: 'prospectos', cotizacion: 'cotizaciones', caso: 'casos', flujos: 'casos', ficha: 'fichas' }[ruta] || ruta, a);
   if (n !== vistaN) return;
   const m = main(); m.style.animation = 'none'; void m.offsetWidth; m.style.animation = '';
@@ -581,7 +585,7 @@ async function vistaInicio(_, ajustes) {
 }
 
 // ---------- Prospectos (CRM) ----------
-const ui = { crmVista: localStorage.getItem('tfms-ui-crm') || 'lista', crmEstado: 'Prospecto', crmTexto: '', cotEstado: 'Abiertas', cotTexto: '', precioTexto: '' };
+const ui = { crmVista: localStorage.getItem('tfms-ui-crm') || 'lista', crmEstado: 'Todos', crmOrden: localStorage.getItem('tfms-ui-crm-orden') || 'recientes', crmTexto: '', cotEstado: 'Abiertas', cotTexto: '', precioTexto: '' };
 const normal = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 /** Búsqueda «en desorden» (la misma de Ctrl K, para todas las barras): cada palabra escrita debe aparecer, en cualquier orden,
  *  sin importar acentos ni mayúsculas y aunque sea solo un pedazo («per gar» encuentra «Garza Pérez»). Los números (WhatsApp, folios)
@@ -624,6 +628,7 @@ async function vistaProspectos() {
     </div>
     <div class="herramientas">
       <div class="campo-busqueda">${ic('buscar')}<input id="buscar" type="search" placeholder="Nombre, WhatsApp o correo" value="${h(ui.crmTexto)}"></div>
+      <select id="orden-crm" aria-label="Ordenar la lista" style="width:auto">${[['recientes', 'Más recientes primero'], ['antiguos', 'Más antiguos primero'], ['seguimiento', 'Por fecha de seguimiento']].map(([v, t]) => `<option value="${v}"${ui.crmOrden === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
       <div class="segmentos" id="filtro-estado" style="flex-wrap:wrap">${[...ESTADOS_CRM, 'Todos', 'Contactos'].map((e) => `<button data-e="${e}">${e} <small>${e === 'Contactos' ? contactos().length : conteo(e)}</small></button>`).join('')}</div>
     </div>
     <div id="contactos-crm"></div>
@@ -636,7 +641,11 @@ async function vistaProspectos() {
   const motivoCrm = (p) => motivoContacto(p.nombre, [p.nombre, p.whatsapp, p.correo].join(' '), normal(ui.crmTexto));
   const topes = {}; // cuántas se muestran por columna (o en la lista); «Ver más» suma
   const tope = (k, base) => topes[k] || base;
-  const orden = (a, b) => (a.siguiente || '9999').localeCompare(b.siguiente || '9999') || String(b.creado || '').localeCompare(String(a.creado || ''));
+  // Por fecha de registro; el mismo día desempata el folio (P10 es posterior a P9).
+  const porRegistro = (a, b) => String(a.creado || '').localeCompare(String(b.creado || '')) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true });
+  const orden = (a, b) => (ui.crmOrden === 'antiguos' ? porRegistro(a, b)
+    : ui.crmOrden === 'seguimiento' ? (a.siguiente || '9999').localeCompare(b.siguiente || '9999') || porRegistro(b, a)
+    : porRegistro(b, a));
   /** La categoría «Contactos» los lista todos; en las demás, al buscar salen aparte los que no tienen ficha. */
   const pintaContactos = () => {
     const todos = ui.crmVista === 'lista' && ui.crmEstado === 'Contactos';
@@ -655,6 +664,7 @@ async function vistaProspectos() {
   const pinta = () => {
     $$('#cambiar-vista button').forEach((b) => b.classList.toggle('activo', b.dataset.v === ui.crmVista));
     $('#filtro-estado').style.display = ui.crmVista === 'lista' ? '' : 'none';
+    $('#orden-crm').style.display = ui.crmVista === 'lista' && ui.crmEstado === 'Contactos' ? 'none' : ''; // los contactos van por nombre
     $$('#filtro-estado button').forEach((b) => b.classList.toggle('activo', b.dataset.e === ui.crmEstado));
     const base = filtrados();
     pintaContactos();
@@ -676,7 +686,7 @@ async function vistaProspectos() {
       $('#contenido-crm').innerHTML = `<section class="tarjeta">${lista.length ? `<div class="tabla-envoltura"><table class="tabla-movil">
         <thead><tr><th>Persona</th><th>WhatsApp</th><th>Origen</th><th>Estado</th><th>Seguimiento</th></tr></thead><tbody>
         ${lista.slice(0, tope('lista', 100)).map((p) => `<tr class="clic" data-ir="#persona/${p.id}">
-          <td><div class="persona-celda">${avatar(p.nombre)}<div><b>${h(p.nombre)}</b><small>${h([p.esEmpresa ? 'Empresa' : empresaDe(null, p, personas)?.nombre, p.correo || 'Sin correo', motivoCrm(p)].filter(Boolean).join(' · '))}</small></div></div></td>
+          <td><div class="persona-celda">${avatar(p.nombre)}<div><b>${h(p.nombre)}</b><small>${h([p.creado ? 'Registro: ' + fechaLarga(String(p.creado).slice(0, 10)) : '', p.esEmpresa ? 'Empresa' : empresaDe(null, p, personas)?.nombre, p.correo || 'Sin correo', motivoCrm(p)].filter(Boolean).join(' · '))}</small></div></div></td>
           <td class="ocultar-movil">${h(p.whatsapp)}</td><td class="ocultar-movil">${h(p.origen)}</td><td>${etiqueta(p.estado)}</td>
           <td class="ocultar-movil">${pildoraSeguimiento(p)} <span class="tenue chico">${h(p.motivo || '')}</span></td></tr>`).join('')}
         </tbody></table></div>` : `<div class="vacio">${ic('buscar')}<div>No hay prospectos con ese filtro.</div></div>`}</section>
@@ -711,6 +721,7 @@ async function vistaProspectos() {
   $('#del-chatbot').addEventListener('click', capturarChatbot);
   $('#buscar').addEventListener('input', (e) => { ui.crmTexto = e.target.value; pinta(); });
   $$('#filtro-estado button').forEach((b) => b.addEventListener('click', () => { ui.crmEstado = b.dataset.e; pinta(); }));
+  $('#orden-crm').addEventListener('change', (e) => { ui.crmOrden = e.target.value; localStorage.setItem('tfms-ui-crm-orden', ui.crmOrden); pinta(); });
   $$('#cambiar-vista button').forEach((b) => b.addEventListener('click', () => { ui.crmVista = b.dataset.v; localStorage.setItem('tfms-ui-crm', ui.crmVista); pinta(); }));
   pinta();
 }
