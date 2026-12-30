@@ -1201,3 +1201,15 @@ table.ing-tabla { margin-top: .4rem; font-variant-numeric: tabular-nums; }
 .ct-sub { display: flex; justify-content: space-between; padding-top: .6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ct-vacio { margin: .6rem 0 0; }
 @media (max-width: 900px) { .ct-rej { grid-template-columns: minmax(0, 1fr); } .ct-lado { position: static; } #ct-actual .ct-lado { order: -1; } .ct-ancho { display: none; } .ct-ren { gap: .5rem; } .ct-bot { grid-column: 2 / -1; justify-content: flex-start; } .ct-bot:empty { display: none; } }
+
+/* Administración → Cobros */
+.cob-cifras { grid-template-columns: 1.7fr 1fr 1fr 1fr; }
+.cob-cifras .cob-dif { font-size: .9rem; font-family: inherit; } .cob-dif.sube { color: var(--ing-tram); } .cob-dif.baja { color: #d0524a; }
+.ing-col.cob-col { flex-direction: row; justify-content: center; align-items: flex-end; gap: 2px; }
+.ing-col.cob-col i { width: 40%; max-width: 22px; border-radius: 4px 4px 0 0; margin: 0; }
+.cob-col.parcial i.ing-f { opacity: .45; }
+i.cob-ant { background: var(--linea-2); }
+.cob-fila { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) 6.5rem 3rem; gap: .7rem; align-items: center; padding: .4rem 0; font-variant-numeric: tabular-nums; }
+.cob-fila i { display: block; height: 10px; background: var(--ing-fijo); border-radius: 0 4px 4px 0; }
+.cob-fila > span:nth-child(3), .cob-fila small { text-align: right; }
+@media (max-width: 720px) { .cob-cifras { grid-template-columns: minmax(0, 1fr); } .cob-fila { grid-template-columns: 6.5rem minmax(0, 1fr) 5.5rem 2.4rem; gap: .4rem; } .ing-col.cob-col i { width: 45%; } }

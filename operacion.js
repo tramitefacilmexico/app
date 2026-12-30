@@ -84,7 +84,7 @@ async function leerOp(fn, args, pintar) {
 function precargasOp(rol) {
   const rapido = [['opLogin'], ['opEnlaces'], ['opSeguimiento'], ['opPorRevisar'], ['opClientes', ''], ['opPanel', 'panelCasos', []]];
   const lento = [['opTramites', { q: '', pais: '', estatus: '', pagina: 1 }]];
-  if (esAdmin(rol)) lento.push(['opAusencias'], ['opCorte'], ['opResumen'], ['opTarifas']);
+  if (esAdmin(rol)) lento.push(['opAusencias'], ['opCorte'], ['opResumen'], ['opCobros'], ['opTarifas']);
   // Trámites (la más lenta) va sola: lo demás no espera a que termine.
   return esAdmin(rol) ? [rapido, lento.slice(1), lento.slice(0, 1)] : [rapido, lento];
 }
@@ -1081,7 +1081,7 @@ function segAusenciasPinta(cuerpo, r) {
 // ---------- Fase 3: administración (todo solo Roxana e Iván; el servidor lo exige con opSoloAdmin_) ----------
 MENU.splice(MENU.findIndex((m) => m[0] === 'seguimiento') + 1, 0, ['administracion', 'Administración', 'escudo', true]);
 Object.assign(uiOp, { encPer: 'todo', encTram: '', adm: 'corte', txt: 'mensajes', txtQ: '', txtAbrir: null, msgQ: '', plaQ: '', plaFac: null, plaGrupo: '', actDias: 7, actSel: '' });
-const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['textos', 'Mensajes y plantillas'], ['encuestas', 'Encuestas'], ['trami', 'Trami']];
+const VISTAS_ADM = [['corte', 'Corte de pago'], ['resumen', 'Resumen'], ['cobros', 'Cobros'], ['tarifas', 'Tarifas'], ['actividad', 'Actividad'], ['textos', 'Mensajes y plantillas'], ['encuestas', 'Encuestas'], ['trami', 'Trami']];
 
 const pesos = (n) => { const x = Number(n || 0); return '$' + x.toLocaleString('en-US', Number.isInteger(x) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 
@@ -1104,7 +1104,7 @@ async function vistaAdministracion(sub, ajustes) {
     <div id="adm-cuerpo"><section class="tarjeta"><div class="vacio">Cargando…</div></section></div>`;
   $$('#adm-vistas [data-v]').forEach((b) => b.addEventListener('click', () => { location.hash = '#administracion/' + b.dataset.v; }));
   const cuerpo = $('#adm-cuerpo');
-  try { await ({ corte: admCorte, resumen: admResumen, tarifas: admTarifas, actividad: admActividad, textos: admTextos, encuestas: admEncuestas, trami: admTrami })[uiOp.adm](cuerpo); }
+  try { await ({ corte: admCorte, resumen: admResumen, cobros: admCobros, tarifas: admTarifas, actividad: admActividad, textos: admTextos, encuestas: admEncuestas, trami: admTrami })[uiOp.adm](cuerpo); }
   catch (e) { cuerpo.innerHTML = `<section class="tarjeta"><div class="vacio">${h(e.message || String(e))}</div></section>`; }
 }
 
@@ -1447,6 +1447,53 @@ async function resumenClientes_(cuerpo) {
     tabla('Prospectos que terminan pagando, por origen', 'Desde el 9 de diciembre. No cuenta las fichas que se crean solas al hacer un link o un caso, ni las importadas.', columnas('Origen'), embudo(porOrigen, (g) => (a, b) => g[b].n - g[a].n))
     + tabla('Prospectos que terminan pagando, por mes en que llegaron', 'Un mes reciente puede subir cuando más de ellos paguen.', columnas('Mes'), embudo(porMes, () => (a, b) => claveMes(a).localeCompare(claveMes(b))))
     + tabla('Cuánto tarda cada trámite', 'Días desde que se creó el caso hasta que se terminó en la app, sin contar los históricos. «Típico» es el valor de en medio.', ['Trámite', 'Casos terminados', 'Días (típico)', 'Más rápido', 'Más lento'], rsTiempos_(casos).map((x) => [x.tramite, x.n, x.tipico, x.min, x.max]));
+}
+
+// Cobros a clientes (opCobros): r.meses = { 'aaaa-mm': [pedidos, monto, [por trámite]] }.
+const COB_TRAMITES = ['Visa EE. UU.', 'Visa China', 'Visa Canadá', 'eTA Canadá', 'e-Visa Tailandia', 'Global Entry', 'Adelanto de cita', 'Otros'];
+async function admCobros(cuerpo, dado) { return dado ? admCobrosPinta(cuerpo, dado) : leerOp('opCobros', [], (r) => admCobrosPinta(cuerpo, r)); }
+function admCobrosPinta(cuerpo, r) {
+  const hoy = String(r.hoy).slice(0, 7), D = r.meses, claves = Object.keys(D).sort(), primero = claves[0] || hoy;
+  const clave = (a, i) => `${a}-${String(i + 1).padStart(2, '0')}`, de = (k) => D[k] || [0, 0, []];
+  const parcial = (k) => k === hoy || (r.parciales || []).includes(k);
+  const anios = [...new Set(claves.map((k) => +k.slice(0, 4)).concat(+hoy.slice(0, 4)))].sort((a, b) => b - a);
+  let an = anios.find((a) => claves.some((k) => k.startsWith(String(a)))) || anios[0], sel = null;
+  const pinta = () => {
+    const meses = [...Array(12).keys()].filter((i) => clave(an, i) >= primero && clave(an, i) <= hoy);
+    const cerrados = meses.filter((i) => !parcial(clave(an, i))), L = cerrados.length ? cerrados : meses;
+    const suma = (a, c) => L.reduce((t, i) => t + de(clave(a, i))[c], 0), tot = suma(an, 1), n = suma(an, 0);
+    const ant = cerrados.length && clave(an - 1, L[0]) >= primero ? suma(an - 1, 1) : 0, dif = ant ? (tot / ant - 1) * 100 : null;
+    const mejor = L.reduce((x, i) => (de(clave(an, i))[1] > de(clave(an, x))[1] ? i : x), L[0]);
+    const rango = L.length > 1 ? `${ING_CORTO[L[0]]} a ${ING_CORTO[L[L.length - 1]]} de ${an}` : `${ING_CORTO[L[0]]} de ${an}`;
+    const antes = an - 1 >= +primero.slice(0, 4), max = Math.max(1, ...[...Array(12).keys()].flatMap((i) => [de(clave(an, i))[1], de(clave(an - 1, i))[1]])) * 1.05;
+    const usa = sel === null ? L : [sel];
+    const porTramite = COB_TRAMITES.map((t, j) => [t, usa.reduce((s, i) => s + (de(clave(an, i))[2][j] || 0), 0)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
+    const total = porTramite.reduce((s, x) => s + x[1], 0) || 1, plata = (v) => pesos(Math.round(v));
+    cuerpo.innerHTML = `
+      <div class="ing-cab"><h2>Cobros a clientes</h2><div class="segmentos" role="group" aria-label="Año">${anios.map((a) => `<button type="button" data-an="${a}" class="${a === an ? 'activo' : ''}">${a}</button>`).join('')}</div></div>
+      <section class="tarjeta ing-cifras cob-cifras">
+        <div><small class="tenue">Cobrado, ${rango}</small><b class="ing-grande">${plata(tot)}</b><span>${dif === null ? 'Sin periodo anterior para comparar' : `<b class="cob-dif ${dif >= 0 ? 'sube' : 'baja'}">${dif >= 0 ? '▲' : '▼'} ${Math.abs(dif).toFixed(0)} %</b> contra los mismos meses de ${an - 1} (${plata(ant)})`}</span></div>
+        <div><small class="tenue">Promedio al mes</small><b>${plata(tot / L.length)}</b></div>
+        <div><small class="tenue">Pedidos pagados</small><b>${n.toLocaleString('en-US')}</b><span>${n ? plata(tot / n) + ' en promedio' : ''}</span></div>
+        <div><small class="tenue">Mejor mes</small><b>${ING_LARGO[mejor]}</b><span>${plata(de(clave(an, mejor))[1])}</span></div>
+      </section>
+      <section class="tarjeta ing-caja">
+        <div class="ing-cab"><h3>Cobrado por mes</h3><div class="ing-ley"><span><i class="ing-f"></i>${an}</span>${antes ? `<span><i class="cob-ant"></i>${an - 1}</span>` : ''}</div></div>
+        <div class="ing-graf">${[...Array(12).keys()].map((i) => { const k = clave(an, i), t = `${ING_LARGO[i]} ${an}: ${plata(de(k)[1])}${antes ? `. ${an - 1}: ${plata(de(clave(an - 1, i))[1])}` : ''}`; return `<button type="button" class="ing-col cob-col${parcial(k) ? ' parcial' : ''}" data-mes="${i}" aria-pressed="${sel === i}" title="${t}" aria-label="${t}">${antes ? `<i class="cob-ant" style="height:${(de(clave(an - 1, i))[1] / max) * 100}%"></i>` : ''}<i class="ing-f" style="height:${(de(k)[1] / max) * 100}%"></i></button>`; }).join('')}</div>
+        <div class="ing-ejes">${ING_CORTO.map((m, i) => `<span class="${sel === i ? 'activo' : ''}">${m}</span>`).join('')}</div>
+        <p class="tenue chico" aria-live="polite">${sel === null ? 'Elige un mes para ver su detalle.' : `${ING_LARGO[sel]} ${an}: ${plata(de(clave(an, sel))[1])} en ${de(clave(an, sel))[0]} pedidos${parcial(clave(an, sel)) ? ' (mes incompleto)' : ''}.`}</p>
+      </section>
+      <section class="tarjeta ing-caja"><h3>Por trámite, ${sel === null ? an : `${ING_LARGO[sel].toLowerCase()} de ${an}`}</h3>${porTramite.map(([t, v]) => `<div class="cob-fila"><span>${t}</span><div><i style="width:${(v / porTramite[0][1]) * 100}%"></i></div><span>${plata(v)}</span><small class="tenue">${Math.round((v / total) * 100)} %</small></div>`).join('') || '<p class="tenue">Sin cobros.</p>'}</section>
+      <details class="ing-mas"><summary>Ver la tabla mes por mes</summary><section class="tarjeta ing-caja"><table class="ing-tabla"><thead><tr><th>Mes</th><th>Pedidos</th><th>Cobrado</th></tr></thead><tbody>${meses.map((i) => `<tr><td>${ING_LARGO[i]}${parcial(clave(an, i)) ? ' (incompleto)' : ''}</td><td>${de(clave(an, i))[0]}</td><td>${plata(de(clave(an, i))[1])}</td></tr>`).join('')}</tbody></table></section></details>
+      <p class="tenue chico">Es lo que pagaron los clientes, no la ganancia. Hasta noviembre de 2026 son los pedidos confirmados en Odoo; después, los cobros registrados en la app. Diciembre de 2026 está incompleto (la app registra desde el día 16), por lo que no entra en totales, promedios ni comparaciones, igual que el mes en curso. De mayo a julio de 2026 casi no hay pedidos confirmados en Odoo; es posible que falte registro.</p>`;
+  };
+  cuerpo.onclick = (e) => {
+    if (!e.target.closest('.cob-cifras, .ing-caja, .ing-cab')) return;
+    const a = e.target.closest('[data-an]'), m = e.target.closest('[data-mes]');
+    if (a) { an = +a.dataset.an; sel = null; } else if (m) sel = sel === +m.dataset.mes ? null : +m.dataset.mes; else return;
+    pinta();
+  };
+  pinta();
 }
 
 async function admTarifas(cuerpo) { return leerOp('opTarifas', [], (r) => admTarifasPinta(cuerpo, r)); }
