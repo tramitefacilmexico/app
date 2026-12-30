@@ -2163,7 +2163,7 @@ function partirNombre(t) {
 async function corregirNombreFicha(actual, casoId) {
   const provisional = /^(acompañante|persona) \d+ de /i.test(actual), ini = provisional ? { nombres: '', apellidos: '' } : partirNombre(actual);
   const d = await abrirDialogo(`
-    <form id="f-cn"><div class="dialogo-cab"><h2>Corregir el nombre</h2><p>Como aparece en el pasaporte. Se cambia también en su ficha, sus casos, su link, su fila de Trámites, sus contactos y su carpeta de archivos.</p></div>
+    <form id="f-cn"><div class="dialogo-cab"><h2>Corregir el nombre</h2><p>Como aparece en el pasaporte. Se cambia también en su ficha, sus casos, su link, su fila de Trámites, sus contactos y su carpeta de archivos. Si el trámite es para otra persona, usa «Viaja otra persona» dentro del caso.</p></div>
     <div class="dialogo-cuerpo pila" style="gap:.7rem">
       <div class="tenue chico" style="overflow-wrap:anywhere">Ahora: <b>${h(actual)}</b></div>
       <label class="campo"><span>Nombres</span><input name="nombres" required maxlength="80" autocomplete="off" value="${h(ini.nombres)}"></label>
@@ -2433,7 +2433,7 @@ const porta = {
 };
 
 /** Ventana para elegir la persona o grupo al que se mueven archivos; devuelve el nombre o null. */
-async function elegirPersona(nombre, cabeza) {
+async function elegirDestinoArchivos(nombre, cabeza) {
       let nombres;
       try {
         const [personas, indice] = await Promise.all([Datos.listar('personas'), Datos.operacion('opArchivosCopias')]);
@@ -2511,7 +2511,7 @@ function variosDeCliente(visor, nombre, admin, cambia, recarga) {
       }, nombre)],
       cambia && porRevisar.length && ['Marcar como revisado', () => haceVarios(porRevisar, 'Revisando', async (d) => { Object.assign(d, await cambia(d.id, { estado: 'Aprobado' })); }, 'Revisados', recarga)],
       admin && ['Mover a otra persona…', async () => {
-        const destino = await elegirPersona(nombre, `Mover ${n}`);
+        const destino = await elegirDestinoArchivos(nombre, `Mover ${n}`);
         if (destino) haceVarios(docs, 'Moviendo', (d) => acc('mover', { id: d.id, persona: destino }), `Movidos a ${destino}`, recarga);
       }],
       admin && ['Cortar', () => porta.pon('cortar', item())],
@@ -2529,7 +2529,7 @@ function accionesDeCliente(nombre, d, recarga) {
   return [
     ...porta.opciones({ tipo: 'doc', id: d.id, n: d.n }),
     ['Mover a otra persona…', async () => {
-      const destino = await elegirPersona(nombre, `Mover «${d.n}»`);
+      const destino = await elegirDestinoArchivos(nombre, `Mover «${d.n}»`);
       if (destino) haz('mover', { id: d.id, persona: destino }, `Movido a ${destino}`);
     }],
     ['Eliminar', async () => { if (await confirmar({ titulo: `¿Eliminar «${d.n}»?`, texto: 'Va a la papelera de Archivos; desde ahí se puede restaurar.', boton: 'Eliminar', peligro: true })) haz('borrar', { id: d.id }, 'En la papelera'); }]];

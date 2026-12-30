@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-210';
+const VERSION_APP = 'tfms-app-211';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -755,7 +755,7 @@ async function vistaPersona(idCrudo, ajustes) {
   const suyo = (r) => r.personaId === id || (p.esEmpresa && empresaDe(r, porId(r.personaId), personas)?.id === id);
   const cots = nuevo ? [] : (await Datos.listar('cotizaciones')).filter(suyo);
   const todosK = nuevo ? [] : await Datos.listar('casos');
-  const casosP = todosK.filter((k) => k.personaId === id);
+  const casosP = todosK.filter((k) => k.personaId === id || k.pagaId === id); // también los que cotizó para otra persona
   const casosE = p.esEmpresa ? todosK.filter(suyo) : [];
   const gente = p.esEmpresa ? personas.filter((q) => q.empresaId === id).sort((a, b) => a.nombre.localeCompare(b.nombre)) : [];
   const empresa = p.esEmpresa ? null : porId(p.empresaId);
@@ -786,7 +786,7 @@ async function vistaPersona(idCrudo, ajustes) {
     const eventos = [
       ...p.notas.map((n) => ({ fecha: n.fecha, html: h(n.texto), tipo: '' })),
       ...cots.map((c) => ({ fecha: c.fecha, html: `<a href="#cotizacion/${c.id}">${h(c.folio)}</a>${c.personaId !== id ? ` · ${h(porId(c.personaId)?.nombre || '')}` : ''} · ${dinero(totales(c).total)} ${etiqueta(estadoEfectivo(c))}`, tipo: 'cot' })),
-      ...casosP.map((k) => ({ fecha: String(k.creado || '').slice(0, 10), html: `Caso <a href="#caso/${k.id}">${h(k.id)}</a> · ${h(k.tramite)} · ${k.estado === 'Abierto' ? `paso ${k.paso + 1}/${k.pasos.length}` : h(k.estado)}`, tipo: 'cot' })),
+      ...casosP.map((k) => ({ fecha: String(k.creado || '').slice(0, 10), html: `Caso <a href="#caso/${k.id}">${h(k.id)}</a>${k.personaId !== id ? ` · ${h(k.cliente)}` : ''} · ${h(k.tramite)} · ${k.estado === 'Abierto' ? `paso ${k.paso + 1}/${k.pasos.length}` : h(k.estado)}`, tipo: 'cot' })),
       { fecha: p.creado, html: `Se registró como prospecto (${h(p.origen)})`, tipo: '' },
     ].sort((a, b) => b.fecha.localeCompare(a.fecha));
     main().innerHTML = `
@@ -1258,7 +1258,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
     ponEmpresa();
     const ef = estadoEfectivo(c); const t = totales(c); const persona = personas.find((p) => p.id === c.personaId);
     const suEmpresa = persona && !persona.esEmpresa ? personas.find((p) => p.id === persona.empresaId && p.esEmpresa) : null;
-    const porPoner = persona?.esEmpresa && c.renglones.some((r) => !r.libre);
+    const porPoner = !!persona && c.renglones.some((r) => !r.libre);
     const casosDeCot = todosCasos.filter((k) => k.cotizacionId === c.id);
     const vence = sumarDias(c.fecha, c.vigenciaDias);
     main().innerHTML = `
@@ -1302,9 +1302,9 @@ async function vistaCotizacion(idCrudo, ajustes) {
             <div class="tarjeta-cuerpo">${editable || puedeModificar() ? `<button type="button" class="agregar" id="agregar">${ic('mas')} Agregar trámite</button>` : c.renglones.length ? '' : '<p class="tenue">Sin trámites.</p>'}${puedeModificar() ? `<button type="button" class="boton bloque fantasma" id="modificar" style="margin-top:.6rem">Modificar cantidades, extras o descuento</button>` : ''}</div>
           </section>
           ${porPoner ? `<section class="tarjeta">
-            <div class="tarjeta-cab"><h2>Quiénes viajan</h2><span class="sub">Cada quien tendrá su propio caso</span></div>
+            <div class="tarjeta-cab"><h2>${persona.esEmpresa ? 'Quiénes viajan' : '¿Quién viaja?'}</h2><span class="sub">${persona.esEmpresa ? 'Cada quien tendrá su propio caso' : `Si es otra persona, elígela: su caso y su link saldrán a su nombre y ${h(persona.nombre)} quedará como contacto`}</span></div>
             <div class="tarjeta-cuerpo pila" style="gap:.4rem">
-              ${c.renglones.map((r, i) => (r.libre ? '' : Array.from({ length: r.personas }, (_, n) => { const v = (r.viajeros || [])[n]; return `<div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap"><span class="chico tenue" style="flex:1;min-width:9rem">${h(r.nombre)}${r.personas > 1 ? ` · ${n + 1} de ${r.personas}` : ''}</span><button type="button" class="boton chico viajero" data-i="${i}" data-n="${n}" ${c.estado === 'Pagada' ? 'disabled' : ''}>${v ? h(v.nombre) : `${ic('buscar')} Elegir`}</button>${c.estado === 'Pagada' ? '' : `<button type="button" class="boton chico fantasma viajero-nuevo" data-i="${i}" data-n="${n}">${ic('mas')} Nueva</button>`}</div>`; }).join(''))).join('')}
+              ${c.renglones.map((r, i) => (r.libre ? '' : Array.from({ length: r.personas }, (_, n) => { const v = (r.viajeros || [])[n]; return `<div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap"><span class="chico tenue" style="flex:1;min-width:9rem">${h(r.nombre)}${r.personas > 1 ? ` · ${n + 1} de ${r.personas}` : ''}</span><button type="button" class="boton chico viajero" data-i="${i}" data-n="${n}" ${c.estado === 'Pagada' ? 'disabled' : ''}>${v ? h(v.nombre) : persona.esEmpresa ? `${ic('buscar')} Elegir` : n || (r.viajeros || []).some((x) => x && x.id === c.personaId) ? `${ic('buscar')} Por definir` : `${h(persona.nombre)} (quien cotiza)`}</button>${v && c.estado !== 'Pagada' ? `<button type="button" class="boton icono fantasma viajero-quita" data-i="${i}" data-n="${n}" title="Quitar">${ic('x')}</button>` : ''}${c.estado === 'Pagada' ? '' : `<button type="button" class="boton chico fantasma viajero-nuevo" data-i="${i}" data-n="${n}">${ic('mas')} Nueva</button>`}</div>`; }).join(''))).join('')}
             </div>
           </section>` : ''}
           <section class="tarjeta">
@@ -1488,21 +1488,22 @@ async function vistaCotizacion(idCrudo, ajustes) {
     $('#elegir-persona')?.addEventListener('click', async () => {
       leerCampos();
       const p = await elegirPersona(personas.filter((x) => x.estado !== 'Perdido' || x.id === c.personaId));
-      if (p) { c.personaId = p.id; delete c.empresaId; pinta(); }
+      if (p) { if (p.id !== c.personaId) c.renglones.forEach((r) => delete r.viajeros); c.personaId = p.id; delete c.empresaId; pinta(); }
     });
     $('#persona-nueva')?.addEventListener('click', async () => {
       leerCampos();
       const p = await personaNueva(personas);
       if (!p) return;
       if (!personas.some((x) => x.id === p.id)) personas.push(p);
-      c.personaId = p.id; delete c.empresaId; pinta(); toast(`Cotización para ${p.nombre}`);
+      if (p.id !== c.personaId) c.renglones.forEach((r) => delete r.viajeros); c.personaId = p.id; delete c.empresaId; pinta(); toast(`Cotización para ${p.nombre}`);
     });
     $('#c-empresa')?.addEventListener('change', (e) => { leerCampos(); c.empresaId = e.target.checked ? personas.find((p) => p.id === c.personaId).empresaId : ''; pinta(); });
     const ponViajero = async (b, p) => {
       const r = c.renglones[+b.dataset.i], n = +b.dataset.n;
       if (p.esEmpresa) return toast('Elige a una persona, no a una empresa.', 'error');
       if (c.renglones[+b.dataset.i].viajeros?.some((v, k) => k !== n && v && v.id === p.id)) return toast(`${p.nombre} ya está en este trámite.`, 'error');
-      if (p.empresaId !== c.personaId) {
+      const cliente = personas.find((x) => x.id === c.personaId);
+      if (cliente?.esEmpresa && p.empresaId !== c.personaId) {
         if (p.empresaId && !(await confirmar({ titulo: 'Es de otra empresa', texto: `${p.nombre} está en otra empresa. ¿Pasarla a ${c.empresa}?`, boton: 'Pasarla' }))) return;
         p = await Datos.guardar('personas', { ...p, empresaId: c.personaId }, `${p.nombre} pasó a la empresa ${c.empresa}`);
         const k = personas.findIndex((x) => x.id === p.id); if (k >= 0) personas[k] = p; else personas.push(p);
@@ -1520,9 +1521,15 @@ async function vistaCotizacion(idCrudo, ajustes) {
     }));
     $$('.viajero-nuevo').forEach((b) => b.addEventListener('click', async () => {
       leerCampos();
-      const p = await personaNueva(personas, c.empresa); if (!p) return;
+      const p = await personaNueva(personas, personas.find((x) => x.id === c.personaId)?.esEmpresa ? c.empresa : ''); if (!p) return;
       if (!personas.some((x) => x.id === p.id)) personas.push(p);
       try { await ponViajero(b, p); } catch (e) { toast(e.message, 'error'); }
+    }));
+    $$('.viajero-quita').forEach((b) => b.addEventListener('click', async () => {
+      leerCampos();
+      const r = c.renglones[+b.dataset.i];
+      r.viajeros = Array.from({ length: r.personas }, (_, k) => (k === +b.dataset.n ? null : (r.viajeros || [])[k] || null));
+      try { if (!editable) c = await Datos.guardar('cotizaciones', c, `${c.folio}: quitó un viajero`); pinta(); } catch (e) { toast(e.message, 'error'); }
     }));
     ['#c-fecha', '#c-vig', '#c-desc', '#c-iva', '#c-con-nota'].forEach((s) => $(s)?.addEventListener('change', () => { leerCampos(); pinta(); }));
     $('#c-quita-envio')?.addEventListener('click', () => { leerCampos(); c.conEnvio = false; c.envio = 0; pinta(); });

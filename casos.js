@@ -220,6 +220,48 @@ function llenarMensaje(c, ctx) {
 }
 /** El WhatsApp al que se escribe por este caso: el del contacto si lo hay; si no, el del caso. */
 const telDeCaso = (c) => { const ct = contactoDe(c.cliente); return (ct && ct.whatsapp) || c.whatsapp || ''; };
+/** «Viaja otra persona»: pasa el caso (con su link, su fila de Trámites y sus archivos) a quien viaja, sin renombrar a quien cotizó, que queda como contacto (opViajaOtro). Devuelve true si cambió. */
+async function viajaOtraPersona(c) {
+  const sinSuf = (t) => String(t || '').replace(/\s*\(persona[^)]*\)\s*$/, '').trim();
+  const [personas, casos] = await Promise.all([Datos.listar('personas'), Datos.listar('casos')]);
+  const otros = casos.filter((k) => k.id !== c.id && c.cotizacionId && k.cotizacionId === c.cotizacionId && normal(sinSuf(k.cliente)) === normal(sinSuf(c.cliente)));
+  const d = await abrirDialogo(`
+    <form id="f-vo"><div class="dialogo-cab"><h2>Viaja otra persona</h2><p>El caso y su link quedarán a nombre de quien viaja. ${h(sinSuf(c.cliente))} conserva su nombre y su ficha, y queda como contacto si fue quien cotizó.</p></div>
+    <div class="dialogo-cuerpo pila" style="gap:.7rem">
+      <p class="tenue chico" style="margin:0">Escribe su nombre como aparece en el pasaporte, o elige a alguien ya registrado.</p>
+      <label class="campo"><span>Nombres</span><input name="nombres" maxlength="80" autocomplete="off"></label>
+      <label class="campo"><span>Apellidos</span><input name="apellidos" maxlength="80" autocomplete="off"></label>
+      <label class="campo"><span>Quien cotizó es su… (opcional)</span><input name="parentesco" maxlength="60" autocomplete="off" placeholder="Por ejemplo: madre"></label>
+      <div><button type="button" class="boton bloque" id="vo-elegir">${ic('buscar')} Elegir a alguien ya registrado</button></div>
+      ${otros.map((k) => `<label class="extra-op activo" style="align-self:flex-start"><input type="checkbox" name="otro" value="${h(k.id)}" checked> También ${h(k.id)} · ${h(k.tramite)}</label>`).join('')}
+    </div>
+    <div class="dialogo-pie"><button type="button" class="boton fantasma" data-cerrar>Cancelar</button><button class="boton primario">Cambiar</button></div></form>`,
+  (dlg, cerrar) => {
+    const f = $('#f-vo', dlg), mas = () => $$('[name=otro]:checked', dlg).map((x) => x.value), par = () => f.elements.parentesco.value.trim();
+    $('#vo-elegir', dlg).addEventListener('click', () => cerrar({ elegir: true, casos: mas(), parentesco: par() }));
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nombres = f.elements.nombres.value.trim(), apellidos = f.elements.apellidos.value.trim();
+      if (!nombres || !apellidos) return toast('Escribe los nombres y los apellidos, o elige a la persona.', 'error');
+      cerrar({ nombres, apellidos, casos: mas(), parentesco: par() });
+    });
+  });
+  if (!d) return false;
+  if (d.elegir) {
+    const p = await elegirPersona(personas.filter((x) => !x.esEmpresa && x.id !== c.personaId));
+    if (!p || !(await confirmar({ titulo: 'Viaja otra persona', texto: `El caso ${c.id} quedará a nombre de ${p.nombre}.`, boton: 'Cambiar' }))) return false;
+    delete d.elegir; d.personaId = p.id;
+  }
+  try {
+    toast('Cambiando…');
+    const r = await Datos.operacion('opViajaOtro', c.id, d);
+    if (r && r.ok === false) throw new Error(r.error || 'No se pudo.');
+    try { await Datos.refrescar(); await cargaContactos(); } catch (e) { /* se verá al actualizar */ }
+    toast(r.msg, r.avisos && r.avisos.length ? 'error' : undefined);
+    return true;
+  } catch (err) { toast(err.message, 'error'); return false; }
+}
+
 function quienSoy(ajustes) {
   return NOMBRE_ROL[ajustes.rol] || (ajustes.usuario && ajustes.usuario.nombre) || ajustes.rol; // las tareas se reparten por rol
 }
@@ -360,6 +402,8 @@ async function vistaCasos(_, ajustes) {
         if (!r) return;
         try { await Datos.refrescar(); } catch (e) { /* se verá al actualizar */ }
         if (location.hash.replace(/\/$/, '') === '#casos') vistaCasos(_, ajustes);
+      }], c.cliente && ['Viaja otra persona…', async () => {
+        if ((await viajaOtraPersona(c)) && location.hash.replace(/\/$/, '') === '#casos') vistaCasos(_, ajustes);
       }]];
     });
     $$('#tabla-casos [data-elimina]').forEach((b) => b.addEventListener('click', async (e) => { e.stopPropagation(); if (await eliminarCaso(b.dataset.elimina, casos)) vistaCasos(_, ajustes); }));
@@ -472,6 +516,7 @@ async function vistaCaso(id, ajustes) {
           ${(() => { const e = empresaDe(c, personas.find((x) => x.id === c.personaId), personas); return e ? `<p style="margin:0 0 .2rem">${ic('maletin')} <a href="#persona/${h(e.id)}"><b>${h(e.nombre)}</b></a></p>` : ''; })()}
           <p>${h(c.id)} · ${h(c.tramite)}${esUSA(c) ? ` · ${tipoCaso(c)}` : ''}${c.cotizacionId ? ` · <a href="#cotizacion/${h(c.cotizacionId)}">${h(c.folio)}</a>` : c.folio ? ` · ${h(c.folio)} (borrada)` : ''} · <a href="#persona/${h(c.personaId)}">ficha del prospecto</a>${Datos.operacionGuardada ? ` · <a href="${h(hrefPersona(String(c.cliente).replace(/\s*\(persona.*\)$/, '')))}">ficha del cliente</a>` : ''}</p></div>
         <div class="acciones"><a class="boton fantasma" href="#casos">${ic('atras')} Casos</a>
+          ${Datos.operacionGuardada && c.cliente ? `<button type="button" class="boton" id="viaja-otra">${ic('personas')} Viaja otra persona</button>` : ''}
           ${puedeCorreo(ajustes.rol) && Datos.operacionGuardada ? `<button type="button" class="boton" data-correo="${h(c.cliente)}" data-caso="${h(c.id)}">${ic('correo')} Correo</button>` : ''}
           ${telDeCaso(c) ? `<a class="boton" target="_blank" rel="noopener" href="${linkWhatsApp(telDeCaso(c))}">${ic('chat')} WhatsApp${contactoDe(c.cliente) ? ' del contacto' : ''}</a>` : ''}</div>
       </div>
@@ -702,6 +747,10 @@ async function vistaCaso(id, ajustes) {
       if (!(await confirmar({ titulo: `¿Cancelar el caso ${c.id}?`, texto: 'Queda en la lista de terminados como cancelado.', boton: 'Cancelar caso', peligro: true }))) return;
       leerCampos(); c.estado = 'Cancelado'; c.cerrado = new Date().toISOString(); anotar('Caso cancelado');
       await guardar(`${c.id}: cancelado`); toast('Caso cancelado'); pinta();
+    });
+    $('#viaja-otra')?.addEventListener('click', async () => {
+      if (sucio) return toast('Guarda primero los datos del caso.', 'error');
+      if (await viajaOtraPersona(c)) vistaCaso(c.id, ajustes);
     });
     $('#reabrir')?.addEventListener('click', async () => {
       c.estado = 'Abierto'; c.inicioPaso = new Date().toISOString(); delete c.cerrado; anotar('Caso reabierto');
