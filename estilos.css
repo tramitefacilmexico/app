@@ -1179,3 +1179,25 @@ table.ing-tabla { margin-top: .4rem; font-variant-numeric: tabular-nums; }
 .ing-fila { cursor: pointer; } .ing-fila:hover, .ing-fila.activo { background: var(--hover); }
 .ing-mas > summary { cursor: pointer; font-weight: 600; padding: .6rem 0; margin-bottom: .4rem; }
 @media (max-width: 720px) { .ing-cifras, .ing-dos { grid-template-columns: minmax(0, 1fr); gap: .8rem; } .ing-dos { gap: 0; } .ing-cifras > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--linea); padding-top: .8rem; } .ing-graf, .ing-ejes { gap: 2px; } .ing-ejes span { font-size: .66rem; } .ing-caja { padding: .9rem .7rem; } .ing-tabla { font-size: .86rem; } .ing-tabla th, .ing-tabla td { padding: .5rem .2rem; } }
+
+/* ---------- Corte de pago como liquidación ---------- */
+.ct-rej { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: .8rem; align-items: start; }
+.ct-rej[hidden] { display: none; }
+.ct-hoja { min-width: 0; }
+.ct-lado { position: sticky; top: 5rem; padding: 1.2rem; display: flex; flex-direction: column; gap: .7rem; min-width: 0; margin-bottom: .8rem; }
+.ct-total { font-family: var(--fuente-t); font-size: 2.6rem; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ct-lado dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin: 0; }
+.ct-lado dt, .ct-lado dd { margin: 0; padding: .45rem 0; border-bottom: 1px solid var(--linea); overflow-wrap: anywhere; }
+.ct-lado dd { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ct-lado summary, .ct-hoja summary { cursor: pointer; font-weight: 600; }
+.ct-paises { display: flex; gap: .35rem; flex-wrap: wrap; }
+.ct-ren { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: .7rem; align-items: center; padding: .55rem 0; border-bottom: 1px solid var(--linea); }
+.ct-ren input { width: 18px; height: 18px; }
+.ct-nom { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.ct-imp { text-align: right; font-variant-numeric: tabular-nums; }
+.ct-bot { display: flex; gap: .2rem; justify-content: flex-end; }
+.ct-ren.fuera .ct-nom, .ct-ren.fuera .ct-imp { opacity: .45; text-decoration: line-through; }
+.ct-menos { color: var(--rojo); }
+.ct-sub { display: flex; justify-content: space-between; padding-top: .6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ct-vacio { margin: .6rem 0 0; }
+@media (max-width: 900px) { .ct-rej { grid-template-columns: minmax(0, 1fr); } .ct-lado { position: static; } #ct-actual .ct-lado { order: -1; } .ct-ancho { display: none; } .ct-ren { gap: .5rem; } .ct-bot { grid-column: 2 / -1; justify-content: flex-start; } .ct-bot:empty { display: none; } }
