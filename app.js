@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-208';
+const VERSION_APP = 'tfms-app-209';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1195,6 +1195,8 @@ async function vistaCotizacion(idCrudo, ajustes) {
   titulo(['Cotizaciones', '#cotizaciones'], [c.folio]);
   const editable = c.estado === 'Borrador';
   const dis = editable ? '' : 'disabled';
+  // Ya enviada o aceptada: se puede quitar un trámite (regresa a borrador). Con pago avisado o registrado, no.
+  const puedeQuitar = () => !!c.id && ['Enviada', 'Aceptada'].includes(c.estado) && c.renglones.length > 1 && !(c.cobros || []).length && c.pago?.estado !== 'En revisión';
   let plantillas = ajustes.notaPlantillas || [];
   let deAdmin = [], pnQ = ''; // las de Administración → Plantillas
 
@@ -1273,7 +1275,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
               return `<div class="renglon" data-i="${i}">
                 <div class="renglon-nombre"><b>${h(r.nombre)}</b><small>${h(r.nota)}</small></div>
                 <div class="numero" title="Personas"><button type="button" class="menos" ${dis}>−</button><input type="number" min="1" class="r-personas" value="${r.personas}" ${dis} aria-label="Personas"><button type="button" class="mas" ${dis}>+</button></div>
-                <div class="quitar-celda">${editable ? `<button class="boton icono fantasma quitar" title="Quitar">${ic('x')}</button>` : ''}</div>
+                <div class="quitar-celda">${editable || puedeQuitar() ? `<button type="button" class="boton icono fantasma quitar" title="Quitar trámite" aria-label="Quitar ${h(r.nombre)}">${ic('x')}</button>` : ''}</div>
                 <div class="renglon-detalle">
                   <span class="campo-mini">${r.libre ? 'Precio c/u' : 'Honorarios c/u'} ${editable && (puedePrecios || r.libre) ? `<span class="moneda-input"><input type="number" min="0" step="any" class="r-hon" value="${r.honorarios}"></span>` : `<b>${dinero(r.honorarios)}</b>`}</span>
                   <span>${r.libre ? 'Solo en esta cotización' : `Oficial: ${r.incluida ? '<b>incluido</b>' : r.oficial ? `<b>${dinero(r.oficial, r.moneda)}</b> c/u aparte` : '<b>por confirmar</b>'}`}</span>
@@ -1528,7 +1530,16 @@ async function vistaCotizacion(idCrudo, ajustes) {
       $('.menos', el)?.addEventListener('click', () => fijar(r.personas - 1));
       $('.mas', el)?.addEventListener('click', () => fijar(r.personas + 1));
       $('.r-hon', el)?.addEventListener('change', (e) => { leerCampos(); r.honorarios = Math.max(0, +e.target.value || 0); pinta(); });
-      $('.quitar', el)?.addEventListener('click', () => { leerCampos(); c.renglones.splice(+el.dataset.i, 1); pinta(); });
+      $('.quitar', el)?.addEventListener('click', async () => {
+        const i = +el.dataset.i;
+        if (editable) { leerCampos(); c.renglones.splice(i, 1); pinta(); return; }
+        const texto = `La cotización ${c.folio} volverá a borrador para que la revises y la envíes de nuevo.${pagoVivo(c) ? ' El link de pago actual se cancelará.' : ''}`;
+        if (!(await confirmar({ titulo: `¿Quitar «${r.nombre}»?`, texto, boton: 'Quitar trámite', peligro: true }))) return;
+        try {
+          c = await Datos.guardar('cotizaciones', { ...c, estado: 'Borrador', renglones: c.renglones.filter((_, k) => k !== i) }, `${c.folio}: quitó ${r.nombre} y volvió a borrador`);
+          toast(`${r.nombre} quitado. La cotización quedó en borrador.`); render();
+        } catch (e) { toast(e.message, 'error'); }
+      });
       $$('.r-extra', el).forEach((cb) => cb.addEventListener('change', () => { leerCampos(); const e = extras.find((x) => x.id === cb.dataset.extra);
         if (cb.checked) r.extras.push({ id: e.id, nombre: e.nombre, monto: e.monto, cantidad: 1 }); else r.extras = r.extras.filter((x) => x.id !== e.id); pinta(); }));
       $$('.r-dias', el).forEach((inp) => inp.addEventListener('change', () => { leerCampos(); r.extras.find((x) => x.id === inp.dataset.extra).cantidad = Math.max(1, +inp.value || 1); pinta(); }));

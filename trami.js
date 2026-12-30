@@ -10,6 +10,7 @@
   // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
   // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal y hablando de tú.
   const NOVEDADES = [
+    { v: 209, cambios: ['En una cotización enviada o aceptada ahora puedes quitar un trámite con el botón «✕» que aparece junto a él. Al confirmar, la cotización vuelve a borrador y, si tenía link de pago, este se cancela.'] },
     { v: 208, cambios: ['Al entrar a la aplicación, en un día nuevo o al iniciar sesión, Trami muestra un solo aviso con todo lo pendiente por revisar, en lugar de varios seguidos.'] },
     { v: 207, cambios: ['«Prospectos y contactos» abre siempre en la lista, en la pestaña «Todos». Junto al buscador puedes ordenar por más recientes, más antiguos o fecha de seguimiento, y cada persona muestra su fecha de registro.'] },
     { v: 206, cambios: ['Hay una sección nueva, «Pruebas», al final del menú. Al encender el modo pruebas se ve únicamente un grupo ficticio, con un enlace de formulario por cada trámite, sin que cuente en cortes ni reportes. En sus casos puedes saltar a cualquier paso y poner las citas a 1 o 3 días para probar los recordatorios.'] },
