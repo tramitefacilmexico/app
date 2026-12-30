@@ -1138,7 +1138,9 @@ function elegirTramiteCorte(otros) {
 }
 function admCortePinta(cuerpo, r) {
   const p = r.pendientes || [], re = r.reembolsos || [], de = r.deudas || [], ult = r.ultimo, hayAlgo = p.length || re.length || de.length, aPagar = (r.total || 0) + (r.totalReembolsos || 0) - (r.totalDeudas || 0);
-  const fechaCorta = (f) => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(f || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+  const fechaCorta = (f) => { // las horas llegan en UTC: se muestra el día de la Ciudad de México
+    const d = /^\d{4}-\d\d-\d\d[T ]/.test(f || '') ? new Date(f) : null;
+    const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d && !isNaN(d) ? d.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' }) : f || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
   const vistaH = uiOp.ctVista === 'historial';
   const ren = (marca, titulo, sub, importe, botones, claseImp = '') => `<div class="ct-ren">${marca}<span class="ct-nom"><b>${titulo}</b><small class="tenue">${sub}</small></span><b class="ct-imp ${claseImp}">${importe}</b><span class="ct-bot">${botones}</span></div>`;
   const sub = (t, v) => `<div class="ct-sub"><span>${t}</span><span>${v}</span></div>`;
