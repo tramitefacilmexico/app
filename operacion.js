@@ -1242,7 +1242,6 @@ function admCortePinta(cuerpo, r) {
   cuenta();
 }
 
-// Resumen: lo que calcula la pestaña «Resumen» de la hoja (solo lectura, salvo el año a revisar).
 // Encuestas de satisfacción: las respuestas del link público (/encuesta/); la página cuenta todo (opEncuestas solo entrega las filas).
 async function admEncuestas(cuerpo, dado) { return dado ? admEncuestasPinta(cuerpo, dado) : leerOp('opEncuestas', [], (r) => admEncuestasPinta(cuerpo, r)); }
 const MENSAJE_ENCUESTA = '¡Hola! Gracias por confiar en Trámite Fácil México 🙌\nNos encantaría conocer tu opinión sobre el servicio. Son solo un par de minutos:\nhttps://tramitefacilmexico.github.io/formulario/encuesta/\n¡Gracias por ayudarnos a mejorar!';
@@ -1285,25 +1284,75 @@ function admEncuestasPinta(cuerpo, r) {
 }
 
 async function admResumen(cuerpo, dado) { return dado ? admResumenPinta(cuerpo, dado) : leerOp('opResumen', [], (r) => admResumenPinta(cuerpo, r)); }
+// Reporte de ingresos (30-dic, pedido por Iván): trámites pagados por mes más la quincena fija. Los datos llegan sin nombres en r.ingresos.
+const ING_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const ING_LARGO = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+function ingMeses_(d) {
+  const g = {}, mes = (k) => (g[k] = g[k] || { k, a: +k.slice(0, 4), m: +k.slice(5) - 1, v: 0, n: 0, fijo: 0, quincenas: [], paises: [] });
+  d.filas.forEach(([k, pais, monto, n]) => { const x = mes(k); x.v += monto; x.n += n; x.paises.push([pais, monto, n]); });
+  d.quincena.fechas.forEach((f) => { const x = mes(f.slice(0, 7)); x.fijo += d.quincena.monto; x.quincenas.push(f); });
+  const claves = Object.keys(g).sort(), hoy = d.hoy.slice(0, 7), lista = [];
+  if (!claves.length) return lista;
+  for (let y = +claves[0].slice(0, 4), m = +claves[0].slice(5); ; m === 12 ? (y++, m = 1) : m++) {
+    const k = `${y}-${String(m).padStart(2, '0')}`; if (k > hoy) break;
+    const x = mes(k); x.total = x.v + x.fijo; lista.push(x);
+  }
+  return lista;
+}
+function ingPinta_(zona, d) {
+  const todos = ingMeses_(d);
+  if (!todos.length) { zona.innerHTML = '<section class="tarjeta" style="margin-bottom:.8rem"><div class="vacio">Todavía no hay pagos con fecha.</div></section>'; return; }
+  const anios = [...new Set(todos.map((x) => x.a))].reverse();
+  const de = (p) => (p === 'u12' ? todos.slice(-12) : todos.filter((x) => x.a === +p));
+  const suma = (a, c) => a.reduce((t, x) => t + x[c], 0);
+  let per = String(anios[0]), sel = todos[todos.length - 1].k;
+  const pinta = () => {
+    const L = de(per); if (!L.some((x) => x.k === sel)) sel = L[L.length - 1].k;
+    const tot = suma(L, 'total'), prom = tot / L.length, v = suma(L, 'v'), fj = suma(L, 'fijo'), quincena = d.quincena.monto, fijoMes = quincena * 2;
+    const ant = per === 'u12' ? todos.slice(-24, -12) : de(String(+per - 1));
+    let cmp;
+    if (ant.length) { const pa = suma(ant, 'total') / ant.length, dif = (prom / pa - 1) * 100; cmp = [`Frente a ${per === 'u12' ? 'los 12 meses anteriores' : +per - 1}`, `${dif >= 0 ? '+' : '−'}${Math.abs(dif).toFixed(0)} %`, `Antes: ${pesos(Math.round(pa))} al mes`]; }
+    else { const mejor = [...L].sort((a, b) => b.total - a.total)[0]; cmp = ['Mejor mes', pesos(mejor.total), `${ING_LARGO[mejor.m]} ${mejor.a}`]; }
+    const conSig = (per === 'u12' || per === String(anios[0])) && fj / L.length < fijoMes * 0.9;
+    const max = Math.max(1, ...L.map((x) => x.total)) * 1.05, s = L.find((x) => x.k === sel), difS = s.total - prom;
+    const paises = {}; L.forEach((x) => x.paises.forEach(([c, m, n]) => { const p = (paises[c] = paises[c] || [0, 0]); p[0] += n; p[1] += m; }));
+    const cel = (t, val) => `<tr><td>${h(t)}</td><td>${h(val)}</td></tr>`;
+    zona.innerHTML = `
+      <div class="ing-cab"><h2>${d.propio ? 'Mis ingresos' : 'Pagos a Iván'}</h2><div class="segmentos" role="group" aria-label="Periodo">${anios.map((a) => [String(a), String(a)]).concat([['u12', 'Últimos 12 meses']]).map(([k, t]) => `<button type="button" data-per="${k}" class="${k === per ? 'activo' : ''}" aria-pressed="${k === per}">${t}</button>`).join('')}</div></div>
+      <section class="tarjeta ing-cifras">
+        <div><small class="tenue">Promedio al mes</small><b class="ing-grande">${pesos(Math.round(prom))}</b><span>${fj ? `${pesos(Math.round(v / L.length))} de trámites y ${pesos(Math.round(fj / L.length))} de quincena fija` : 'Solo trámites'}</span>${conSig ? `<span class="ing-sig">Con ${pesos(fijoMes)} fijos al mes, serían cerca de ${pesos(Math.round(fijoMes + v / L.length))} si los trámites se mantienen.</span>` : ''}</div>
+        <div><small class="tenue">${per === 'u12' ? 'Total de los últimos 12 meses' : 'Total ' + per}</small><b>${pesos(tot)}</b><span>${suma(L, 'n').toLocaleString('en-US')} trámites. Por cobrar hoy: ${pesos(d.porCobrar)}</span></div>
+        <div><small class="tenue">${h(cmp[0])}</small><b>${h(cmp[1])}</b><span>${h(cmp[2])}</span></div>
+      </section>
+      <section class="tarjeta ing-caja">
+        <div class="ing-cab"><h3>Mes por mes</h3><div class="ing-ley"><span><i class="ing-f"></i>Quincenas</span><span><i class="ing-v"></i>Trámites</span><span>- - Promedio</span></div></div>
+        <div class="ing-graf">${L.map((x) => { const t = `${ING_LARGO[x.m]} ${x.a}: ${pesos(x.total)}`; return `<button type="button" class="ing-col" data-mes="${x.k}" aria-pressed="${x.k === sel}" title="${t}" aria-label="${t}">${x.v ? `<i class="ing-v" style="height:${(x.v / max) * 100}%"></i>` : ''}${x.fijo ? `<i class="ing-f" style="height:${(x.fijo / max) * 100}%"></i>` : ''}</button>`; }).join('')}<div class="ing-media" style="bottom:${(prom / max) * 100}%"></div></div>
+        <div class="ing-ejes">${L.map((x) => `<span class="${x.k === sel ? 'activo' : ''}">${ING_CORTO[x.m]}</span>`).join('')}</div>
+      </section>
+      <div class="ing-dos">
+        <section class="tarjeta ing-caja"><h3>${ING_LARGO[s.m]} ${s.a}</h3><table class="ing-tabla"><tbody>${s.quincenas.map((f) => cel(`Quincena fija (${+f.slice(8)} ${ING_CORTO[s.m]})`, pesos(quincena))).join('')}${cel(`${s.n} ${s.n === 1 ? 'trámite' : 'trámites'}`, pesos(s.v))}<tr class="ing-total"><td>Total del mes</td><td>${pesos(s.total)}</td></tr>${cel('Frente al promedio', (difS >= 0 ? '+' : '−') + pesos(Math.round(Math.abs(difS))))}</tbody></table></section>
+        <section class="tarjeta ing-caja"><h3>Trámites por país</h3><table class="ing-tabla"><thead><tr><th>País</th><th>Trámites</th><th>Monto</th><th>Parte</th></tr></thead><tbody>${Object.entries(paises).sort((a, b) => b[1][1] - a[1][1]).map(([c, [n, m]]) => `<tr><td>${h(c)}</td><td>${n}</td><td>${pesos(m)}</td><td>${Math.round((m / v) * 100)} %</td></tr>`).join('')}</tbody></table></section>
+      </div>
+      <section class="tarjeta ing-caja"><h3>Resumen del periodo</h3><table class="ing-tabla"><thead><tr><th>Mes</th><th>Quincenas</th><th>Trámites</th><th>Total</th></tr></thead><tbody>${[...L].reverse().map((x) => `<tr data-mes="${x.k}" tabindex="0" class="ing-fila${x.k === sel ? ' activo' : ''}"><td>${ING_LARGO[x.m]} ${x.a}</td><td>${x.fijo ? pesos(x.fijo) : '—'}</td><td>${pesos(x.v)}</td><td>${pesos(x.total)}</td></tr>`).join('')}<tr class="ing-total"><td>Total</td><td>${fj ? pesos(fj) : '—'}</td><td>${pesos(v)}</td><td>${pesos(tot)}</td></tr></tbody></table></section>
+      ${d.sinFecha.n ? `<p class="tenue chico" style="margin:0 0 .8rem">No se incluyen ${pesos(d.sinFecha.total)} de ${d.sinFecha.n} trámites sin fecha de pago.</p>` : ''}`;
+  };
+  zona.onclick = (e) => {
+    const p = e.target.closest('[data-per]'), m = e.target.closest('[data-mes]');
+    if (p) { per = p.dataset.per; const L = de(per); sel = L[L.length - 1].k; } else if (m) sel = m.dataset.mes; else return;
+    pinta();
+  };
+  zona.onkeydown = (e) => { const m = e.key === 'Enter' && e.target.closest('tr[data-mes]'); if (m) { sel = m.dataset.mes; pinta(); } };
+  pinta();
+}
 function admResumenPinta(cuerpo, r) {
-  const anios = new Set(), hoyA = new Date().getFullYear();
-  (r.tablas || []).forEach((tb) => tb.filas.forEach((f) => { const a = String(f[0]).trim(); if (/^\d{4}$/.test(a)) anios.add(a); }));
-  [hoyA - 1, hoyA, hoyA + 1].forEach((a) => anios.add(String(a)));
-  (r.tiles || []).forEach((t) => { if (/^\d{4}$/.test(t.v)) anios.add(t.v); });
-  const listaA = [...anios].sort();
+  const tablas = (r.tablas || []).filter((tb) => !r.ingresos || !/^pagado por (año|mes)/i.test(tb.t));
   cuerpo.innerHTML = `
-    <p class="tenue chico" style="margin:0 0 .7rem">Trámites y pagos de Roxana. Se calcula solo con lo que se captura en Trámites.</p>
-    ${(r.tiles || []).length ? `<div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:.8rem">${r.tiles.map((t) => /^año a revisar$/i.test(t.k)
-      ? `<section class="tarjeta" style="padding:.8rem 1rem;flex:1;min-width:10rem"><small class="tenue">${h(t.k)}</small><select id="rs-anio" style="font-size:1.2rem;font-weight:700;width:auto;display:block">${listaA.map((a) => `<option ${a === t.v ? 'selected' : ''}>${a}</option>`).join('')}</select></section>`
-      : kpiAdm(t.k, t.v)).join('')}</div>` : ''}
-    ${(r.tablas || []).map((tb) => `<section class="tarjeta" style="margin-bottom:.8rem"><div style="padding:.8rem 1rem 0"><b>${h(tb.t)}</b></div>${tablaAdm(tb.enc, tb.filas.map((f) => `<tr style="${/^total/i.test(String(f[0])) ? 'font-weight:700' : ''}">${f.map((c, i) => `<td data-l="${h(tb.enc[i] || '')}" style="${i ? 'text-align:right' : ''}">${h(c)}</td>`).join('')}</tr>`), (i) => i > 0, 'tabla-rotulos')}</section>`).join('')}
-    ${!(r.tiles || []).length && !(r.tablas || []).length ? '<section class="tarjeta"><div class="vacio">La pestaña Resumen no tiene datos.</div></section>' : ''}`;
-  resumenClientes_(cuerpo);
-  $('#rs-anio')?.addEventListener('change', async (e) => {
-    const s = e.target, nuevo = s.value; s.disabled = true;
-    try { const z = await Datos.operacion('opResumenAnio', nuevo); toast('Año a revisar: ' + nuevo); admResumen(cuerpo, z && z.resumen); }
-    catch (err) { errorOp(err); s.disabled = false; }
-  });
+    <div id="ing-zona"></div>
+    <details class="ing-mas"><summary>Prospectos, tiempos de trámite y otras tablas</summary><div id="ing-otros">
+    ${tablas.map((tb) => `<section class="tarjeta" style="margin-bottom:.8rem"><div style="padding:.8rem 1rem 0"><b>${h(tb.t)}</b></div>${tablaAdm(tb.enc, tb.filas.map((f) => `<tr style="${/^total/i.test(String(f[0])) ? 'font-weight:700' : ''}">${f.map((c, i) => `<td data-l="${h(tb.enc[i] || '')}" style="${i ? 'text-align:right' : ''}">${h(c)}</td>`).join('')}</tr>`), (i) => i > 0, 'tabla-rotulos')}</section>`).join('')}
+    </div></details>`;
+  if (r.ingresos) ingPinta_($('#ing-zona', cuerpo), r.ingresos);
+  resumenClientes_($('#ing-otros', cuerpo));
 }
 
 // ---- Resumen: prospectos que terminan pagando y cuánto tarda cada trámite (sale de lo que la app ya tiene cargado) ----

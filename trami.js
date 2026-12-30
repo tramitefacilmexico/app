@@ -10,6 +10,7 @@
   // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
   // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal y hablando de tú.
   const NOVEDADES = [
+    { v: 212, cambios: ['En Administración → Resumen (solo Roxana e Iván) hay un reporte de pagos nuevo: promedio al mes, total del periodo y comparación con el anterior, una gráfica mes por mes, el detalle de cada mes y los trámites por país. Las demás tablas quedaron abajo, en «Prospectos, tiempos de trámite y otras tablas».'] },
     { v: 211, cambios: ['Cuando quien cotiza no es quien viaja, ahora puedes indicarlo en la cotización, en la sección «¿Quién viaja?». El caso y el link del formulario salen a nombre de quien viaja, y quien cotizó queda como su contacto.', 'Si ya existe el caso, ábrelo y pulsa «Viaja otra persona». No uses «Corregir nombre» para este cambio, porque renombra a quien cotizó.'] },
     { v: 210, cambios: ['En una cotización enviada o aceptada ahora aparecen los botones «Agregar trámite» y «Modificar cantidades, extras o descuento». Al confirmar el cambio, la cotización vuelve a borrador y, si tenía link de pago, este se cancela.'] },
     { v: 209, cambios: ['En una cotización enviada o aceptada ahora puedes quitar un trámite con el botón «✕» que aparece junto a él. Al confirmar, la cotización vuelve a borrador y, si tenía link de pago, este se cancela.'] },
