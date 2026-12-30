@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-209';
+const VERSION_APP = 'tfms-app-210';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -1195,8 +1195,17 @@ async function vistaCotizacion(idCrudo, ajustes) {
   titulo(['Cotizaciones', '#cotizaciones'], [c.folio]);
   const editable = c.estado === 'Borrador';
   const dis = editable ? '' : 'disabled';
-  // Ya enviada o aceptada: se puede quitar un trámite (regresa a borrador). Con pago avisado o registrado, no.
-  const puedeQuitar = () => !!c.id && ['Enviada', 'Aceptada'].includes(c.estado) && c.renglones.length > 1 && !(c.cobros || []).length && c.pago?.estado !== 'En revisión';
+  // Ya enviada o aceptada: el cliente puede pedir cambios; al hacerlos regresa a borrador. Con pago avisado o registrado, no.
+  const puedeModificar = () => !!c.id && ['Enviada', 'Aceptada'].includes(c.estado) && !(c.cobros || []).length && c.pago?.estado !== 'En revisión';
+  const puedeQuitar = () => puedeModificar() && c.renglones.length > 1;
+  async function aBorrador(titulo, boton, renglones, hecho, aviso, peligro = false) {
+    const texto = `La cotización ${c.folio} volverá a borrador para que la revises y la envíes de nuevo.${pagoVivo(c) ? ' El link de pago actual se cancelará.' : ''}`;
+    if (!(await confirmar({ titulo, texto, boton, peligro }))) return;
+    try {
+      c = await Datos.guardar('cotizaciones', { ...c, estado: 'Borrador', renglones }, `${c.folio}: ${hecho}`);
+      toast(aviso); render();
+    } catch (e) { toast(e.message, 'error'); }
+  }
   let plantillas = ajustes.notaPlantillas || [];
   let deAdmin = [], pnQ = ''; // las de Administración → Plantillas
 
@@ -1290,7 +1299,7 @@ async function vistaCotizacion(idCrudo, ajustes) {
               <div class="quitar-celda">${editable ? `<button type="button" class="boton icono fantasma" id="c-quita-envio" title="Quitar">${ic('x')}</button>` : ''}</div>
               <span class="renglon-sub">${dinero(t.envio)}</span>
             </div>` : ''}
-            <div class="tarjeta-cuerpo">${editable ? `<button class="agregar" id="agregar">${ic('mas')} Agregar trámite</button>` : c.renglones.length ? '' : '<p class="tenue">Sin trámites.</p>'}</div>
+            <div class="tarjeta-cuerpo">${editable || puedeModificar() ? `<button type="button" class="agregar" id="agregar">${ic('mas')} Agregar trámite</button>` : c.renglones.length ? '' : '<p class="tenue">Sin trámites.</p>'}${puedeModificar() ? `<button type="button" class="boton bloque fantasma" id="modificar" style="margin-top:.6rem">Modificar cantidades, extras o descuento</button>` : ''}</div>
           </section>
           ${porPoner ? `<section class="tarjeta">
             <div class="tarjeta-cab"><h2>Quiénes viajan</h2><span class="sub">Cada quien tendrá su propio caso</span></div>
@@ -1521,8 +1530,11 @@ async function vistaCotizacion(idCrudo, ajustes) {
       leerCampos();
       const tt = await elegirTramite(tramites.filter((x) => x.activo), true);
       const r = tt && (tt.crearNuevo ? await pedirRenglonLibre(tt.nombre) : renglonDesdeTramite(tt));
-      if (r) { c.renglones.push(r); pinta(); toast(`${r.nombre} agregado`); }
+      if (!r) return;
+      if (!editable) return aBorrador(`¿Agregar «${r.nombre}»?`, 'Agregar trámite', [...c.renglones, r], `agregó ${r.nombre} y volvió a borrador`, `${r.nombre} agregado. La cotización quedó en borrador.`);
+      c.renglones.push(r); pinta(); toast(`${r.nombre} agregado`);
     });
+    $('#modificar')?.addEventListener('click', () => aBorrador('¿Modificar la cotización?', 'Modificar', c.renglones, 'volvió a borrador para modificarla', 'La cotización quedó en borrador; ya puedes modificarla.'));
     $$('.renglon[data-i]').forEach((el) => {
       const r = c.renglones[+el.dataset.i];
       const fijar = (n) => { leerCampos(); r.personas = Math.max(1, n || 1); pinta(); };
@@ -1530,15 +1542,10 @@ async function vistaCotizacion(idCrudo, ajustes) {
       $('.menos', el)?.addEventListener('click', () => fijar(r.personas - 1));
       $('.mas', el)?.addEventListener('click', () => fijar(r.personas + 1));
       $('.r-hon', el)?.addEventListener('change', (e) => { leerCampos(); r.honorarios = Math.max(0, +e.target.value || 0); pinta(); });
-      $('.quitar', el)?.addEventListener('click', async () => {
+      $('.quitar', el)?.addEventListener('click', () => {
         const i = +el.dataset.i;
         if (editable) { leerCampos(); c.renglones.splice(i, 1); pinta(); return; }
-        const texto = `La cotización ${c.folio} volverá a borrador para que la revises y la envíes de nuevo.${pagoVivo(c) ? ' El link de pago actual se cancelará.' : ''}`;
-        if (!(await confirmar({ titulo: `¿Quitar «${r.nombre}»?`, texto, boton: 'Quitar trámite', peligro: true }))) return;
-        try {
-          c = await Datos.guardar('cotizaciones', { ...c, estado: 'Borrador', renglones: c.renglones.filter((_, k) => k !== i) }, `${c.folio}: quitó ${r.nombre} y volvió a borrador`);
-          toast(`${r.nombre} quitado. La cotización quedó en borrador.`); render();
-        } catch (e) { toast(e.message, 'error'); }
+        aBorrador(`¿Quitar «${r.nombre}»?`, 'Quitar trámite', c.renglones.filter((_, k) => k !== i), `quitó ${r.nombre} y volvió a borrador`, `${r.nombre} quitado. La cotización quedó en borrador.`, true);
       });
       $$('.r-extra', el).forEach((cb) => cb.addEventListener('change', () => { leerCampos(); const e = extras.find((x) => x.id === cb.dataset.extra);
         if (cb.checked) r.extras.push({ id: e.id, nombre: e.nombre, monto: e.monto, cantidad: 1 }); else r.extras = r.extras.filter((x) => x.id !== e.id); pinta(); }));
