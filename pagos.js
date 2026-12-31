@@ -39,7 +39,7 @@ function claveMensajePago(c) {
   return '';
 }
 function mensajePago(c, persona, ajustes) {
-  const p = c.pago, t = totales(c), ct = persona && contactoDe(persona.nombre), corto = (x) => String(x || '').trim().split(' ')[0];
+  const p = c.pago, t = totales(c), ct = persona && contactoDe(persona.nombre), corto = (x) => saludoDe(x);
   const total = lineasTotal(c, t);
   if (p.tipo === 'anticipo') total.push('', `Anticipo${p.forma === 'tarjeta' ? ' por transferencia' : ' para empezar'}: ${dinero(p.base)}`);
   if (p.forma === 'tarjeta') {

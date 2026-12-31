@@ -190,7 +190,7 @@ function lineaSeguimiento(c, texto, ct) {
   const ult4 = (t) => String(t || '').replace(/\D/g, '').slice(-4);
   const suyo = ult4(c.whatsapp);
   if (suyo.length < 4 || !/^K\d+$/.test(c.id || '') || texto.includes(c.id)) return '';
-  const nombre = String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').replace(/^(acompañante|persona) \d+ de /i, '').split(' ')[0];
+  const nombre = saludoDe(c.cliente);
   const deQuien = ct && ct.whatsapp && ult4(ct.whatsapp) !== suyo ? `del WhatsApp de ${nombre}` : 'de tu WhatsApp';
   return `\n\nTu folio de seguimiento es ${c.id}. Puedes ver cómo va tu trámite en https://tramitefacilmexico.net/estatus con ese folio y los últimos 4 dígitos ${deQuien}.`;
 }
@@ -207,7 +207,7 @@ function llenarMensaje(c, ctx) {
     const sobra = hayBio ? /\{(cita|horaCita|sedeCita)\}/ : /\{(biometricos|horaBio|sedeBio)\}/;
     msg = msg.split('\n\n').filter((b) => !sobra.test(b)).join('\n\n');
   }
-  const valores = { nombre: String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').replace(/^(acompañante|persona) \d+ de /i, '').split(' ')[0], cita: f.cita ? fechaLarga(f.cita) : '', biometricos: f.biometricos ? fechaLarga(f.biometricos) : '',
+  const valores = { nombre: saludoDe(c.cliente), cita: f.cita ? fechaLarga(f.cita) : '', biometricos: f.biometricos ? fechaLarga(f.biometricos) : '',
     horaBio: f.horaBio, sedeBio: direccionSede_(c, 'bio', f.sedeBio), horaCita: f.horaCita, sedeCita: direccionSede_(c, 'cita', f.sedeCita), faltante: f.faltante, link: urlSegura(f.formLink), proveedor: f.prov, guia: f.guia, rastreo: f.rastreo, guiaReg: f.guiaReg, llegaPas: f.llegaPas ? fechaLarga(f.llegaPas) : '', llegaDocs: f.llegaDocs ? fechaLarga(f.llegaDocs) : '' };
   const etiquetas = { llegaPas: 'fecha estimada de entrega', llegaDocs: 'fecha estimada de llegada', cita: 'fecha de la cita', biometricos: 'fecha de biométricos', horaBio: 'hora', sedeBio: 'sede', horaCita: 'hora', sedeCita: 'sede', faltante: 'lo que falta', link: 'link del formulario', proveedor: 'proveedor de guías', guia: 'guía', rastreo: 'link de rastreo', guiaReg: 'guía de regreso' };
   const texto = msg.replace(/\{(\w+)\}/g, (_, k) => (valores[k] ? valores[k] : `[${etiquetas[k] || k}]`));
@@ -216,7 +216,7 @@ function llenarMensaje(c, ctx) {
   if (!ct) return texto + cierre;
   // Si quien nos escribe es otra persona, el mensaje va dirigido a ella y dice de quién es el trámite.
   const sinSaludo = texto.replace(/^\s*Hola\s+[^,\n.!]*[,.!]?\s*/i, '');
-  return `Hola ${String(ct.contacto).split(' ')[0]}, te escribimos por el trámite de ${valores.nombre}.\n\n${sinSaludo.charAt(0).toUpperCase()}${sinSaludo.slice(1)}${cierre}`;
+  return `Hola ${saludoDe(ct.contacto)}, te escribimos por el trámite de ${valores.nombre}.\n\n${sinSaludo.charAt(0).toUpperCase()}${sinSaludo.slice(1)}${cierre}`;
 }
 /** El WhatsApp al que se escribe por este caso: el del contacto si lo hay; si no, el del caso. */
 const telDeCaso = (c) => { const ct = contactoDe(c.cliente); return (ct && ct.whatsapp) || c.whatsapp || ''; };
@@ -634,7 +634,7 @@ async function vistaCaso(id, ajustes) {
       const plantilla = (secciones.secciones || []).flatMap((s) => s.items || []).find((x) => x.id === (grupo ? 'cl:grupo' : 'cl:persona'));
       if (!plantilla) return;
       const personas = grupo ? lista.filter((x) => x.grupo === mio.grupo && x.estado !== 'Cancelado').length : 0;
-      const nombre = String(c.cliente || '').replace(/\s*\(persona.*\)$/, '').replace(/^(acompañante|persona) \d+ de /i, '').split(' ')[0];
+      const nombre = saludoDe(c.cliente);
       msgLink = { llave, personas, inactivo: !grupo && mio && /^(Vencido|Cancelado)$/.test(mio.estado) ? mio.estado.toLowerCase() : '',
         texto: mensajeDeLink(plantilla.texto || plantilla.defecto, { nombre, pais: mio ? mio.clave.split('|')[0] : c.tramite, link: grupo ? mio.gl : urlSegura(c.datos.formLink), personas, dias: (sesion && sesion.dias) || 60 }) };
       pintaMsgLink();

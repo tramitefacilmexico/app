@@ -1,5 +1,5 @@
 // Versión de la página: igual que VERSION en sw.js (se muestra en Ajustes → Conexión).
-const VERSION_APP = 'tfms-app-216';
+const VERSION_APP = 'tfms-app-217';
 // Fechas escritas a mano: mientras se teclea el año («2» → 0002) el navegador ya manda un valor; se ignora hasta que el año tenga 4 dígitos, así no se guarda ni se repinta la pantalla a medias.
 ['change', 'input'].forEach((ev) => document.addEventListener(ev, (e) => {
   const el = e.target;
@@ -302,11 +302,11 @@ function lineasTotal(c, t) {
 }
 function mensajeWhatsApp(c, persona) {
   const t = totales(c);
-  const nombre = (persona?.nombre || '').split(' ')[0];
+  const nombre = saludoDe(persona?.nombre);
   const ct = persona && contactoDe(persona.nombre);
   const emp = persona?.esEmpresa ? persona.nombre : c.empresa || '';
   const saludo = persona?.esEmpresa ? `Hola, te compartimos la cotización de Trámite Fácil México para ${emp}.`
-    : ct ? `Hola ${String(ct.contacto).split(' ')[0]}, te compartimos la cotización de ${nombre}${emp ? ` (${emp})` : ''} de Trámite Fácil México.`
+    : ct ? `Hola ${saludoDe(ct.contacto)}, te compartimos la cotización de ${nombre}${emp ? ` (${emp})` : ''} de Trámite Fácil México.`
     : `Hola ${nombre}, te compartimos tu cotización de Trámite Fácil México${emp ? ` para ${emp}` : ''}.`;
   const l = [saludo, `Folio: ${c.folio}`, ''];
   l.push(...lineasTramites(c, t), '', ...lineasTotal(c, t));
@@ -318,16 +318,24 @@ function mensajeWhatsApp(c, persona) {
 const DIAS_SIN_RESPUESTA = 2;
 const ultimoToque = (c) => (c.seguimientos || []).slice(-1)[0] || c.enviadaEl || c.fecha;
 function mensajeSeguimiento(c, persona) {
-  const nombre = persona?.esEmpresa ? '' : (persona?.nombre || '').split(' ')[0];
+  const nombre = persona?.esEmpresa ? '' : saludoDe(persona?.nombre);
   const que = c.renglones.map((r) => r.nombre).join(', ');
   const ct = persona && contactoDe(persona.nombre);
-  return [`Hola${ct ? ' ' + String(ct.contacto).split(' ')[0] : nombre ? ' ' + nombre : ''}, ¿cómo estás? Te escribo de Trámite Fácil México por la cotización ${c.folio}${ct && nombre ? ` de ${nombre}` : ''}${que ? ` (${que})` : ''}.`,
+  return [`Hola${ct ? ' ' + saludoDe(ct.contacto) : nombre ? ' ' + nombre : ''}, ¿cómo estás? Te escribo de Trámite Fácil México por la cotización ${c.folio}${ct && nombre ? ` de ${nombre}` : ''}${que ? ` (${que})` : ''}.`,
     `¿Tienes alguna duda o te ayudo a continuar? La cotización sigue vigente hasta el ${fechaLarga(sumarDias(c.fecha, c.vigenciaDias))}.`].join(' ');
 }
 /** Contactos de solicitantes: quien nos escribe cuando no es la persona del trámite (lo guarda el servidor por el nombre del solicitante). */
 let CONTACTOS = new Map();
 const claveContacto = (n) => normal(String(n || '').replace(/\s*\(persona.*\)$/, '')).replace(/\s+/g, ' ').trim();
+/** Nombre preferido de cada ficha («Prefiere que le llamen»), por nombre completo. Solo cambia cómo se saluda: el nombre legal no se toca. */
+let PREFERIDOS = new Map();
+/** Cómo dirigirse a alguien: su nombre preferido si la ficha lo tiene; si no, su primer nombre. */
+function saludoDe(nombre) {
+  const limpio = String(nombre || '').replace(/\s*\(persona.*\)$/, '').replace(/^(acompañante|persona) \d+ de /i, '').trim();
+  return PREFERIDOS.get(claveContacto(limpio)) || limpio.split(' ')[0] || '';
+}
 async function cargaContactos() {
+  try { PREFERIDOS = new Map((await Datos.listar('personas')).filter((p) => String(p.preferido || '').trim()).map((p) => [claveContacto(p.nombre), p.preferido.trim()])); } catch (e) { /* se saluda con el primer nombre */ }
   try { CONTACTOS = new Map((await Datos.listar('contactos')).map((c) => [claveContacto(c.solicitante), c])); } catch (e) { /* servidor sin contactos: se ve como antes */ }
   return CONTACTOS;
 }
@@ -768,6 +776,7 @@ async function vistaPersona(idCrudo, ajustes) {
         <label class="campo"><span>Tipo</span><select name="tipo"><option value="persona">Persona</option><option value="empresa" ${p.esEmpresa ? 'selected' : ''}>Empresa o agencia</option></select></label>
         <label class="campo" id="campo-empresa" ${p.esEmpresa ? 'style="display:none"' : ''}><span>Empresa o agencia (opcional)</span><input name="empresa" list="lista-empresas" autocomplete="off" value="${h(empresa?.nombre || '')}" placeholder="Escribe para buscar o crear">${opcionesEmpresa(personas)}</label>
         <label class="campo ancho"><span id="rotulo-nombre">${p.esEmpresa ? 'Nombre de la empresa' : 'Nombre completo'}</span><input name="nombre" required value="${h(p.nombre)}" ${nuevo ? 'autofocus' : ''}></label>
+        <label class="campo" id="campo-preferido" ${p.esEmpresa ? 'style="display:none"' : ''}><span>Prefiere que le llamen (opcional)</span><input name="preferido" maxlength="40" autocomplete="off" value="${h(p.preferido || '')}" placeholder="Solo para saludos y mensajes"></label>
         <label class="campo"><span>WhatsApp</span><input name="whatsapp" inputmode="tel" pattern="[0-9 ]{10,14}" value="${h(p.whatsapp)}" placeholder="10 dígitos"></label>
         <label class="campo"><span>Correo</span><input name="correo" type="email" value="${h(p.correo)}" placeholder="nombre@correo.com"></label>
         <label class="campo"><span>Origen</span><select name="origen">${ORIGENES.map((o) => `<option ${o === p.origen ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
@@ -807,6 +816,7 @@ async function vistaPersona(idCrudo, ajustes) {
               <div><h1>${h(p.nombre)}</h1>
                 <div class="contactos">
                   ${p.esEmpresa ? '<span class="pildora">Empresa</span>' : empresa ? `<a class="pildora" href="#persona/${empresa.id}">${ic('maletin')}${h(empresa.nombre)}</a>` : ''}
+                  ${p.preferido ? `<span class="pildora">Prefiere: ${h(p.preferido)}</span>` : ''}
                   ${p.whatsapp ? `<span class="pildora">${ic('tel')}${h(p.whatsapp)}</span>` : ''}
                   ${p.correo ? `<span class="pildora">${ic('correo')}${h(p.correo)}</span>` : ''}
                   <span class="pildora">${ic('origen')}${h(p.origen)}</span>
@@ -840,7 +850,7 @@ async function vistaPersona(idCrudo, ajustes) {
   }
 
   const tipo = $('#f-persona [name=tipo]');
-  tipo.addEventListener('change', () => { const emp = tipo.value === 'empresa'; $('#campo-empresa').style.display = emp ? 'none' : ''; $('#rotulo-nombre').textContent = emp ? 'Nombre de la empresa' : 'Nombre completo'; });
+  tipo.addEventListener('change', () => { const emp = tipo.value === 'empresa'; $('#campo-empresa').style.display = $('#campo-preferido').style.display = emp ? 'none' : ''; $('#rotulo-nombre').textContent = emp ? 'Nombre de la empresa' : 'Nombre completo'; });
   $('#f-persona').addEventListener('submit', async (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(e.target));
@@ -850,6 +860,7 @@ async function vistaPersona(idCrudo, ajustes) {
     if (p.esEmpresa && !esEmpresa && gente.length) return toast(`Tiene ${gente.length} persona(s): quítales la empresa antes de cambiar el tipo.`, 'error');
     const otraE = nombreEmpresa ? await empresaPorNombre(nombreEmpresa, personas) : null;
     if (nombreEmpresa && !otraE) return;
+    d.preferido = esEmpresa ? '' : d.preferido.trim();
     d.esEmpresa = esEmpresa; d.empresaId = otraE && otraE.id !== p.id ? otraE.id : '';
     // Una persona y su empresa pueden compartir WhatsApp o correo: no cuenta como duplicado.
     const otros = (await Datos.listar('personas')).filter((x) => x.id !== p.id && x.id !== d.empresaId && !(esEmpresa && x.empresaId === p.id) && ((d.whatsapp && x.whatsapp === d.whatsapp) || (d.correo && String(x.correo || '').toLowerCase() === d.correo.toLowerCase())));

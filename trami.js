@@ -10,6 +10,7 @@
   // En cada versión con cambios visibles, AGREGAR arriba una entrada (no reemplazar las anteriores): quien se saltó
   // versiones ve todo lo que no ha visto. Cada frase se entiende sola (qué cambió y dónde), en tono formal y hablando de tú.
   const NOVEDADES = [
+    { v: 217, cambios: ['En la ficha de cada persona hay un campo nuevo, «Prefiere que le llamen». Si tiene un nombre, los mensajes y correos la saludan así; el nombre completo de la ficha, los formularios y los trámites no cambian.'] },
     { v: 216, cambios: ['En Administración hay una pestaña nueva, «Cobros» (solo Roxana e Iván): muestra lo cobrado a los clientes por año y por mes, la comparación con el año anterior y el desglose por trámite.'] },
     { v: 215, cambios: ['En Administración → Corte de pago → Historial (solo Roxana e Iván), el comprobante muestra el concepto y el monto de cada descuento y reembolso, también en los cortes hechos de noche.'] },
     { v: 213, cambios: ['Administración → Corte de pago (solo Roxana e Iván) tiene un diseño nuevo: trámites, reembolsos y descuentos con su subtotal, el total a pagar a un lado con «Cerrar corte», y en «Historial» el comprobante de cada corte.'] },

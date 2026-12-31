@@ -3260,7 +3260,8 @@ async function abrirCorreo(nombreCompleto, casoId, previo, cotId) {
   const nombre = String(nombreCompleto || '').replace(/\s*\(persona.*\)$/, '').trim();
   let info;
   try { info = await Datos.operacion('opCorreoDatos', nombre); } catch (e) { errorOp(e); return; }
-  const primero = nombre.split(' ')[0].toLowerCase().replace(/^\p{L}/u, (l) => l.toUpperCase());
+  await cargaContactos();
+  const primero = PREFERIDOS.get(claveContacto(nombre)) || nombre.split(' ')[0].toLowerCase().replace(/^\p{L}/u, (l) => l.toUpperCase());
   const llena = (t) => { const x = String(t || '').replace(/\{nombre\}/g, primero); return previo && previo.llena ? previo.llena(x) : x; };
   const enCola = previo && previo.cola, programa = !!(previo && previo.dias > 3 && !previo.ahora);
   // Las dos citas: al enviar ahora se pueden dejar programados en el mismo paso los avisos que faltan.
